@@ -28,8 +28,7 @@ uniform float uDispersion; // 色散（原版默认 7）
 uniform float uGlare;      // 边缘高光（原版 glare / 100）
 uniform float uTint;       // 白色色调强度（清透 0，柔和 0.11）
 uniform float uRoundness;  // 圆角指数：2 为正圆弧（与普通圆角矩形一致）
-uniform vec2 uOrigin;      // 玻璃在画面中的左上角，物理像素
-uniform float uPad;        // 裁剪区域每边多出的物理像素
+uniform vec2 uOrigin;      // 玻璃在背景坐标中的左上角，物理像素
 uniform float uBottomEdgeOnly; // 只在底边显示折射与高光
 uniform vec3 uTintColor;   // 色调颜色（浅色模式为白色；深色模式为深灰，使玻璃在深色背景上呈现为一整块面板）
 
@@ -43,6 +42,10 @@ const float N_B = 1.0 + 0.02;
 const float REF_FACTOR = 1.4;
 
 vec4 sampleBg(vec2 uv) {
+#ifdef IMPELLER_TARGET_OPENGLES
+  // The framebuffer texture is upside down on GLES. Geometry stays y-down.
+  uv.y = 1.0 - uv.y;
+#endif
   return texture(uTexture, uv);
 }
 
@@ -101,14 +104,9 @@ vec3 lchToSrgb(vec3 lch) {
 void main() {
   vec2 frag = FlutterFragCoord().xy;
   vec2 uv = frag / uSize;
-  // 输入纹理可能是玻璃自己的图层（尺寸 = 玻璃 + 两侧留边，玻璃居中），也可能是整个画面
-  // （多块玻璃共享同一次背景截取时）；据尺寸判断坐标系。
-  // 「柔和」材质的模糊层裁成玻璃形状后，纹理可能恰好等于玻璃尺寸（不含留边）。
-  vec2 expected = uShape + vec2(2.0 * uPad);
-  bool local = (abs(uSize.x - expected.x) < 4.0 && abs(uSize.y - expected.y) < 4.0) ||
-      (abs(uSize.x - uShape.x) < 2.0 && abs(uSize.y - uShape.y) < 2.0);
-  vec2 center = local ? uSize * 0.5 : uOrigin + uShape * 0.5;
-  vec2 p = frag - center;
+  // Texture size is only for sampling. A clipped or padded input can be
+  // nearly the same size as the glass without being centered on it.
+  vec2 p = frag - uOrigin - uShape * 0.5;
 
   // 玻璃以外输出透明：滤镜结果以 srcOver 叠回背景，这些像素保持原样（「柔和」的模糊不会溢出到圆角外）。
   if (abs(p.x) > uShape.x * 0.5 + 2.0 || abs(p.y) > uShape.y * 0.5 + 2.0) {
@@ -149,17 +147,23 @@ void main() {
 
     // 原版位移：法线 × edgeFactor × 0.05 × 设备像素比，换算为像素约 70.7 × edgeFactor 逻辑像素。
     vec2 offset = -normal * edgeFactor * 70.7 * uRefraction * uDpr / uSize;
-    float r = sampleBg(uv + offset * (1.0 - (N_R - 1.0) * uDispersion)).r;
-    float g = sampleBg(uv + offset * (1.0 - (N_G - 1.0) * uDispersion)).g;
-    float b = sampleBg(uv + offset * (1.0 - (N_B - 1.0) * uDispersion)).b;
-    vec4 refracted = vec4(r, g, b, 1.0);
+    vec4 r = sampleBg(uv + offset * (1.0 - (N_R - 1.0) * uDispersion));
+    vec4 g = sampleBg(uv + offset * (1.0 - (N_G - 1.0) * uDispersion));
+    vec4 b = sampleBg(uv + offset * (1.0 - (N_B - 1.0) * uDispersion));
+    // Do not turn transparent padding from an offscreen pass into black arcs.
+    vec3 straightBg = bg.rgb / max(bg.a, 0.001);
+    vec3 refractedRgb = vec3(
+        r.a > 0.001 ? r.r / r.a : straightBg.r,
+        g.a > 0.001 ? g.g / g.a : straightBg.g,
+        b.a > 0.001 ? b.b / b.a : straightBg.b);
+    vec4 refracted = vec4(refractedRgb * bg.a, bg.a);
     outColor = mix(refracted, vec4(uTintColor, 1.0), uTint * 0.8);
 
     // 菲涅尔：边缘约 3 像素内提亮。
     float fresnel = clamp(pow(max(1.0 - depth / 1500.0 * pow(500.0 / 30.0, 2.0) + 0.2, 0.0), 5.0), 0.0, 1.0);
     vec3 fresnelLch = srgbToLch(white);
     fresnelLch.x = clamp(fresnelLch.x + 20.0 * fresnel * 0.2, 0.0, 100.0);
-    outColor = mix(outColor, vec4(lchToSrgb(fresnelLch), 1.0), fresnel * 0.2 * 0.7);
+    outColor = mix(outColor, vec4(lchToSrgb(fresnelLch), 1.0), fresnel * 0.2 * 0.7 * bg.a);
 
     // 高光：按法线角度（换算到 y 向上的坐标系，与原版一致）。
     float glareGeo = fresnel;
@@ -170,12 +174,17 @@ void main() {
     float glareFactor = (0.5 + sin(glareAngle) * 0.5) * (farside ? 1.2 * 0.8 : 1.2) * uGlare;
     glareFactor = clamp(pow(max(glareFactor, 0.0), 0.1 + 0.5 * 2.0), 0.0, 1.0);
 
-    vec3 glareLch = srgbToLch(mix(refracted.rgb, white, uTint * 0.5));
+    vec3 glareLch = srgbToLch(mix(refractedRgb, white, uTint * 0.5));
     glareLch.x = clamp(glareLch.x + 150.0 * glareFactor * glareGeo, 0.0, 120.0);
     glareLch.y += 30.0 * glareFactor * glareGeo;
-    outColor = mix(outColor, vec4(clamp(lchToSrgb(glareLch), 0.0, 1.0), 1.0), glareFactor * glareGeo);
+    outColor = mix(outColor, vec4(clamp(lchToSrgb(glareLch), 0.0, 1.0), 1.0), glareFactor * glareGeo * bg.a);
   }
 
-  // 形状边缘 1 像素抗锯齿；形状以外透明（预乘 alpha）。
-  fragColor = outColor * (1.0 - smoothstep(-0.5, 0.5, sd));
+  // Blend back into the unfiltered scene at the bar's clipping edge. Keep
+  // the same optical profile as cards everywhere above this short taper.
+  float coverage = 1.0 - smoothstep(-0.5, 0.5, sd);
+  if (uBottomEdgeOnly > 0.5) {
+    coverage *= smoothstep(0.0, 2.5, depth);
+  }
+  fragColor = outColor * coverage;
 }

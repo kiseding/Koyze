@@ -153,17 +153,17 @@ void main() {
       );
       final shader = program.fragmentShader();
 
-      // 0、1 是引擎填写的输入纹理尺寸；2..18 是 RenderLiquidGlass.paint 里
-      // 按顺序写的 17 个参数（含末尾的底缘开关）。
-      for (var index = 0; index < 19; index++) {
+      // 0、1 为输入纹理尺寸；2..17 由 RenderLiquidGlass.paint 写入。
+      addTearDown(shader.dispose);
+      for (var index = 0; index < 18; index++) {
         expect(
           () => shader.setFloat(index, 1),
           returnsNormally,
           reason: 'uniform $index 越界，说明 shader 的参数表比 Dart 侧短',
         );
       }
-      // 索引 19 必须越界，防止着色器新增参数却没有同步 Dart 写入端。
-      expect(() => shader.setFloat(19, 1), throwsRangeError);
+      // 防止着色器新增参数却没有同步 Dart 写入端。
+      expect(() => shader.setFloat(18, 1), throwsRangeError);
     });
 
     test('栏底与卡片直边的折射一致，栏顶和两侧保持原背景', () async {
@@ -198,16 +198,17 @@ void main() {
       Future<ByteData> renderGlass({
         required double radius,
         required bool bottomEdgeOnly,
+        Rect shape = rect,
       }) async {
         final shader = program.fragmentShader();
         addTearDown(shader.dispose);
         final uniforms = <double>[
           rect.width, rect.height, // uSize
-          rect.width, rect.height, // uShape
+          shape.width, shape.height, // uShape
           radius, 1, // uRadius, uDpr
           20, 1, 7, 0.9, // 厚度、折射、色散、高光
           0, 2, // uTint, uRoundness
-          0, 0, 0, // uOrigin, uPad
+          shape.left, shape.top, // uOrigin
           bottomEdgeOnly ? 1 : 0,
           1, 1, 1, // uTintColor
         ];
@@ -225,7 +226,7 @@ void main() {
       int pixel(ByteData data, int x, int y) =>
           data.getUint32((y * width + x) * 4);
 
-      for (var y = height - 20; y < height; y++) {
+      for (var y = height - 20; y < height - 2; y++) {
         expect(
           pixel(bar, width ~/ 2, y),
           pixel(card, width ~/ 2, y),
@@ -237,6 +238,22 @@ void main() {
       for (final (x, y) in [(60, 2), (2, 30), (117, 30)]) {
         expect(pixel(bar, x, y), pixel(source, x, y));
       }
+      int alpha(ByteData data, int x, int y) =>
+          data.getUint8((y * width + x) * 4 + 3);
+      expect(alpha(bar, 60, 57), 255);
+      expect(alpha(bar, 60, 58), lessThan(255));
+      expect(alpha(bar, 60, 59), lessThan(alpha(bar, 60, 58)));
+
+      // The visible texture is nearly card-sized, but the card moved left
+      // during a swipe. Its true left edge is outside the sampled area.
+      final shifted = await renderGlass(
+        radius: 16,
+        bottomEdgeOnly: false,
+        shape: const Rect.fromLTWH(-28, 0, 120, 60),
+      );
+      expect(pixel(shifted, 3, 30), pixel(source, 3, 30));
+      expect(pixel(shifted, 87, 30), isNot(pixel(source, 87, 30)));
+      expect(alpha(shifted, 98, 30), 0);
     });
   });
 

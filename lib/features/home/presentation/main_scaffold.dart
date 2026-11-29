@@ -376,8 +376,11 @@ class SwipeBranchContainerState extends State<SwipeBranchContainer>
   /// 切换动效被省略。绝对坐标交给 tab 条自己按 floor/frac 取相邻两颗，滑几页
   /// 就跟几页。
   void _syncDragProgress() {
-    if (_count == 0) return;
+    if (_count == 0 || rootBranchDragPosition.value == _position) return;
     rootBranchDragPosition.value = _position;
+    // A retained page layer can move without repainting its children. Refresh
+    // the glass coordinates in the same frame as the new tab offset.
+    GlassScrollActivity.positionChanged();
   }
 
   /// 用弹簧把坐标收向 [end]，[velocity] 是换算成「页/秒」的松手速度。
