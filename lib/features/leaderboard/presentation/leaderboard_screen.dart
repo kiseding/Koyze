@@ -1210,6 +1210,9 @@ class _PlatformTab extends StatelessWidget {
 /// 直接贴视口顶会被状态栏和「榜单」标题压住。那一段留白保持透明，标题栏
 /// 的磨砂才照得到从背后滚过的内容（画成实色会把磨砂毁掉）。
 ///
+/// 整行（含磨砂背景）再上移 [_tabOverlap] 与 Tab 栏底缘重叠，消掉两栏之间
+/// 的接缝；药丸本身仍在行内保留 [_stripPadding] 的上留白，不贴 Tab 栏。
+///
 /// 胶囊条的背景复用顶部 tab 栏的磨砂玻璃，滚动内容穿过时仍能保持文字可读；
 /// 上方标题栏留白不加第二层玻璃，避免和根壳层的磨砂重复采样。
 class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
@@ -1228,10 +1231,15 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
   final ValueChanged<String> onSelect;
 
   static const double _stripHeight = 34;
-  static const EdgeInsets _stripPadding = EdgeInsets.fromLTRB(20, 0, 20, 8);
+  static const EdgeInsets _stripPadding = EdgeInsets.fromLTRB(20, 10, 20, 8);
+
+  /// 整行背景伸进 Tab 栏底缘的距离。Tab 栏画在页面之上，这一段被它盖住，
+  /// 所以看到的是两栏无缝相接；药丸仍有 10 的行内留白，不会贴到栏上。
+  static const double _tabOverlap = 6;
 
   @override
-  double get minExtent => topInset + _stripHeight + _stripPadding.vertical;
+  double get minExtent =>
+      topInset - _tabOverlap + _stripHeight + _stripPadding.vertical;
 
   @override
   double get maxExtent => minExtent;
@@ -1244,7 +1252,7 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
   ) {
     return Column(
       children: [
-        SizedBox(height: topInset),
+        SizedBox(height: topInset - _tabOverlap),
         SizedBox(
           height: _stripHeight + _stripPadding.vertical,
           child: Stack(
