@@ -1105,6 +1105,10 @@ class _CardRevealTransitionState extends State<_CardRevealTransition> {
             ? ((t - 0.8) / 0.2).clamp(0.0, 1.0)
             : 0.0;
         const radius = 18.0;
+        // 收拢页先在自己的画布上完成玻璃采样，再把整个画面淡出。
+        // 否则子页面的 BackdropFilter 可能读到下层已绘制的 Tab 栏底缘。
+        // 真正落点的快照单独绘制，不进入这张供玻璃采样的画布。
+        final isolateClosingPage = dismissing && t > 0;
 
         return Stack(
           fit: StackFit.expand,
@@ -1133,10 +1137,12 @@ class _CardRevealTransitionState extends State<_CardRevealTransition> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Opacity(
-                      opacity: reveal,
-                      child: ColoredBox(color: backgroundColor),
-                    ),
+                    if (!isolateClosingPage)
+                      Opacity(
+                        key: const ValueKey('card-reveal-background'),
+                        opacity: reveal,
+                        child: ColoredBox(color: backgroundColor),
+                      ),
                     if (snapshotOpacity > 0)
                       Opacity(
                         opacity: snapshotOpacity,
@@ -1158,20 +1164,35 @@ class _CardRevealTransitionState extends State<_CardRevealTransition> {
                     // 而不是从屏幕正中往上下两边撑。
                     Opacity(
                       opacity: reveal,
-                      child: OverflowBox(
-                        alignment: Alignment.topCenter,
-                        minWidth: targetRect.width,
-                        maxWidth: targetRect.width,
-                        minHeight: targetRect.height,
-                        maxHeight: targetRect.height,
-                        child: Transform.scale(
-                          alignment: Alignment.topCenter,
-                          scale: currentRect.width / targetRect.width,
-                          child: SizedBox(
-                            width: targetRect.width,
-                            height: targetRect.height,
-                            child: child,
-                          ),
+                      key: const ValueKey('card-reveal-page'),
+                      child: ClipRect(
+                        clipBehavior: isolateClosingPage
+                            ? Clip.antiAliasWithSaveLayer
+                            : Clip.none,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (isolateClosingPage)
+                              Positioned.fill(
+                                child: ColoredBox(color: backgroundColor),
+                              ),
+                            OverflowBox(
+                              alignment: Alignment.topCenter,
+                              minWidth: targetRect.width,
+                              maxWidth: targetRect.width,
+                              minHeight: targetRect.height,
+                              maxHeight: targetRect.height,
+                              child: Transform.scale(
+                                alignment: Alignment.topCenter,
+                                scale: currentRect.width / targetRect.width,
+                                child: SizedBox(
+                                  width: targetRect.width,
+                                  height: targetRect.height,
+                                  child: child,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

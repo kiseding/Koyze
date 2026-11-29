@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:koyze/core/theme/app_colors.dart';
 import 'package:koyze/core/theme/app_theme.dart';
+import 'package:koyze/core/theme/glass_config.dart';
 import 'package:koyze/core/widgets/liquid_glass.dart';
 import 'package:koyze/core/widgets/root_tab_bar.dart';
 import 'package:koyze/l10n/app_strings.dart';
@@ -11,11 +12,18 @@ void main() {
   const screen = Size(390, 844);
   const barWidth = 360.0;
 
+  tearDown(() {
+    GlassEffectConfig.setSurfaceOpacity(
+      GlassEffectConfig.defaultSurfaceOpacity,
+    );
+  });
+
   Future<void> pumpBar(
     WidgetTester tester, {
     required void Function(int) onTap,
     int selected = 0,
     bool settle = true,
+    ThemeData? theme,
   }) async {
     // 两个通知器是全局的，用例之间必须归零，否则上一条的残留会污染下一条。
     rootBranchDragPosition.value = null;
@@ -29,7 +37,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.darkTheme(),
+        theme: theme ?? AppTheme.darkTheme(),
         home: Scaffold(
           body: Align(
             alignment: Alignment.topCenter,
@@ -61,7 +69,15 @@ void main() {
     return <String>[s.home, s.charts, s.playlists, s.settings];
   }
 
-  Finder tabFinder(int index) => find.byKey(ValueKey<String>('root-tab-$index'));
+  Finder tabFinder(int index) =>
+      find.byKey(ValueKey<String>('root-tab-$index'));
+
+  Color pillFill(WidgetTester tester) {
+    final box = tester.widget<DecoratedBox>(
+      find.descendant(of: tabFinder(0), matching: find.byType(DecoratedBox)),
+    );
+    return (box.decoration as BoxDecoration).color!;
+  }
 
   Size tabSize(WidgetTester tester, int index) =>
       tester.getSize(tabFinder(index));
@@ -244,6 +260,33 @@ void main() {
       accent,
     );
     expect(tester.widget<Icon>(find.byIcon(Icons.home_outlined)).color, idle);
+  });
+
+  testWidgets('深色选中胶囊默认有半透明的主题深色底，随滑杆变实', (tester) async {
+    final theme = AppTheme.darkTheme();
+    await pumpBar(tester, onTap: (_) {}, theme: theme);
+
+    final base = theme.colorScheme.surfaceContainerHigh;
+    final initial = pillFill(tester);
+    expect(initial.withValues(alpha: 1), base);
+    expect(initial.a, allOf(greaterThan(0), lessThan(1)));
+
+    GlassEffectConfig.setSurfaceOpacity(0.5);
+    await tester.pump();
+    expect(pillFill(tester).a, allOf(greaterThan(initial.a), lessThan(1)));
+
+    GlassEffectConfig.setSurfaceOpacity(1);
+    await tester.pump();
+    expect(pillFill(tester), base);
+  });
+
+  testWidgets('浅色胶囊的白底仍直接遵循不透明度设置', (tester) async {
+    await pumpBar(tester, onTap: (_) {}, theme: AppTheme.lightTheme());
+    expect(pillFill(tester), Colors.white.withValues(alpha: 0));
+
+    GlassEffectConfig.setSurfaceOpacity(0.5);
+    await tester.pump();
+    expect(pillFill(tester), Colors.white.withValues(alpha: 0.5));
   });
 
   testWidgets('导航不再铺玻璃，也不再是分段轨道', (tester) async {

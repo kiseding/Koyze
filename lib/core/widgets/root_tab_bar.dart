@@ -80,6 +80,7 @@ const double _kIconTextGap = 7;
 const double _kItemGap = 4;
 const double _kRightPadding = 14;
 const double _kTextSize = 12.5;
+const double _kDarkPillMinOpacity = 0.8;
 
 /// 文字左边缘：紧贴图标右侧。
 const double _kTextLeft = _kIconLeft + _kIconSize + _kIconTextGap;
@@ -168,9 +169,7 @@ class _RootTabBarState extends State<RootTabBar>
     if (next == _to) return;
 
     // 先把眼前这一帧的真实展开度存下来，再从它起播。
-    _startSpread = [
-      for (var i = 0; i < _labels.length; i++) _spreadFor(i),
-    ];
+    _startSpread = [for (var i = 0; i < _labels.length; i++) _spreadFor(i)];
     _to = next;
     final duration = motionDuration(context, MotionDuration.normal);
     _controller.duration = duration;
@@ -286,13 +285,12 @@ class _RootTabBarState extends State<RootTabBar>
     final idle = AppColors.secondaryText(context);
     const style = _kTextStyle;
 
-    // 药丸底色保持中性：浅色纯白，深色一层薄白。选中的「内部元素」（图标 +
-    // 文字）蘸主题色，这样一眼能看出当前在哪一页；底色不蘸是为了换主题时
-    // 这条栏的轮廓不跟着跳，只有文字和图标变色。
-    //
-    // 但「结构」不等于「实心」：设置里的界面不透明度拖到 60%，这一栏也得
-    // 跟着透（见下面的 ValueListenableBuilder）。这里只负责与不透明度无关
-    // 的那部分样式。
+    // 选中态用中性底色衬托主题色的图标和文字。深色下保留一层深灰底，
+    // 避免明亮的滚动内容透过栏背板，冲淡胶囊和文字的对比。
+    final pillBase = isDark
+        ? Theme.of(context).colorScheme.surfaceContainerHigh
+        : Colors.white;
+    final minPillOpacity = isDark ? _kDarkPillMinOpacity : 0.0;
     final pillShadow = isDark
         ? null
         : const [
@@ -312,8 +310,9 @@ class _RootTabBarState extends State<RootTabBar>
           rootBranchDragPosition,
         ]),
         builder: (context, _) {
-          final pillFill = GlassEffectConfig.withSurfaceOpacity(
-            isDark ? const Color(0x28FFFFFF) : Colors.white,
+          final surfaceAlpha = GlassEffectConfig.surfaceAlpha;
+          final pillFill = pillBase.withValues(
+            alpha: minPillOpacity + (1 - minPillOpacity) * surfaceAlpha,
           );
           final pillEdge = GlassEffectConfig.withSurfaceOpacity(
             isDark ? const Color(0x24FFFFFF) : const Color(0x12000000),

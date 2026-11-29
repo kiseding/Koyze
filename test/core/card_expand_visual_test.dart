@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/card_expand.dart';
 
@@ -35,18 +38,30 @@ void main() {
     required ValueKey<String> pageKey,
     Rect? sourceRect,
     Widget body = const ColoredBox(color: Color(0xFF2B7A3D)),
+    Widget? backdrop,
+    Key? captureKey,
   }) async {
     final page = expandablePage(pageKey, body, expandRect: sourceRect);
     await tester.pumpWidget(
       MaterialApp(
+        builder: captureKey == null
+            ? null
+            : (context, child) =>
+                  RepaintBoundary(key: captureKey, child: child),
         home: Builder(
           builder: (context) => Scaffold(
-            body: Center(
-              child: ElevatedButton(
-                onPressed: () =>
-                    Navigator.of(context).push(page.createRoute(context)),
-                child: const Text('open'),
-              ),
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (backdrop != null) backdrop,
+                Center(
+                  child: ElevatedButton(
+                    onPressed: () =>
+                        Navigator.of(context).push(page.createRoute(context)),
+                    child: const Text('open'),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -171,6 +186,82 @@ void main() {
           '标题栏和返回键裁掉，收拢过程看起来像页面散架'
           '（center 对齐的发现 ${centerAlignedContent} 处）',
     );
+  });
+
+  testWidgets('收拢页的玻璃不采样下层 Tab 栏', (tester) async {
+    debugResetCardExpandOrigins();
+    const captureKey = ValueKey('capture-closing-card');
+    final barColor = ValueNotifier(Colors.red);
+    addTearDown(barColor.dispose);
+    await pushExpandable(
+      tester,
+      pageKey: const ValueKey('glass-overlap-probe'),
+      sourceRect: const Rect.fromLTWH(16, 180, 380, 150),
+      captureKey: captureKey,
+      backdrop: Align(
+        alignment: Alignment.topCenter,
+        child: ValueListenableBuilder(
+          valueListenable: barColor,
+          builder: (context, color, _) => SizedBox(
+            width: double.infinity,
+            height: 90,
+            child: ColoredBox(color: color),
+          ),
+        ),
+      ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ClipRect(
+          child: BackdropFilter(
+            // Sample across the closing window edge, like a glass filter.
+            filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            child: const SizedBox(width: double.infinity, height: 90),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    tester.state<NavigatorState>(find.byType(Navigator).last).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+
+    final window = transitionWindows().single;
+    final overlap = Offset(300, window.top.ceilToDouble() + 3);
+    const outside = Offset(795, 75);
+    expect(window.contains(overlap), isTrue);
+    expect(window.contains(outside), isFalse);
+    expect(
+      tester.getRect(find.byType(BackdropFilter)).contains(overlap),
+      isTrue,
+    );
+
+    Future<(int, int)> pixels() async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(captureKey),
+      );
+      final result = await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final data = (await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          ))!;
+          int at(Offset p) =>
+              data.getUint32(4 * (p.dy.toInt() * image.width + p.dx.toInt()));
+          return (at(overlap), at(outside));
+        } finally {
+          image.dispose();
+        }
+      });
+      return result!;
+    }
+
+    final red = await pixels();
+    barColor.value = Colors.blue;
+    await tester.pump(); // Same animation timestamp, different Tab backdrop.
+    final blue = await pixels();
+    expect(red.$2, isNot(blue.$2), reason: '下层 Tab 栏仍正常绘制');
+    expect(red.$1, blue.$1, reason: '收拢页的玻璃不能读到下层 Tab 栏');
+    await tester.pumpAndSettle();
   });
 
   testWidgets('收拢全程窗口宽度单调收缩，不反向增长', (tester) async {
