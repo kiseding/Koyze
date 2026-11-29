@@ -163,6 +163,22 @@ void main() {
     expect(source, contains('_buildBodyItem('));
   });
 
+  test('预设歌单卡不采样背景，搜索框仍独立采样', () {
+    final source = readSource(
+      'lib/features/playlist/presentation/playlist_screen.dart',
+    );
+    final presetCardStart = source.indexOf('class _PresetCard');
+    final presetCard = source.substring(
+      presetCardStart,
+      source.indexOf('sealed class _PlaylistBodyItem', presetCardStart),
+    );
+    expect(presetCard, contains('solidBehind: true'));
+    expect(
+      source.substring(0, presetCardStart),
+      contains('shareBackdrop: false'),
+    );
+  });
+
   test('预设卡的留白由卡高与图标推出来，四边同一个数', () {
     final source = readSource(
       'lib/features/playlist/presentation/playlist_screen.dart',

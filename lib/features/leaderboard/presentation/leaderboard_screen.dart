@@ -676,8 +676,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
 /// 榜单卡的底色，与「歌单」页 `_PresetCard`（OrigoChromeSurface → chrome 档）
 /// 完全同一层。
 ///
-/// 为什么不直接用那个 widget：它会挂一层 BackdropFilter，列表里同时可见
-/// 十几张卡就是十几层全宽实时模糊。卡下面只有页面底色、没有内容穿过去，
+/// 榜单卡与预设歌单卡都不需要实时采样：卡下面只有页面底色、没有内容穿过去，
 /// 模糊本来也看不出差别——这里直接按 chrome 档的染色透明度把底色合成到
 /// 页面底色上，出图一致、开销为零。
 ///
@@ -1229,7 +1228,7 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
   final ValueChanged<String> onSelect;
 
   static const double _stripHeight = 34;
-  static const EdgeInsets _stripPadding = EdgeInsets.fromLTRB(20, 10, 20, 8);
+  static const EdgeInsets _stripPadding = EdgeInsets.fromLTRB(20, 0, 20, 8);
 
   @override
   double get minExtent => topInset + _stripHeight + _stripPadding.vertical;

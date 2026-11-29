@@ -347,15 +347,11 @@ void main() {
       await tester.pump();
       final blurred = await _captureFrame(tester);
 
-      final listFilter = _filterIn(find.byType(ListView)).first;
+      expect(_filterIn(find.byType(ListView)), findsNothing);
       final groupKey = tester
-          .element(listFilter)
+          .element(find.byType(ListView))
           .getInheritedWidgetOfExactType<BackdropGroup>()!
           .backdropKey;
-      expect(
-        tester.renderObject<RenderBackdropFilter>(listFilter).backdropKey,
-        same(groupKey),
-      );
       for (final surface in [_tabBackdrop, _searchSurface]) {
         final filter = _filterIn(surface);
         expect(filter, findsOneWidget);

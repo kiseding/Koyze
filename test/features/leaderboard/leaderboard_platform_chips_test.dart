@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/theme/glass_config.dart';
 import 'package:koyze/core/theme/platform_colors.dart';
+import 'package:koyze/core/widgets/frosted_tab_header.dart';
 import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
 import 'package:koyze/core/widgets/root_shell_layout.dart';
 import 'package:koyze/features/leaderboard/presentation/leaderboard_provider.dart';
@@ -143,15 +144,22 @@ void main() {
   testWidgets('滚动时胶囊吸顶，位置不变', (tester) async {
     await pumpLeaderboard(tester);
 
-    final before = tester.getTopLeft(find.text('QQ音乐'));
+    final pill = find.byKey(const ValueKey('platform-tab-tx'));
+    final header = find.byType(SliverPersistentHeader);
+    final context = tester.element(header);
+    final tabBottom =
+        tester.getTopLeft(find.byType(CustomScrollView)).dy +
+        FrostedTabHeader.extent(context);
+    expect(tester.getTopLeft(pill).dy, closeTo(tabBottom, 0.01));
+
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
     await tester.pumpAndSettle();
 
-    expect(find.text('QQ音乐'), findsOneWidget, reason: '胶囊被滚走了');
+    expect(pill, findsOneWidget, reason: '胶囊被滚走了');
     expect(
-      tester.getTopLeft(find.text('QQ音乐')).dy,
-      closeTo(before.dy, 0.5),
-      reason: '胶囊应钉在标题栏下方不动',
+      tester.getTopLeft(pill).dy,
+      closeTo(tabBottom, 0.01),
+      reason: '胶囊吸顶后仍应紧贴 Tab 栏底边',
     );
   });
 
@@ -194,6 +202,14 @@ void main() {
     );
     expect(headerFinder, findsOneWidget, reason: '吸顶胶囊条应使用与顶部 tab 栏相同的磨砂背景');
     final header = tester.widget<GradientAppBarBackground>(headerFinder);
+    final strip = tester.getRect(headerFinder);
+    for (final platform in ['tx', 'kw', 'wy', 'kg']) {
+      final pill = tester.getRect(
+        find.byKey(ValueKey('platform-tab-$platform')),
+      );
+      expect(pill.top, strip.top);
+      expect(pill.height, 34);
+    }
     expect(header.background, isNotNull);
     expect(header.liquidBottomEdge, isFalse, reason: '筛选条不能再画第二条液态底缘');
   });

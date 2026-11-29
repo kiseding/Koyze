@@ -2029,7 +2029,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
 
 /// 预设歌单入口卡。
 ///
-/// 五个入口共用同一套玻璃材质，只有图标色调区分。之前的做法是每张卡都
+/// 五个入口共用同一套静态卡片底色，只有图标色调区分。之前的做法是每张卡都
 /// 自带一条高饱和渐变（绿 / 橙 / 紫 / 品红 / 蓝），堆在一起就是一块调色板，
 /// 与首页快捷卡的材质也对不上。统一材质后，页面靠图标色分门别类，
 /// 主次交给字号和位置，而不是靠谁更亮。
@@ -2074,6 +2074,7 @@ class _PresetCard extends StatelessWidget {
           child: OrigoChromeSurface(
             borderRadius: BorderRadius.circular(18),
             accent: tone,
+            solidBehind: true,
             // 四边同一个 10：内容区 52 正好等于图标，图标即卡的内边界。
             padding: const EdgeInsets.all(_inset),
             child: Row(
