@@ -69,8 +69,9 @@ class FrostedTabHeader extends StatelessWidget {
           child: IgnorePointer(
             child: GradientFrost(
               sigma: blur ?? GradientAppBarBackground.defaultBlur,
-              base: Theme.of(context).colorScheme.surfaceContainer,
+              base: koyzeAppBarBackground(context),
               shareBackdrop: false,
+              keepGlassDuringRouteTransition: true,
               child: const SizedBox.expand(),
             ),
           ),
@@ -123,7 +124,7 @@ class FrostedTabHeader extends StatelessWidget {
     final accent = AppColors.accentOf(context);
     final isDark = AppColors.isDark(context);
     return GradientAppBarBackground(
-      background: Theme.of(context).scaffoldBackgroundColor,
+      background: koyzeAppBarBackground(context),
       blur: blur,
       vivid: vivid,
       keepGlassDuringRouteTransition: true,

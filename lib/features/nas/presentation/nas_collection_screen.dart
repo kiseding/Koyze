@@ -10,6 +10,7 @@ import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../download/presentation/download_provider.dart';
 import '../../settings/presentation/settings_provider.dart';
 import '../../nas/domain/nas_library_groups.dart';
@@ -31,28 +32,8 @@ class NasCollectionScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        flexibleSpace: GradientAppBarBackground(
-          background: Theme.of(context).scaffoldBackgroundColor,
-        ),
-        leading: FxIconButton(
-          tooltip: S.of(context).back,
-          icon: Icon(Icons.arrow_back, color: on),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          collection.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: on,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+      appBar: KoyzePageAppBar(
+        title: collection.title,
         actions: [
           FxIconButton(
             tooltip: S.of(context).downloadCollection,

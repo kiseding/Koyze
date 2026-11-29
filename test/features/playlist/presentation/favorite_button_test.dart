@@ -48,22 +48,25 @@ void main() {
     expect(source, contains('isFavoriteMusic(song, favoriteSongs)'));
   });
 
-  test('playlist detail uses a frosted top bar and floating pagination', () {
-    final source = File(
-      'lib/features/playlist/presentation/playlist_detail_screen.dart',
-    ).readAsStringSync();
+  test(
+    'playlist detail uses the shared frosted top bar and floating pagination',
+    () {
+      final source = File(
+        'lib/features/playlist/presentation/playlist_detail_screen.dart',
+      ).readAsStringSync();
 
-    // 所有歌单（含收藏 / 最近播放 / 本地音乐）都滚进磨砂顶栏。这三个系统
-    // 列表曾被单独排除，代价是它们成为唯一不吃「虚化」档的标题栏。
-    expect(source, contains('extendBodyBehindAppBar: true'));
-    expect(source, isNot(contains('flatTitleBar')));
-    // 顶栏磨砂玻璃（flexibleSpace），页码栏悬浮于列表上方。
-    expect(source, contains('GradientAppBarBackground('));
-    expect(source, contains('PageNavigationBar('));
-    expect(source, isNot(contains('ShaderMask')));
-  });
+      // 所有歌单（含收藏 / 最近播放 / 本地音乐）都滚进磨砂顶栏。这三个系统
+      // 列表曾被单独排除，代价是它们成为唯一不吃「虚化」档的标题栏。
+      expect(source, contains('extendBodyBehindAppBar: true'));
+      expect(source, isNot(contains('flatTitleBar')));
+      // 标题栏材质由共享组件统一渲染，页码栏悬浮于列表上方。
+      expect(source, contains('KoyzePageAppBar('));
+      expect(source, contains('PageNavigationBar('));
+      expect(source, isNot(contains('ShaderMask')));
+    },
+  );
 
-  test('title bars use stronger frosted glass instead of a bottom fade', () {
+  test('title bars share configurable frosted glass without a bottom fade', () {
     final gradientSource = File(
       'lib/core/widgets/gradient_bar_backgrounds.dart',
     ).readAsStringSync();
@@ -76,7 +79,7 @@ void main() {
       gradientSource.indexOf('class GradientAppBarBackground'),
       gradientSource.indexOf('class GradientBottomBarBackground'),
     );
-    // 顶栏走渐变磨砂：模糊半径自上而下递减，不是单纯的底部渐变淡出。
+    // 顶栏走统一玻璃层，用户虚化档位直接缩放采样半径。
     expect(appBarClass, contains('GradientFrost('));
     expect(appBarClass, contains('sigma:'));
     expect(appBarClass, isNot(contains('fadeStart')));
@@ -94,14 +97,10 @@ void main() {
       'lib/features/leaderboard/presentation/leaderboard_screen.dart',
     ]) {
       final source = File(path).readAsStringSync();
-      expect(source, contains('GradientAppBarBackground('), reason: path);
+      expect(source, contains('KoyzePageAppBar('), reason: path);
       // 列表可滚动到栏内部（extendBodyBehindAppBar），磨砂才可见。
       // 歌单详情现在也统一成字面量 true（三个系统列表不再例外）。
-      expect(
-        source,
-        contains('extendBodyBehindAppBar: true'),
-        reason: path,
-      );
+      expect(source, contains('extendBodyBehindAppBar: true'), reason: path);
       expect(source, isNot(contains('fadeStart:')), reason: path);
     }
   });

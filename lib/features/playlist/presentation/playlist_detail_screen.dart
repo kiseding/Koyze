@@ -33,6 +33,7 @@ import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/koyze_sheet.dart';
 import '../../../core/widgets/koyze_menu.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import 'package:koyze/core/widgets/koyze_modal.dart';
 
 final localArtworkPromptStorageProvider = Provider<Future<StorageService>>(
@@ -177,7 +178,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   /// 所以统一让出一个状态栏 + 工具栏。以前收藏 / 最近 / 本地这三个只让 4pt
   /// （它们那时没有磨砂栏、body 也不延伸到栏下），现在并入同一套。
   double _listTopInset(BuildContext context) {
-    return MediaQuery.paddingOf(context).top + koyzeToolbarHeight;
+    return koyzeAppBarExtent(context);
   }
 
   PageRange _pageRangeFor(int itemCount) {
@@ -282,14 +283,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         color: Theme.of(context).scaffoldBackgroundColor,
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-            surfaceTintColor: Colors.transparent,
-            title: Text(
-              S.of(context).playlists,
-              style: TextStyle(color: AppColors.onScaffold(context)),
-            ),
-          ),
+          appBar: KoyzePageAppBar(title: S.of(context).playlists),
           body: Center(
             child: Text(
               S.of(context).playlistMissing,
@@ -363,15 +357,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         // 代价是它们成为全 App 唯一不吃「虚化」档的标题栏——滑杆拖到 100%
         // 这三个页面毫无变化。统一之后每个页面的顶部都是同一块材质。
         extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          toolbarHeight: koyzeToolbarHeight,
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          // 顶栏整栏磨砂玻璃，无底部渐变透明。
-          flexibleSpace: GradientAppBarBackground(
-            background: Theme.of(context).scaffoldBackgroundColor,
-          ),
+        appBar: KoyzePageAppBar(
           // 只能放一个按钮：AppBar 把 leading 约束成 56pt 宽，塞两个 48pt 的
           // 图标按钮时第二个会溢出到标题上——画得出来，但点击落在盒子外，
           // 命中不了。多出来的动作一律进 actions。
@@ -407,26 +393,18 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
               }
             },
           ),
-          title: Text(
-            isSelectionMode
-                ? S.of(context).selectedCount(_selectedFavoriteIds.length)
-                : _isEditing
-                ? S.of(context).editPlaylist
-                : S
-                      .of(context)
-                      .playlistTitleCount(
-                        S
-                            .of(context)
-                            .builtinPlaylistName(playlist.id, playlist.name),
-                        playlist.songCount,
-                      ),
-            style: TextStyle(
-              color: AppColors.onScaffold(context),
-              fontSize: 18,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          title: isSelectionMode
+              ? S.of(context).selectedCount(_selectedFavoriteIds.length)
+              : _isEditing
+              ? S.of(context).editPlaylist
+              : S
+                    .of(context)
+                    .playlistTitleCount(
+                      S
+                          .of(context)
+                          .builtinPlaylistName(playlist.id, playlist.name),
+                      playlist.songCount,
+                    ),
           actions: [
             if (isSelectionMode) ...[
               FxIconButton(

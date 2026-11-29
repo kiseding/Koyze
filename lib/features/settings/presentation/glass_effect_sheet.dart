@@ -175,7 +175,7 @@ class _GlassPreview extends ConsumerWidget {
               child: SizedBox(
                 height: koyzeToolbarHeight,
                 child: GradientAppBarBackground(
-                  background: Theme.of(context).scaffoldBackgroundColor,
+                  background: koyzeAppBarBackground(context),
                   child: SizedBox.expand(
                     child: Row(
                       children: [

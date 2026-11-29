@@ -342,9 +342,9 @@ void main() {
       );
       final shader = program.fragmentShader();
 
-      // 0、1 为输入纹理尺寸；2..17 由 RenderLiquidGlass.paint 写入。
+      // 0、1 为输入纹理尺寸；2..18 由 RenderLiquidGlass.paint 写入。
       addTearDown(shader.dispose);
-      for (var index = 0; index < 18; index++) {
+      for (var index = 0; index < 19; index++) {
         expect(
           () => shader.setFloat(index, 1),
           returnsNormally,
@@ -352,7 +352,7 @@ void main() {
         );
       }
       // 防止着色器新增参数却没有同步 Dart 写入端。
-      expect(() => shader.setFloat(18, 1), throwsRangeError);
+      expect(() => shader.setFloat(19, 1), throwsRangeError);
     });
 
     test('栏底与卡片直边的折射一致，栏顶和两侧保持原背景', () async {
@@ -395,7 +395,7 @@ void main() {
           rect.width, rect.height, // uShape
           radius, 1, // uRadius, uDpr
           20, 1, 7, 0.9, // 厚度、折射、色散、高光
-          0, 2, // uTint, uRoundness
+          0, 1, 2, // uTint, uOpacity, uRoundness
           0, 0, // uOrigin: the shape starts at the texture origin.
           bottomEdgeOnly ? 1 : 0,
           1, 1, 1, // uTintColor

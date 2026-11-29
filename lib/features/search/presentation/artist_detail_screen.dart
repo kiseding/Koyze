@@ -1,13 +1,11 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/adaptive_song_list.dart';
 import '../../../core/widgets/artwork_image.dart';
-import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../l10n/app_strings.dart';
 import '../../player/domain/music_item.dart';
@@ -37,7 +35,6 @@ class ArtistDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
-  final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0);
   List<MusicItem>? _groupSource;
   List<ArtistAlbumGroup> _albumGroups = const [];
   final Map<String, bool> _expandedAlbums = <String, bool>{};
@@ -66,28 +63,13 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
       widget.source.isNotEmpty ? widget.source : widget.platform;
 
   @override
-  void dispose() {
-    _scrollOffset.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final songs = ref.watch(artistSongsProvider(_query));
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: Text(widget.artistName),
-        leading: FxIconButton(
-          tooltip: S.of(context).back,
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.maybePop(context),
-        ),
+      appBar: KoyzePageAppBar(
+        title: widget.artistName,
         actions: [
           songs.maybeWhen(
             data: (items) => items.isEmpty
@@ -100,31 +82,6 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
             orElse: () => const SizedBox.shrink(),
           ),
         ],
-        flexibleSpace: ValueListenableBuilder<double>(
-          valueListenable: _scrollOffset,
-          builder: (context, offset, _) {
-            final frost = ((offset - 2) / 72).clamp(0.0, 1.0);
-            return ClipRect(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ColoredBox(
-                    color: Theme.of(
-                      context,
-                    ).scaffoldBackgroundColor.withValues(alpha: 0.72 * frost),
-                  ),
-                  BackdropFilter(
-                    filter: ImageFilter.blur(
-                      sigmaX: 16 * frost,
-                      sigmaY: 16 * frost,
-                    ),
-                    child: const SizedBox.expand(),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
       ),
       body: songs.when(
         loading: () => Center(
@@ -160,35 +117,24 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
             );
           }
           final groups = _groupsFor(items);
-          return NotificationListener<ScrollNotification>(
-            onNotification: (notification) {
-              _scrollOffset.value = notification.metrics.pixels;
-              return false;
+          return AdaptiveSongList.builder(
+            padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 16),
+            itemCount: groups.length,
+            itemBuilder: (context, index) {
+              final group = groups[index];
+              final key = _albumSectionKey(group);
+              return _ArtistAlbumSection(
+                key: ValueKey<String>(key),
+                group: group,
+                artistName: widget.artistName,
+                platformId: _platformId,
+                expanded: _expandedAlbums.putIfAbsent(key, () => true),
+                onExpandedChanged: (value) {
+                  _expandedAlbums[key] = value;
+                },
+                onPlay: (songs, songIndex) => _play(ref, songs, songIndex),
+              );
             },
-            child: AdaptiveSongList.builder(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                MediaQuery.paddingOf(context).top + koyzeToolbarHeight + 8,
-                16,
-                16,
-              ),
-              itemCount: groups.length,
-              itemBuilder: (context, index) {
-                final group = groups[index];
-                final key = _albumSectionKey(group);
-                return _ArtistAlbumSection(
-                  key: ValueKey<String>(key),
-                  group: group,
-                  artistName: widget.artistName,
-                  platformId: _platformId,
-                  expanded: _expandedAlbums.putIfAbsent(key, () => true),
-                  onExpandedChanged: (value) {
-                    _expandedAlbums[key] = value;
-                  },
-                  onPlay: (songs, songIndex) => _play(ref, songs, songIndex),
-                );
-              },
-            ),
           );
         },
       ),

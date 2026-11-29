@@ -68,7 +68,13 @@ class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(title, textAlign: TextAlign.center, style: baseStyle),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: baseStyle,
+              ),
               const SizedBox(height: 2),
               subtitle!,
             ],
@@ -86,7 +92,7 @@ class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       flexibleSpace: GradientAppBarBackground(
-        background: Theme.of(context).scaffoldBackgroundColor,
+        background: koyzeAppBarBackground(context),
       ),
       leading: leading,
       automaticallyImplyLeading: automaticallyImplyLeading,

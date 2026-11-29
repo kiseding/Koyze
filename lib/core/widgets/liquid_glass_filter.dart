@@ -66,6 +66,7 @@ class LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
     required this.frost,
     this.legible = false,
     this.tint,
+    this.opacity = 1,
     this.bottomEdgeOnly = false,
     this.shareBackdrop = true,
     super.child,
@@ -87,6 +88,9 @@ class LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
   /// 覆盖色调强度；为 null 时按 [legible] 与明暗取默认值。
   final double? tint;
 
+  /// Multiplier for refraction, tint, and edge highlights.
+  final double opacity;
+
   /// 只让液态玻璃的光学边缘出现在下缘。
   final bool bottomEdgeOnly;
 
@@ -102,6 +106,7 @@ class LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
       (shareBackdrop ? BackdropGroup.of(context)?.backdropKey : null),
       legible,
       tint,
+      opacity,
       bottomEdgeOnly,
     )..dark = Theme.of(context).brightness == Brightness.dark;
   }
@@ -120,6 +125,7 @@ class LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
           : null)
       ..legible = legible
       ..tint = tint
+      ..opacity = opacity
       ..bottomEdgeOnly = bottomEdgeOnly
       ..dark = Theme.of(context).brightness == Brightness.dark;
   }
@@ -135,6 +141,7 @@ class RenderLiquidGlass extends RenderProxyBox {
     this._backdropKey,
     this._legible,
     this._tint,
+    this._opacity,
     this._bottomEdgeOnly,
   );
 
@@ -148,6 +155,7 @@ class RenderLiquidGlass extends RenderProxyBox {
   BackdropKey? _backdropKey;
   bool _legible;
   double? _tint;
+  double _opacity;
   bool _bottomEdgeOnly;
 
   bool _dark = false;
@@ -199,6 +207,12 @@ class RenderLiquidGlass extends RenderProxyBox {
   set tint(double? value) {
     if (value == _tint) return;
     _tint = value;
+    markNeedsPaint();
+  }
+
+  set opacity(double value) {
+    if (value == _opacity) return;
+    _opacity = value;
     markNeedsPaint();
   }
 
@@ -298,6 +312,7 @@ class RenderLiquidGlass extends RenderProxyBox {
     // 色调强度：清透材质在浅色下完全不染，深色下仍留一层深灰，否则深色背景上
     // 只剩边缘高光、看起来像几层轮廓叠在一起。
     f(_tint ?? (_dark ? (_legible ? 0.40 : 0.28) : (_legible ? 0.14 : 0)));
+    f(_opacity.clamp(0.0, 1.0));
     f(2); // 圆角指数：2 即正圆弧，与关闭液态玻璃时的圆角矩形逐像素一致。
     // Impeller takes the backdrop from the parent pass, not the rectangle
     // used to clip the filter output. Supply the origin in that input space.

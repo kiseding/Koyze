@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../ai/presentation/ai_provider.dart';
 import '../../player/presentation/player_provider.dart';
@@ -49,13 +50,7 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.scaffold(context),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        flexibleSpace: GradientAppBarBackground(
-          background: Theme.of(context).scaffoldBackgroundColor,
-        ),
+      appBar: KoyzePageAppBar(
         // 调校提示条挂在 AppBar 的 bottom 上，而不是塞进 body 的 Column。
         //
         // 这一条决定标题栏的磨砂看不看得见：`extendBodyBehindAppBar` 打开时，
@@ -70,14 +65,7 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
                 preferredSize: Size.fromHeight(_tuningBarHeight(context)),
                 child: _tuningBar(context, ref, tuning),
               ),
-        title: Text(
-          S.of(context).forYou,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: AppColors.onScaffold(context),
-          ),
-        ),
+        title: S.of(context).forYou,
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),

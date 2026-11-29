@@ -7,9 +7,9 @@ import 'package:koyze/core/theme/app_colors.dart';
 import 'package:koyze/core/theme/platform_colors.dart';
 import 'package:koyze/features/leaderboard/presentation/leaderboard_provider.dart';
 import '../../../l10n/app_strings.dart';
-import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/fx_switch.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/koyze_sheet.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/pressable.dart';
@@ -610,27 +610,8 @@ class LeaderboardSettingsScreen extends ConsumerWidget {
         backgroundColor: Colors.transparent,
         // 列表可滚动到栏内部（栏高度不变），顶栏磨砂才可见。
         extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          // 顶栏整栏磨砂玻璃，无底部渐变透明。
-          flexibleSpace: GradientAppBarBackground(
-            background: Theme.of(context).scaffoldBackgroundColor,
-          ),
-          leading: FxIconButton(
-            tooltip: S.of(context).back,
-            icon: Icon(Icons.arrow_back, color: AppColors.onScaffold(context)),
-            onPressed: () => Navigator.pop(context),
-          ),
-          title: Text(
-            S.of(context).chartSettings,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: AppColors.onScaffold(context),
-            ),
-          ),
+        appBar: KoyzePageAppBar(
+          title: S.of(context).chartSettings,
           actions: [
             TextButton.icon(
               onPressed: () {
@@ -645,12 +626,7 @@ class LeaderboardSettingsScreen extends ConsumerWidget {
             ),
           ],
         ),
-        body: Padding(
-          padding: EdgeInsets.only(
-            top: MediaQuery.paddingOf(context).top + koyzeToolbarHeight + 4,
-          ),
-          child: const LeaderboardSettingsView(),
-        ),
+        body: KoyzeAppBarBody(extra: 4, child: const LeaderboardSettingsView()),
       ),
     );
   }

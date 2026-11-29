@@ -3,7 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/artwork_image.dart';
-import '../../../core/widgets/fx_icon_button.dart';
+import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../l10n/app_strings.dart';
 import '../../player/domain/music_item.dart';
@@ -59,18 +60,12 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
     final colors = Theme.of(context).colorScheme;
     final tracks = ref.watch(albumTracksProvider(_query));
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.albumName.isEmpty
-              ? S.of(context).unknownAlbum
-              : widget.albumName,
-          overflow: TextOverflow.ellipsis,
-        ),
-        leading: FxIconButton(
-          tooltip: S.of(context).back,
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.maybePop(context),
-        ),
+      backgroundColor: AppColors.scaffold(context),
+      extendBodyBehindAppBar: true,
+      appBar: KoyzePageAppBar(
+        title: widget.albumName.isEmpty
+            ? S.of(context).unknownAlbum
+            : widget.albumName,
         actions: [
           tracks.maybeWhen(
             data: (list) => list.playable && list.songs.isNotEmpty
@@ -84,88 +79,91 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
           ),
         ],
       ),
-      body: tracks.when(
-        loading: () => Center(
-          child: AppLoadingIndicator(color: AppColors.accentOf(context)),
-        ),
-        error: (error, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${S.of(context).loadFailed}: $error',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: colors.error),
-                ),
-                const SizedBox(height: 12),
-                FilledButton.tonal(
-                  onPressed: () => ref.invalidate(albumTracksProvider(_query)),
-                  child: Text(S.of(context).retry),
-                ),
-              ],
+      body: KoyzeAppBarBody(
+        child: tracks.when(
+          loading: () => Center(
+            child: AppLoadingIndicator(color: AppColors.accentOf(context)),
+          ),
+          error: (error, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${S.of(context).loadFailed}: $error',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: colors.error),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.tonal(
+                    onPressed: () =>
+                        ref.invalidate(albumTracksProvider(_query)),
+                    child: Text(S.of(context).retry),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        data: (list) {
-          if (list.songs.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  S.of(context).albumTracksEmpty,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.mutedText(context)),
-                ),
-              ),
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _AlbumSummary(list: list),
-              if (list.origin == AlbumTracksOrigin.musicBrainz)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.info_outline_rounded,
-                        size: 15,
-                        color: AppColors.mutedText(context),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          S.of(context).albumTracksMatchHint,
-                          style: TextStyle(
-                            color: AppColors.mutedText(context),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ],
+          data: (list) {
+            if (list.songs.isEmpty) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    S.of(context).albumTracksEmpty,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppColors.mutedText(context)),
                   ),
                 ),
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                  itemCount: list.songs.length,
-                  itemBuilder: (context, index) {
-                    final song = list.songs[index];
-                    return _AlbumTrackRow(
-                      song: song,
-                      index: index,
-                      busy: _matching == index,
-                      onTap: () => _onTrackTap(list, index),
-                    );
-                  },
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _AlbumSummary(list: list),
+                if (list.origin == AlbumTracksOrigin.musicBrainz)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 15,
+                          color: AppColors.mutedText(context),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            S.of(context).albumTracksMatchHint,
+                            style: TextStyle(
+                              color: AppColors.mutedText(context),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                    itemCount: list.songs.length,
+                    itemBuilder: (context, index) {
+                      final song = list.songs[index];
+                      return _AlbumTrackRow(
+                        song: song,
+                        index: index,
+                        busy: _matching == index,
+                        onTap: () => _onTrackTap(list, index),
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }

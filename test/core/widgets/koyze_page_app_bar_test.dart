@@ -28,6 +28,23 @@ const _pageSources = <String, String>{
       'lib/features/local_music/presentation/local_file_manager_screen.dart',
   'NAS 音乐服务器':
       'lib/features/subsonic/presentation/subsonic_settings_screen.dart',
+  'NAS 音源服务器实际设置路由': 'lib/features/nas/presentation/nas_settings_screen.dart',
+  'NAS 音源库': 'lib/features/nas/presentation/nas_library_screen.dart',
+  'NAS 音源集合': 'lib/features/nas/presentation/nas_collection_screen.dart',
+  'NAS 歌单详情': 'lib/features/nas/presentation/nas_playlist_detail_screen.dart',
+  'Subsonic 音源库':
+      'lib/features/subsonic/presentation/subsonic_library_screen.dart',
+  'Subsonic 歌单详情':
+      'lib/features/subsonic/presentation/subsonic_playlist_detail_screen.dart',
+  '歌单详情': 'lib/features/playlist/presentation/playlist_detail_screen.dart',
+  '重复歌曲': 'lib/features/playlist/presentation/duplicate_screen.dart',
+  '推荐': 'lib/features/recommend/presentation/recommendation_screen.dart',
+  '专辑详情': 'lib/features/search/presentation/album_detail_screen.dart',
+  '歌手详情': 'lib/features/search/presentation/artist_detail_screen.dart',
+  '歌曲列表详情': 'lib/features/search/presentation/song_list_detail_screen.dart',
+  '榜单设置':
+      'lib/features/leaderboard/presentation/leaderboard_settings_screen.dart',
+  '榜单详情': 'lib/features/leaderboard/presentation/leaderboard_screen.dart',
   '下载': 'lib/features/download/presentation/download_screen.dart',
   '下载目录': 'lib/features/download/presentation/download_folder_screen.dart',
   '歌词显示': 'lib/features/lyric/presentation/lyric_display_screen.dart',
@@ -171,6 +188,45 @@ void main() {
       expect(transparent, greaterThanOrEqualTo(0));
       expect(tinted, greaterThan(transparent), reason: '提高不透明度必须更实');
       expect(tinted, closeTo(0.8, 0.01), reason: '档位即最终值，所见即所得');
+    });
+  });
+
+  group('标题栏材质调用点共用同一栏基色', () {
+    test('GradientAppBarBackground 把调用方基色传给 GradientFrost', () {
+      final source = readSourceOrFail(
+        'lib/core/widgets/gradient_bar_backgrounds.dart',
+      );
+      expect(
+        source.contains('base: background,'),
+        isTrue,
+        reason: '调用方传入的栏基色必须实际进入 GradientFrost',
+      );
+    });
+
+    for (final entry in <String, String>{
+      '界面质感预览': 'lib/features/settings/presentation/glass_effect_sheet.dart',
+      '榜单平台吸顶栏':
+          'lib/features/leaderboard/presentation/leaderboard_screen.dart',
+      '非根壳层标题栏': 'lib/core/widgets/frosted_tab_header.dart',
+    }.entries) {
+      test('${entry.key} 使用公共栏基色', () {
+        final source = readSourceOrFail(entry.value);
+        expect(
+          source.contains('background: koyzeAppBarBackground(context),'),
+          isTrue,
+          reason: '${entry.key} 没有使用公共栏基色，材质会与实际标题栏分叉',
+        );
+      });
+    }
+  });
+
+  group('详情页沿用全屏标题栏布局', () {
+    test('专辑详情页开启 extendBodyBehindAppBar 并让出统一顶部 inset', () {
+      final source = readSourceOrFail(
+        'lib/features/search/presentation/album_detail_screen.dart',
+      );
+      expect(source.contains('extendBodyBehindAppBar: true,'), isTrue);
+      expect(source.contains('body: KoyzeAppBarBody('), isTrue);
     });
   });
 

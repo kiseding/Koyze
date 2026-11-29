@@ -11,6 +11,10 @@ import 'origo_chrome.dart';
 /// 会矮一截再长回来，看着就像栏在闪。
 const double koyzeToolbarHeight = 60;
 
+/// Shared neutral tint for every full-width title bar.
+Color koyzeAppBarBackground(BuildContext context) =>
+    AppGlass.tintBase(context, style: AppGlassStyle.bar);
+
 /// 顶栏（状态栏 + toolbar）占的高度，即「内容起点应该从屏幕往下让多少」。
 ///
 /// 页面的 `extendBodyBehindAppBar` 一打开，body 就从屏幕最顶开始画；滚动内容
@@ -90,6 +94,7 @@ class GradientAppBarBackground extends StatelessWidget {
     this.vivid = true,
     this.keepGlassDuringRouteTransition = true,
     this.liquidBottomEdge = true,
+    this.shareBackdrop = false,
   });
 
   /// 所有标题栏共用的模糊半径。
@@ -123,10 +128,16 @@ class GradientAppBarBackground extends StatelessWidget {
   /// False for secondary backgrounds that must not create another glass edge.
   final bool liquidBottomEdge;
 
+  /// Title bars sample independently so route transitions do not reuse a
+  /// backdrop captured from the outgoing page.
+  final bool shareBackdrop;
+
   @override
   Widget build(BuildContext context) {
     final frost = GradientFrost(
       sigma: blur ?? defaultBlur,
+      base: background,
+      shareBackdrop: shareBackdrop,
       keepGlassDuringRouteTransition: keepGlassDuringRouteTransition,
       liquidBottomEdge: liquidBottomEdge,
       child: child ?? const SizedBox.expand(),

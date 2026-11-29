@@ -8,8 +8,8 @@ import '../../../core/widgets/artwork_image.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
 import '../../search/presentation/search_provider.dart';
-import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/loading_widget.dart';
 
 class SongListDetailScreen extends ConsumerStatefulWidget {
@@ -71,26 +71,8 @@ class _SongListDetailScreenState extends ConsumerState<SongListDetailScreen> {
         backgroundColor: Colors.transparent,
         // 列表可滚动到栏内部（栏高度不变），顶栏磨砂才可见。
         extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          // 顶栏整栏磨砂玻璃，无底部渐变透明。
-          flexibleSpace: GradientAppBarBackground(
-            background: Theme.of(context).scaffoldBackgroundColor,
-          ),
-          title: Text(
-            widget.songList.name,
-            style: TextStyle(
-              color: AppColors.onScaffold(context),
-              fontSize: 18,
-            ),
-          ),
-          leading: FxIconButton(
-            tooltip: S.of(context).back,
-            icon: Icon(Icons.arrow_back, color: AppColors.onScaffold(context)),
-            onPressed: () => Navigator.pop(context),
-          ),
+        appBar: KoyzePageAppBar(
+          title: widget.songList.name,
           actions: [
             if (_songs.isNotEmpty)
               TextButton.icon(
@@ -156,11 +138,10 @@ class _SongListDetailScreenState extends ConsumerState<SongListDetailScreen> {
                 ),
               )
             : AdaptiveSongList.builder(
-                padding: EdgeInsets.only(
-                  top: MediaQuery.paddingOf(context).top + koyzeToolbarHeight,
+                padding: koyzeAppBarContentPadding(
+                  context,
+                  extra: 0,
                   bottom: 16,
-                  left: 16,
-                  right: 16,
                 ),
                 landscapeItemExtent: 88,
                 itemCount: _songs.length,

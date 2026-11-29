@@ -45,6 +45,7 @@ class GlassBackdrop extends StatelessWidget {
     this.radius,
     this.legible = false,
     this.bottomEdgeOnly = false,
+    this.opacity,
   });
 
   /// 高斯模糊标准差。小于等于 0 时直接返回 [child]，连图层都不建。
@@ -77,6 +78,9 @@ class GlassBackdrop extends StatelessWidget {
   /// 只让液态玻璃的光学边缘出现在下缘。
   final bool bottomEdgeOnly;
 
+  /// Optical intensity for liquid glass. Defaults to the global surface alpha.
+  final double? opacity;
+
   final Widget child;
 
   @override
@@ -84,7 +88,10 @@ class GlassBackdrop extends StatelessWidget {
     // 开关一切换就要当帧换材质。不能只靠外层（app.dart 重建）——路由配置
     // 没变时子树不会被重建，设置页里那块预览就会停在旧材质上。
     return ListenableBuilder(
-      listenable: GlassEffectConfig.liquidGlassListenable,
+      listenable: Listenable.merge([
+        GlassEffectConfig.liquidGlassListenable,
+        GlassEffectConfig.surfaceOpacityListenable,
+      ]),
       builder: (context, _) => _buildGlass(context),
     );
   }
@@ -97,6 +104,7 @@ class GlassBackdrop extends StatelessWidget {
         radius: liquidRadius,
         frost: GlassEffectConfig.liquidFrost(sigma),
         legible: legible,
+        opacity: opacity ?? GlassEffectConfig.surfaceAlpha,
         bottomEdgeOnly: bottomEdgeOnly,
         shareBackdrop: shareBackdrop,
         child: child,

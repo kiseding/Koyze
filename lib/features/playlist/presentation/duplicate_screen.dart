@@ -13,6 +13,7 @@ import '../domain/playlist.dart';
 import 'playlist_provider.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/loading_widget.dart';
 
 class DuplicateScreen extends ConsumerStatefulWidget {
@@ -38,27 +39,8 @@ class _DuplicateScreenState extends ConsumerState<DuplicateScreen> {
         backgroundColor: Colors.transparent,
         // 列表可滚动到栏内部（栏高度不变），顶栏磨砂才可见。
         extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          elevation: 0,
-          flexibleSpace: GradientAppBarBackground(
-            background: Theme.of(context).scaffoldBackgroundColor,
-          ),
-          leading: FxIconButton(
-            tooltip: S.of(context).back,
-            icon: Icon(Icons.arrow_back, color: AppColors.onScaffold(context)),
-            onPressed: () => Navigator.pop(context),
-          ),
-          title: Text(
-            S.of(context).duplicateSongs,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: AppColors.onScaffold(context),
-            ),
-          ),
+        appBar: KoyzePageAppBar(
+          title: S.of(context).duplicateSongs,
           actions: [
             if (playlistsAsync.valueOrNull != null)
               ..._appBarActions(_detectGroups(playlistsAsync.requireValue)),
@@ -95,10 +77,9 @@ class _DuplicateScreenState extends ConsumerState<DuplicateScreen> {
               }
               final selected = _selectionFor(groups);
               return ListView.separated(
-                padding: EdgeInsets.only(
-                  top: MediaQuery.paddingOf(context).top + koyzeToolbarHeight,
-                  left: 16,
-                  right: 16,
+                padding: koyzeAppBarContentPadding(
+                  context,
+                  extra: 0,
                   bottom: 16,
                 ),
                 itemCount: groups.length,

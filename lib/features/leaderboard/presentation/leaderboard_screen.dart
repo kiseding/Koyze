@@ -15,6 +15,7 @@ import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/frosted_tab_header.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
@@ -1262,7 +1263,7 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
             fit: StackFit.expand,
             children: [
               GradientAppBarBackground(
-                background: Theme.of(context).scaffoldBackgroundColor,
+                background: koyzeAppBarBackground(context),
                 liquidBottomEdge: false,
                 child: const SizedBox.expand(),
               ),
@@ -1455,24 +1456,7 @@ class LeaderboardDetailScreenById extends ConsumerWidget {
         backgroundColor: Colors.transparent,
         // 列表可滚动到栏内部（栏高度不变），顶栏磨砂才可见。
         extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          toolbarHeight: koyzeToolbarHeight,
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          // 顶栏整栏磨砂玻璃，无底部渐变透明。
-          flexibleSpace: GradientAppBarBackground(
-            background: Theme.of(context).scaffoldBackgroundColor,
-          ),
-          title: Text(
-            name,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppColors.onScaffold(context),
-            ),
-          ),
-        ),
+        appBar: KoyzePageAppBar(title: name),
         body: songsAsync.when(
           loading: () => Center(
             child: AppLoadingIndicator(color: AppColors.accentOf(context)),
@@ -1495,12 +1479,7 @@ class LeaderboardDetailScreenById extends ConsumerWidget {
             return AdaptiveSongList.builder(
               cacheExtent: 420,
               landscapeItemExtent: 82,
-              padding: EdgeInsets.only(
-                top: MediaQuery.paddingOf(context).top + koyzeToolbarHeight + 8,
-                left: 16,
-                right: 16,
-                bottom: 16,
-              ),
+              padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 16),
               itemCount: songs.length,
               itemBuilder: (context, index) => _LeaderboardSongRow(
                 song: songs[index],

@@ -27,6 +27,7 @@ uniform float uRefraction; // 折射强度（原版 refraction / 100）
 uniform float uDispersion; // 色散（原版默认 7）
 uniform float uGlare;      // 边缘高光（原版 glare / 100）
 uniform float uTint;       // 白色色调强度（清透 0，柔和 0.11）
+uniform float uOpacity;    // 用户设置的玻璃光学强度（0–1）
 uniform float uRoundness;  // 圆角指数：2 为正圆弧（与普通圆角矩形一致）
 uniform vec2 uOrigin;      // 玻璃在输入纹理坐标中的左上角，物理像素
 uniform float uBottomEdgeOnly; // 只在底边显示折射与高光
@@ -140,12 +141,12 @@ void main() {
 
   vec4 outColor;
   if (edgeFactor <= 0.0) {
-    outColor = mix(bg, vec4(uTintColor, 1.0), uTint * 0.8);
+    outColor = mix(bg, vec4(uTintColor, 1.0), uTint * uOpacity * 0.8);
   } else {
     // 外法线（y 向下）已在边缘判断前计算。
 
     // 原版位移：法线 × edgeFactor × 0.05 × 设备像素比，换算为像素约 70.7 × edgeFactor 逻辑像素。
-    vec2 offset = -normal * edgeFactor * 70.7 * uRefraction * uDpr / uSize;
+    vec2 offset = -normal * edgeFactor * 70.7 * uRefraction * uOpacity * uDpr / uSize;
     vec4 r = sampleBg(uv + offset * (1.0 - (N_R - 1.0) * uDispersion));
     vec4 g = sampleBg(uv + offset * (1.0 - (N_G - 1.0) * uDispersion));
     vec4 b = sampleBg(uv + offset * (1.0 - (N_B - 1.0) * uDispersion));
@@ -156,13 +157,13 @@ void main() {
         g.a > 0.001 ? g.g / g.a : straightBg.g,
         b.a > 0.001 ? b.b / b.a : straightBg.b);
     vec4 refracted = vec4(refractedRgb * bg.a, bg.a);
-    outColor = mix(refracted, vec4(uTintColor, 1.0), uTint * 0.8);
+    outColor = mix(refracted, vec4(uTintColor, 1.0), uTint * uOpacity * 0.8);
 
     // 菲涅尔：边缘约 3 像素内提亮。
     float fresnel = clamp(pow(max(1.0 - depth / 1500.0 * pow(500.0 / 30.0, 2.0) + 0.2, 0.0), 5.0), 0.0, 1.0);
     vec3 fresnelLch = srgbToLch(white);
     fresnelLch.x = clamp(fresnelLch.x + 20.0 * fresnel * 0.2, 0.0, 100.0);
-    outColor = mix(outColor, vec4(lchToSrgb(fresnelLch), 1.0), fresnel * 0.2 * 0.7 * bg.a);
+    outColor = mix(outColor, vec4(lchToSrgb(fresnelLch), 1.0), fresnel * 0.2 * 0.7 * uOpacity * bg.a);
 
     // 高光：按法线角度（换算到 y 向上的坐标系，与原版一致）。
     float glareGeo = fresnel;
@@ -170,10 +171,10 @@ void main() {
     if (angle < 0.0) angle += 2.0 * PI;
     float glareAngle = (angle - PI / 4.0 - PI / 4.0) * 2.0;
     bool farside = (glareAngle > PI * 1.5 && glareAngle < PI * 3.5) || glareAngle < PI * -0.5;
-    float glareFactor = (0.5 + sin(glareAngle) * 0.5) * (farside ? 1.2 * 0.8 : 1.2) * uGlare;
+    float glareFactor = (0.5 + sin(glareAngle) * 0.5) * (farside ? 1.2 * 0.8 : 1.2) * uGlare * uOpacity;
     glareFactor = clamp(pow(max(glareFactor, 0.0), 0.1 + 0.5 * 2.0), 0.0, 1.0);
 
-    vec3 glareLch = srgbToLch(mix(refractedRgb, white, uTint * 0.5));
+    vec3 glareLch = srgbToLch(mix(refractedRgb, white, uTint * uOpacity * 0.5));
     glareLch.x = clamp(glareLch.x + 150.0 * glareFactor * glareGeo, 0.0, 120.0);
     glareLch.y += 30.0 * glareFactor * glareGeo;
     outColor = mix(outColor, vec4(clamp(lchToSrgb(glareLch), 0.0, 1.0), 1.0), glareFactor * glareGeo * bg.a);

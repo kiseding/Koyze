@@ -10,6 +10,7 @@ import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
 import '../domain/nas_kind.dart';
@@ -41,23 +42,8 @@ class NasPlaylistDetailScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        flexibleSpace: GradientAppBarBackground(
-          background: Theme.of(context).scaffoldBackgroundColor,
-        ),
-        leading: FxIconButton(
-          tooltip: S.of(context).back,
-          icon: Icon(Icons.arrow_back, color: on),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          title,
-          style: TextStyle(color: on, fontSize: 18),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+      appBar: KoyzePageAppBar(
+        title: title,
         actions: [
           songsAsync.maybeWhen(
             data: (songs) => songs.isEmpty
@@ -97,8 +83,10 @@ class NasPlaylistDetailScreen extends ConsumerWidget {
             );
           }
           return AdaptiveSongList.builder(
-            padding: EdgeInsets.only(
-              top: MediaQuery.paddingOf(context).top + koyzeToolbarHeight + 8,
+            padding: koyzeAppBarContentPadding(
+              context,
+              extra: 8,
+              horizontal: 0,
               bottom: 32,
             ),
             landscapeItemExtent: 82,
