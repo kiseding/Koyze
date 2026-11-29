@@ -2,12 +2,17 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/core/theme/effect_policy.dart';
 import 'package:koyze/core/theme/glass_config.dart';
 import 'package:koyze/core/widgets/glass_backdrop.dart';
+import 'package:koyze/core/widgets/koyze_modal.dart';
+import 'package:koyze/core/widgets/koyze_sheet.dart';
+import 'package:koyze/core/widgets/liquid_glass.dart';
 import 'package:koyze/core/widgets/liquid_glass_filter.dart';
+import 'package:koyze/core/widgets/origo_chrome.dart';
 import 'package:koyze/features/settings/presentation/settings_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -145,6 +150,190 @@ void main() {
     expect(render.shaderBounds.size, const Size(50, 20));
   });
 
+  testWidgets('Impeller 背景滤镜覆盖底部控件和视口顶缘', (tester) async {
+    await tester.runAsync(LiquidGlassShader.init);
+    expect(LiquidGlassShader.available, isTrue);
+    const frame = ValueKey('glass-frame');
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(240, 320);
+    addTearDown(tester.view.reset);
+    addTearDown(
+      () => GlassEffectConfig.setSurfaceBlur(
+        GlassEffectConfig.defaultSurfaceBlur,
+      ),
+    );
+    for (final (dpr, blur, scrolling) in [
+      (1.0, 0.0, false),
+      (1.0, 0.5, true),
+      (1.0, 0.5, false),
+      (2.625, 0.5, false),
+      (2.625, 1.0, true),
+    ]) {
+      tester.view.devicePixelRatio = dpr;
+      tester.view.physicalSize = Size(240 * dpr, 320 * dpr);
+      GlassEffectConfig.setSurfaceBlur(blur);
+      GlassScrollActivity.set(scrolling);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: RepaintBoundary(
+              key: frame,
+              child: SizedBox(
+                width: 240,
+                height: 320,
+                child: Stack(
+                  children: [
+                    const Positioned.fill(
+                      child: ColoredBox(color: Color(0xFF202020)),
+                    ),
+                    const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: 60,
+                      child: GradientFrost(
+                        shareBackdrop: false,
+                        child: SizedBox.expand(),
+                      ),
+                    ),
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: 8,
+                      height: 66,
+                      child: LiquidGlassSurface(
+                        borderRadius: BorderRadius.circular(20),
+                        blur: 22,
+                        keepBlurWhileScrolling: true,
+                        sheen: false,
+                        borderColor: Colors.transparent,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(frame),
+      );
+      final pixels = (await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: dpr);
+        try {
+          return (await image.toByteData())!;
+        } finally {
+          image.dispose();
+        }
+      }))!;
+      int red(int x, int y) => pixels.getUint8(
+        ((y * dpr).floor() * (240 * dpr).round() + (x * dpr).floor()) * 4,
+      );
+      final mode = 'DPR=$dpr, blur=$blur, scrolling=$scrolling';
+      final mini = find.descendant(
+        of: find.byType(LiquidGlassSurface),
+        matching: find.byType(LiquidGlassBackdrop),
+      );
+      expect(
+        tester.widget<LiquidGlassBackdrop>(mini).frost,
+        closeTo(13.2 * blur, 0.001),
+      );
+      expect(red(120, 247), greaterThan(red(120, 270) + 8), reason: mode);
+      expect(red(120, 0), closeTo(red(120, 12), 2), reason: mode);
+      expect(red(120, 12), greaterThan(45), reason: mode);
+      expect(red(0, 12), closeTo(red(120, 12), 2), reason: mode);
+    }
+  }, skip: !ui.ImageFilter.isShaderFilterSupported);
+
+  for (final sheet in [false, true]) {
+    testWidgets(
+      'Impeller ${sheet ? 'sheet' : 'dialog'} keeps its optical edge',
+      (tester) async {
+        await tester.runAsync(LiquidGlassShader.init);
+        GlassEffectConfig.setLiquidGlass(true);
+        GlassEffectConfig.setSurfaceBlur(0);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(360, 640);
+        addTearDown(tester.view.reset);
+        addTearDown(
+          () => GlassEffectConfig.setSurfaceBlur(
+            GlassEffectConfig.defaultSurfaceBlur,
+          ),
+        );
+        const frame = ValueKey('modal-frame');
+        const open = ValueKey('open-modal');
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) =>
+                RepaintBoundary(key: frame, child: child),
+            home: Scaffold(
+              backgroundColor: const Color(0xFF202020),
+              body: Builder(
+                builder: (context) => TextButton(
+                  key: open,
+                  onPressed: () {
+                    if (sheet) {
+                      showKoyzeSheet<void>(
+                        context: context,
+                        builder: (_) => const SizedBox(height: 160),
+                      );
+                    } else {
+                      showKoyzeDialog<void>(
+                        context: context,
+                        builder: (_) =>
+                            const KoyzeDialog(content: SizedBox(height: 160)),
+                      );
+                    }
+                  },
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        );
+        Future<void> checkEdge(String phase) async {
+          final glass = find.byType(LiquidGlassBackdrop);
+          expect(glass, findsOneWidget);
+          final bounds = tester.getRect(glass);
+          final boundary = tester.renderObject<RenderRepaintBoundary>(
+            find.byKey(frame),
+          );
+          final pixels = (await tester.runAsync(() async {
+            final image = await boundary.toImage();
+            try {
+              return (await image.toByteData())!;
+            } finally {
+              image.dispose();
+            }
+          }))!;
+          int red(double x, double y) =>
+              pixels.getUint8((y.floor() * 360 + x.floor()) * 4);
+          expect(
+            red(bounds.center.dx, bounds.top + 2),
+            greaterThan(red(bounds.center.dx, bounds.top + 24) + 3),
+            reason:
+                '$phase $bounds ${List.generate(32, (i) => red(bounds.center.dx, bounds.top + i))}',
+          );
+        }
+
+        await tester.tap(find.byKey(open));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 70));
+        await checkEdge('opening');
+        await tester.pumpAndSettle();
+        await checkEdge('settled');
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 70));
+        await checkEdge('closing');
+        await tester.pumpAndSettle();
+      },
+      skip: !ui.ImageFilter.isShaderFilterSupported,
+    );
+  }
+
   group('着色器本身', () {
     test('引擎能加载，且 uniform 布局与写入顺序一致', () async {
       // flutter_tester 不支持背景着色器滤镜，但仍可加载 FragmentProgram。
@@ -198,17 +387,16 @@ void main() {
       Future<ByteData> renderGlass({
         required double radius,
         required bool bottomEdgeOnly,
-        Rect shape = rect,
       }) async {
         final shader = program.fragmentShader();
         addTearDown(shader.dispose);
         final uniforms = <double>[
           rect.width, rect.height, // uSize
-          shape.width, shape.height, // uShape
+          rect.width, rect.height, // uShape
           radius, 1, // uRadius, uDpr
           20, 1, 7, 0.9, // 厚度、折射、色散、高光
           0, 2, // uTint, uRoundness
-          0, 0, // uOrigin：子通道内的玻璃原点（本用例裁剪余量为 0）
+          0, 0, // uOrigin: the shape starts at the texture origin.
           bottomEdgeOnly ? 1 : 0,
           1, 1, 1, // uTintColor
         ];
@@ -243,27 +431,6 @@ void main() {
       expect(alpha(bar, 60, 57), 255);
       expect(alpha(bar, 60, 58), lessThan(255));
       expect(alpha(bar, 60, 59), lessThan(alpha(bar, 60, 58)));
-
-      // The shader works in the backdrop subpass, whose origin follows the
-      // layer. A card moving left during a swipe, or a mini bar resting near
-      // the screen bottom, must not shift the glass inside that subpass.
-      for (final shape in [
-        const Rect.fromLTWH(-28, 0, 120, 60),
-        const Rect.fromLTWH(12, 900, 120, 60),
-      ]) {
-        final local = await renderGlass(
-          radius: 16,
-          bottomEdgeOnly: false,
-          shape: shape,
-        );
-        for (final (x, y) in [(3, 30), (60, 30), (87, 30)]) {
-          expect(
-            pixel(local, x, y),
-            pixel(card, x, y),
-            reason: '玻璃不能跟着屏幕位置 $shape 跑出采样区',
-          );
-        }
-      }
     });
   });
 

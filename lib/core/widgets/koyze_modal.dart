@@ -4,6 +4,7 @@ import '../motion/motion_tokens.dart';
 import '../performance/low_memory.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
+import '../theme/effect_policy.dart';
 
 /// Koyze 的模态语言：一层压暗 + 一块浮在上面的玻璃面板。
 ///
@@ -39,10 +40,8 @@ Future<T?> showKoyzeDialog<T>({
     // ——红色等宽字，外加一条黄色双下划线。弹窗内容只要没自带 Material，
     // 这套兜底样式就会 merge 到每一行文字上。歌词分享卡片导出成 PNG 时那组
     // 黄色双下划线，以及侧边栏（见 22c8eb2）当初的症状，都是这个原因。
-    pageBuilder: (context, _, _) => Material(
-      type: MaterialType.transparency,
-      child: builder(context),
-    ),
+    pageBuilder: (context, _, _) =>
+        Material(type: MaterialType.transparency, child: builder(context)),
     transitionBuilder: (context, animation, _, child) {
       if (reduce) {
         return Stack(
@@ -63,6 +62,9 @@ Future<T?> showKoyzeDialog<T>({
       return AnimatedBuilder(
         animation: pop,
         builder: (context, _) {
+          // A retained backdrop needs new screen-space bounds on each scale
+          // tick, including the final frame when the transform disappears.
+          GlassScrollActivity.positionChanged();
           final t = pop.value;
           final f = veil.value.clamp(0.0, 1.0);
           return Stack(

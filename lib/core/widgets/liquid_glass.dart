@@ -37,6 +37,7 @@ class LiquidGlassSurface extends StatelessWidget {
     this.quality = GlassQuality.premium,
     this.backdrop = true,
     this.blurBehind = false,
+    this.keepBlurWhileScrolling = false,
   });
 
   final Widget child;
@@ -52,6 +53,9 @@ class LiquidGlassSurface extends StatelessWidget {
 
   /// 是否允许实时采样背后做模糊。默认 false，只有全屏播放器才该打开。
   final bool blurBehind;
+
+  /// Keep the same blur strength while content scrolls behind fixed chrome.
+  final bool keepBlurWhileScrolling;
 
   /// 0–1 倍率：淡出、收起时整体减淡。
   final double opacity;
@@ -72,7 +76,7 @@ class LiquidGlassSurface extends StatelessWidget {
       listenable: Listenable.merge([
         GlassEffectConfig.surfaceOpacityListenable,
         GlassEffectConfig.surfaceBlurListenable,
-        GlassScrollActivity.listenable,
+        if (!keepBlurWhileScrolling) GlassScrollActivity.listenable,
       ]),
       builder: (context, _) => _buildSurface(context),
     );
@@ -100,7 +104,10 @@ class LiquidGlassSurface extends StatelessWidget {
         GlassEffectConfig.liquidGlass;
     // 滚动中只把卷积核乘个折扣，不关采样：滚起来玻璃还在，只是糊得轻一点。
     // 见 [GlassScrollActivity]。
-    final scrollFactor = GlassScrollActivity.isScrolling && !blurBehind
+    final scrollFactor =
+        GlassScrollActivity.isScrolling &&
+            !blurBehind &&
+            !keepBlurWhileScrolling
         ? GlassScrollActivity.scrollBlurDiscount
         : 1.0;
     final sigma =

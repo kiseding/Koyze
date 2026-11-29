@@ -299,13 +299,10 @@ class RenderLiquidGlass extends RenderProxyBox {
     // 只剩边缘高光、看起来像几层轮廓叠在一起。
     f(_tint ?? (_dark ? (_legible ? 0.40 : 0.28) : (_legible ? 0.14 : 0)));
     f(2); // 圆角指数：2 即正圆弧，与关闭液态玻璃时的圆角矩形逐像素一致。
-    // The backdrop shader draws into a subpass whose origin is the filter
-    // layer's own bounds, not the screen. The layer is exactly the glass rect
-    // inflated by _pad, so the glass origin inside it is always the same pad.
-    // Passing bounds.left/top here made the glass disappear whenever Impeller
-    // reused a tight subpass (the normal resting frame).
-    f(_pad * effectiveDpr);
-    f(_pad * effectiveDpr);
+    // Impeller takes the backdrop from the parent pass, not the rectangle
+    // used to clip the filter output. Supply the origin in that input space.
+    f(bounds.left * _dpr);
+    f(bounds.top * _dpr);
     f(_bottomEdgeOnly ? 1 : 0);
     if (_dark) {
       f(0.11);

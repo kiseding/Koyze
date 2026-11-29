@@ -28,7 +28,7 @@ uniform float uDispersion; // 色散（原版默认 7）
 uniform float uGlare;      // 边缘高光（原版 glare / 100）
 uniform float uTint;       // 白色色调强度（清透 0，柔和 0.11）
 uniform float uRoundness;  // 圆角指数：2 为正圆弧（与普通圆角矩形一致）
-uniform vec2 uOrigin;      // 玻璃在滤镜子通道中的左上角（等于裁剪余量），物理像素
+uniform vec2 uOrigin;      // 玻璃在输入纹理坐标中的左上角，物理像素
 uniform float uBottomEdgeOnly; // 只在底边显示折射与高光
 uniform vec3 uTintColor;   // 色调颜色（浅色模式为白色；深色模式为深灰，使玻璃在深色背景上呈现为一整块面板）
 
@@ -104,9 +104,7 @@ vec3 lchToSrgb(vec3 lch) {
 void main() {
   vec2 frag = FlutterFragCoord().xy;
   vec2 uv = frag / uSize;
-  // FlutterFragCoord is local to the backdrop subpass, which Impeller sizes
-  // from this layer's bounds (glass + pad), not from the screen. The glass
-  // origin inside that subpass is therefore the same pad in every frame.
+  // The output clip does not define the origin of the input texture.
   vec2 p = frag - uOrigin - uShape * 0.5;
 
   // 玻璃以外输出透明：滤镜结果以 srcOver 叠回背景，这些像素保持原样（「柔和」的模糊不会溢出到圆角外）。

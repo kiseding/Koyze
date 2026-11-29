@@ -130,6 +130,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
         child: LiquidGlassSurface(
           borderRadius: BorderRadius.circular(widget.floating ? 24 : 20),
           blur: 22,
+          keepBlurWhileScrolling: true,
           quality: quality,
           boxShadow: AppGlass.shadowFor(
             context,
