@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/origo_chrome.dart';
 import '../../../core/widgets/auto_text_input.dart';
 import '../../../core/widgets/fx_icon_button.dart';
@@ -556,27 +557,7 @@ class _SubsonicSettingsScreenState
     final muted = AppColors.mutedText(context);
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        flexibleSpace: GradientAppBarBackground(
-          background: Theme.of(context).scaffoldBackgroundColor,
-        ),
-        leading: FxIconButton(
-          tooltip: S.of(context).back,
-          icon: Icon(Icons.arrow_back, color: on),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          S.of(context).nasServerTitle,
-          style: TextStyle(
-            color: on,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
+      appBar: KoyzePageAppBar(title: S.of(context).nasServerTitle),
       extendBodyBehindAppBar: true,
       body: ListView(
         padding: koyzeAppBarContentPadding(context, bottom: 32),
@@ -672,19 +653,23 @@ class _SubsonicSettingsScreenState
                       autocorrect: false,
                       enableSuggestions: false,
                       style: TextStyle(color: on, fontSize: 14),
-                      decoration: _decoration(
-                        hint: S.of(context).webDavRootPathHint,
-                      ).copyWith(
-                        suffixIcon: TextButton.icon(
-                          onPressed: _busy ? null : _browseWebDavRoot,
-                          icon: const Icon(Icons.folder_open_outlined, size: 16),
-                          label: Text(S.of(context).browseDirectory),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.accentOf(context),
-                            textStyle: const TextStyle(fontSize: 12),
+                      decoration:
+                          _decoration(
+                            hint: S.of(context).webDavRootPathHint,
+                          ).copyWith(
+                            suffixIcon: TextButton.icon(
+                              onPressed: _busy ? null : _browseWebDavRoot,
+                              icon: const Icon(
+                                Icons.folder_open_outlined,
+                                size: 16,
+                              ),
+                              label: Text(S.of(context).browseDirectory),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.accentOf(context),
+                                textStyle: const TextStyle(fontSize: 12),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
                     ),
                   ),
                   const SizedBox(height: 12),

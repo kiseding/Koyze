@@ -7,6 +7,7 @@ import '../../../core/theme/glass_config.dart';
 import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/fx_switch.dart';
 import '../../../core/widgets/koyze_sheet.dart';
+import '../../../core/widgets/liquid_glass.dart';
 import '../../../core/widgets/liquid_glass_filter.dart';
 import '../../../l10n/app_strings.dart';
 import '../../player/presentation/player_provider.dart';
@@ -125,8 +126,8 @@ class GlassEffectSheet extends ConsumerWidget {
 
 /// 预览：当前封面 + 一条真正的玻璃迷你播放条。
 ///
-/// 玻璃条走的是页面里同一个 [GlassSurface]，所以不透明度和虚化没有另算一套
-/// 近似值——面板里看到的就是顶栏、迷你栏上会发生的事。
+/// 玻璃条走的是页面里同一个 [LiquidGlassSurface]，所以不透明度和虚化没有
+/// 另算一套近似值——面板里看到的就是顶栏、迷你栏上会发生的事。
 class _GlassPreview extends ConsumerWidget {
   const _GlassPreview();
 
@@ -149,6 +150,10 @@ class _GlassPreview extends ConsumerWidget {
               ArtworkImage(cover, fit: BoxFit.cover, cacheWidth: 720)
             else
               const _PreviewBackdrop(),
+            // 固定叠一层硬边测试图案。当前封面可能整片都很柔，单靠它看不
+            // 出虚化档位差，也看不清折射把边缘弯成什么样；色块与斜带要在
+            // 任何封面下都存在，玻璃条正好压在它们上面。
+            CustomPaint(painter: _BlobPainter(accent)),
             // 压一层很浅的暗角，浅色封面上的白字才立得住。
             const DecoratedBox(
               decoration: BoxDecoration(
@@ -160,15 +165,17 @@ class _GlassPreview extends ConsumerWidget {
               ),
             ),
             Center(
-              child: GlassSurface(
-                style: AppGlassStyle.regular,
-                // 必须真的采样背后的封面，否则「虚化」这根滑杆在预览里
-                // 拖到哪都不会有反应。
+              child: LiquidGlassSurface(
+                // 预览故意用比普通卡片更高的基线：滑杆从 0 拖到 100 时，
+                // sigma 从 0 变到这一档的两倍，隔着硬边图案能直接看出来。
+                // 真正复制到顶栏/迷你栏的仍是它们各自的基线，只是共用同一
+                // 个档位换算，不是另算一套近似值。
+                blur: AppGlass.blurSheet,
+                saturation: AppGlass.saturate,
                 backdrop: true,
-                solidBehind: false,
+                keepBlurWhileScrolling: true,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.fromBorderSide(AppGlass.hairline(context)),
-                clipContent: true,
+                borderColor: AppGlass.hairline(context).color,
                 child: SizedBox(
                   width: 236,
                   child: Padding(
@@ -255,29 +262,31 @@ class _GlassPreview extends ConsumerWidget {
   }
 }
 
-/// 没有封面时的底图：几块硬边色块。
+/// 没有封面时的底图。
 ///
-/// 不用渐变当底——渐变本来就没有 edges，虚化拖到 100% 也看不出区别。色块
-/// 的边越硬，模糊档位的变化越直观。
+/// 渐变只负责压住大面积留白。真正让虚化和折射显形的是 [_BlobPainter]，
+/// 它现在无论有没有封面都会叠在背景上。
 class _PreviewBackdrop extends StatelessWidget {
   const _PreviewBackdrop();
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppColors.accentOf(context);
-    return DecoratedBox(
-      decoration: const BoxDecoration(
+    return const DecoratedBox(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [Color(0xFF1B2340), Color(0xFF2A1730)],
         ),
       ),
-      child: CustomPaint(painter: _BlobPainter(accent)),
     );
   }
 }
 
+/// 预览里的硬边测试图案。
+///
+/// 封面本身经常是一整片柔和色块，折射前后几乎一样。色块和斜带必须在任何
+/// 封面下都存在，玻璃条压在它们上面，档位变化才看得见。
 class _BlobPainter extends CustomPainter {
   const _BlobPainter(this.accent);
 
@@ -289,17 +298,17 @@ class _BlobPainter extends CustomPainter {
     canvas.drawCircle(
       Offset(size.width * 0.18, size.height * 0.22),
       size.height * 0.46,
-      paint..color = const Color(0xFF3E6BE0).withValues(alpha: 0.55),
+      paint..color = const Color(0xFF3E6BE0).withValues(alpha: 0.42),
     );
     canvas.drawCircle(
       Offset(size.width * 0.78, size.height * 0.78),
       size.height * 0.52,
-      paint..color = const Color(0xFFC2457B).withValues(alpha: 0.5),
+      paint..color = const Color(0xFFC2457B).withValues(alpha: 0.38),
     );
     canvas.drawCircle(
       Offset(size.width * 0.62, size.height * 0.16),
       size.height * 0.22,
-      paint..color = accent.withValues(alpha: 0.55),
+      paint..color = accent.withValues(alpha: 0.42),
     );
     // 一条斜带：虚化拉高时它会先糊开，比圆圈更容易看出档位。
     final band = Path()
@@ -308,7 +317,7 @@ class _BlobPainter extends CustomPainter {
       ..lineTo(size.width * 0.52, 0)
       ..lineTo(size.width * 0.15, size.height)
       ..close();
-    canvas.drawPath(band, paint..color = Colors.white.withValues(alpha: 0.10));
+    canvas.drawPath(band, paint..color = Colors.white.withValues(alpha: 0.16));
   }
 
   @override

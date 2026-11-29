@@ -27,6 +27,7 @@ import 'package:koyze/features/local_music/presentation/local_music_provider.dar
 import 'package:koyze/features/playlist/presentation/playlist_provider.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 
 /// 本地音乐管理页：选择文件夹 → 扫描 → 刮削 → 写入「本地音乐」歌单。
 class LocalMusicScreen extends ConsumerStatefulWidget {
@@ -74,25 +75,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          flexibleSpace: GradientAppBarBackground(
-            background: Theme.of(context).scaffoldBackgroundColor,
-          ),
-          leading: FxIconButton(
-            icon: Icon(Icons.arrow_back, color: AppColors.onScaffold(context)),
-            onPressed: () => Navigator.pop(context),
-          ),
-          title: Text(
-            S.of(context).localMusicSettings,
-            style: TextStyle(
-              fontSize: 18,
-              color: AppColors.onScaffold(context),
-            ),
-          ),
-        ),
+        appBar: KoyzePageAppBar(title: S.of(context).localMusicSettings),
         extendBodyBehindAppBar: true,
         // 卡片会越加越多（目录、导出、写标签、文件管理），固定 Column 在小屏
         // 上必然溢出。整页可滚，歌数提示跟在卡片后面。

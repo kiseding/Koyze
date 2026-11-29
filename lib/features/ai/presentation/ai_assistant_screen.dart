@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/ai_agent.dart';
 import '../domain/ai_chat.dart';
@@ -70,39 +71,9 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        flexibleSpace: GradientAppBarBackground(
-          background: Theme.of(context).scaffoldBackgroundColor,
-        ),
-        leading: FxIconButton(
-          tooltip: s.back,
-          icon: Icon(Icons.arrow_back, color: onSurface),
-          onPressed: () => Navigator.pop(context),
-        ),
-        // 标题和「用的哪个模型」都居中：这两行是这一页的身份说明，
-        // 靠左时会被返回键和右侧两个按钮挤成一小块。
-        title: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Text(
-              s.aiAssistantTitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: onSurface,
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.2,
-              ),
-            ),
-            const SizedBox(height: 2),
-            _ModelLine(config: config, s: s),
-          ],
-        ),
+      appBar: KoyzePageAppBar(
+        title: s.aiAssistantTitle,
+        subtitle: _ModelLine(config: config, s: s),
         actions: [
           FxIconButton(
             tooltip: s.aiAssistantNewChat,

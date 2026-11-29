@@ -11,6 +11,7 @@ import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/fx_switch.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_modal.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/koyze_sheet.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/ai_config.dart';
@@ -33,26 +34,8 @@ class AiSchedulesScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        flexibleSpace: GradientAppBarBackground(
-          background: Theme.of(context).scaffoldBackgroundColor,
-        ),
-        leading: FxIconButton(
-          tooltip: s.back,
-          icon: Icon(Icons.arrow_back, color: onSurface),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          s.aiSchedulesTitle,
-          style: TextStyle(
-            color: onSurface,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+      appBar: KoyzePageAppBar(
+        title: s.aiSchedulesTitle,
         actions: [
           FxIconButton(
             tooltip: s.aiSchedulesNew,
@@ -163,7 +146,9 @@ class _ScheduleCardState extends ConsumerState<_ScheduleCard> {
         result.ok
             ? s.aiScheduleRunDone(widget.task.title)
             : s.aiScheduleRunFailedToast(widget.task.title),
-        type: result.ok ? AppNotificationType.success : AppNotificationType.error,
+        type: result.ok
+            ? AppNotificationType.success
+            : AppNotificationType.error,
       );
     } finally {
       if (mounted) setState(() => _running = false);
@@ -208,9 +193,7 @@ class _ScheduleCardState extends ConsumerState<_ScheduleCard> {
                           color: task.enabled
                               ? onSurface
                               : muted.withValues(alpha: 0.6),
-                          fontFeatures: const [
-                            FontFeature.tabularFigures(),
-                          ],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -270,9 +253,7 @@ class _ScheduleCardState extends ConsumerState<_ScheduleCard> {
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: task.lastOk == false
-                                        ? Theme.of(
-                                            context,
-                                          ).colorScheme.error
+                                        ? Theme.of(context).colorScheme.error
                                         : muted,
                                   ),
                                 ),
@@ -303,9 +284,7 @@ class _ScheduleCardState extends ConsumerState<_ScheduleCard> {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      task.enabled
-                          ? _nextRunText(task, s)
-                          : s.aiSchedulePaused,
+                      task.enabled ? _nextRunText(task, s) : s.aiSchedulePaused,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 11, color: muted),
@@ -438,15 +417,13 @@ class _ScheduleCardState extends ConsumerState<_ScheduleCard> {
   String _nextRunText(AiScheduledTask task, S s) {
     final now = DateTime.now();
     final next = task.nextRunAfter(now);
-    return s.aiScheduleNextRun('${s.relativeDay(next, now: now)} ${_clock(next)}');
+    return s.aiScheduleNextRun(
+      '${s.relativeDay(next, now: now)} ${_clock(next)}',
+    );
   }
 
   /// 卡片上那行「上次…」。失败时把原因说清楚，否则只给结果的第一句。
-  static String? _statusLine(
-    AiScheduledTask task,
-    S s,
-    BuildContext context,
-  ) {
+  static String? _statusLine(AiScheduledTask task, S s, BuildContext context) {
     final last = task.lastRunAt;
     if (last == null) return s.aiScheduleNeverRun;
     final when = '${s.relativeDay(last)} ${_clock(last)}';
@@ -648,12 +625,18 @@ class _ScheduleEditorState extends ConsumerState<_ScheduleEditor> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        _cadenceChip(s.aiScheduleDaily, AiScheduleCadence.daily),
+                        _cadenceChip(
+                          s.aiScheduleDaily,
+                          AiScheduleCadence.daily,
+                        ),
                         _cadenceChip(
                           s.aiScheduleWeekdays,
                           AiScheduleCadence.weekdays,
                         ),
-                        _cadenceChip(s.aiScheduleWeekly, AiScheduleCadence.weekly),
+                        _cadenceChip(
+                          s.aiScheduleWeekly,
+                          AiScheduleCadence.weekly,
+                        ),
                       ],
                     ),
                     if (_cadence == AiScheduleCadence.weekly) ...[
@@ -668,10 +651,7 @@ class _ScheduleEditorState extends ConsumerState<_ScheduleEditor> {
                       ),
                     ],
                     const SizedBox(height: 22),
-                    FilledButton(
-                      onPressed: _save,
-                      child: Text(s.save),
-                    ),
+                    FilledButton(onPressed: _save, child: Text(s.save)),
                     const SizedBox(height: 6),
                   ],
                 ),

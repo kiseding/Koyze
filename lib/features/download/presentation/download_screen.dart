@@ -6,6 +6,7 @@ import '../../../core/audio/playback_cache_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../player/presentation/player_provider.dart';
 import '../domain/download_task.dart';
 import 'download_provider.dart';
@@ -64,21 +65,8 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
       ),
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          flexibleSpace: GradientAppBarBackground(
-            background: Theme.of(context).scaffoldBackgroundColor,
-          ),
-          title: Text(
-            S.of(context).downloadsTitle,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-              color: AppColors.onScaffold(context),
-            ),
-          ),
+        appBar: KoyzePageAppBar(
+          title: S.of(context).downloadsTitle,
           actions: [
             KoyzePopupMenuButton<String>(
               tooltip: S.of(context).more,

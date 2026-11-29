@@ -1,0 +1,98 @@
+import 'package:flutter/material.dart';
+
+import '../theme/app_colors.dart';
+import 'gradient_bar_backgrounds.dart';
+
+/// 独立子页面（从设置、歌单、搜索等位置 push 出来的整页）的统一标题栏。
+///
+/// 这份实现是从「听歌统计」那一版抽出来的，全站只有这一份：
+///
+/// * 工具栏高度走 [koyzeToolbarHeight]，跟根 Tab 栏的导航行同为 60；
+/// * 标题 18 / w600、居中，颜色取 [AppColors.onScaffold]；
+/// * 返回键用 Material 默认的 `BackButton`，不再各页手搓一个图标按钮；
+/// * 背景只有 [GradientAppBarBackground] 的一条下缘液态玻璃，左右和上方
+///   不留额外边缘；
+/// * 页面自己开 `extendBodyBehindAppBar`，滚动内容从栏下穿过。
+///
+/// 以前每个页面各写一遍 AppBar，字号在 17 / 18 / 20 之间飘，字重在
+/// w400 / w600 / w700 之间飘，返回键一半是默认的、一半是自绘的——同一个
+/// 「返回上一级」的动作，在不同页面看起来像两套设计。现在统一从这里出。
+class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const KoyzePageAppBar({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.actions,
+    this.bottom,
+    this.leading,
+    this.automaticallyImplyLeading = true,
+  });
+
+  /// 标题文字。字号 / 字重 / 颜色由本组件统一决定，调用方不要再覆盖。
+  final String title;
+
+  /// 标题下方的一行小字（例如 AI 助手当前使用的模型）。
+  final Widget? subtitle;
+
+  final List<Widget>? actions;
+
+  final PreferredSizeWidget? bottom;
+
+  /// 默认留给 `AppBar` 的自动返回键；只有确实需要自定义时才传。
+  final Widget? leading;
+
+  final bool automaticallyImplyLeading;
+
+  /// 标题字号。
+  static const double titleSize = 18;
+
+  /// 标题字重。
+  static const FontWeight titleWeight = FontWeight.w600;
+
+  @override
+  Size get preferredSize =>
+      Size.fromHeight(koyzeToolbarHeight + (bottom?.preferredSize.height ?? 0));
+
+  @override
+  Widget build(BuildContext context) {
+    final color = AppColors.onScaffold(context);
+    final baseStyle = TextStyle(
+      fontSize: titleSize,
+      fontWeight: titleWeight,
+      color: color,
+    );
+
+    final Widget titleWidget = subtitle == null
+        ? Text(title, style: baseStyle)
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(title, textAlign: TextAlign.center, style: baseStyle),
+              const SizedBox(height: 2),
+              subtitle!,
+            ],
+          );
+
+    return AppBar(
+      // 显式给高度：`AppBar.preferredSize` 只看这个参数，不读主题里的
+      // `AppBarTheme.toolbarHeight`。不传的话外框按 60 排版、内层却按 56
+      // 计算，栏底会多出 4 点缝。
+      toolbarHeight: koyzeToolbarHeight,
+      // 主题里也是 true，这里显式写出来：标题栏的排版是这份实现的契约，
+      // 不该被某个页面单独改掉。
+      centerTitle: true,
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      flexibleSpace: GradientAppBarBackground(
+        background: Theme.of(context).scaffoldBackgroundColor,
+      ),
+      leading: leading,
+      automaticallyImplyLeading: automaticallyImplyLeading,
+      title: titleWidget,
+      actions: actions,
+      bottom: bottom,
+    );
+  }
+}

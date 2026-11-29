@@ -8,10 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koyze/core/theme/app_colors.dart';
 import 'package:koyze/core/audio/equalizer_bridge.dart';
 import 'package:koyze/core/theme/app_tokens.dart';
-import 'package:koyze/core/widgets/fx_icon_button.dart';
 import 'package:koyze/core/widgets/fx_switch.dart';
 import 'package:koyze/core/widgets/app_notification.dart';
 import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
+import 'package:koyze/core/widgets/koyze_page_app_bar.dart';
 import 'package:koyze/features/equalizer/domain/equalizer_preset.dart';
 import 'package:koyze/features/equalizer/presentation/equalizer_provider.dart';
 import 'package:koyze/features/player/presentation/player_provider.dart';
@@ -86,26 +86,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
         backgroundColor: Colors.transparent,
         // 列表可滚动到栏内部（栏高度不变），顶栏磨砂才可见。
         extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          flexibleSpace: GradientAppBarBackground(
-            background: Theme.of(context).scaffoldBackgroundColor,
-          ),
-          leading: FxIconButton(
-            tooltip: S.of(context).back,
-            icon: Icon(Icons.arrow_back, color: AppColors.onScaffold(context)),
-            onPressed: () => Navigator.pop(context),
-          ),
-          title: Text(
-            S.of(context).equalizer,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: AppColors.onScaffold(context),
-            ),
-          ),
+        appBar: KoyzePageAppBar(
+          title: S.of(context).equalizer,
           actions: [
             IconButton(
               tooltip: S.of(context).autoEqImport,
@@ -132,11 +114,10 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
         body: state.loading
             ? const Center(child: AppLoadingIndicator())
             : ListView(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  MediaQuery.paddingOf(context).top + koyzeToolbarHeight + 8,
-                  16,
-                  32,
+                padding: koyzeAppBarContentPadding(
+                  context,
+                  extra: 8,
+                  bottom: 32,
                 ),
                 children: [
                   _buildSwitchCard(context, state),

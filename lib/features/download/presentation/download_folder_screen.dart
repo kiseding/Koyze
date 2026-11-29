@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../l10n/app_strings.dart';
 import '../../local_music/domain/local_file_system.dart';
 import '../../local_music/presentation/local_file_manager_provider.dart';
@@ -126,22 +127,7 @@ class _DownloadFolderScreenState extends ConsumerState<DownloadFolderScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.scaffold(context),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        flexibleSpace: GradientAppBarBackground(
-          background: Theme.of(context).scaffoldBackgroundColor,
-        ),
-        title: Text(
-          s.downloadLocation,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: AppColors.onScaffold(context),
-          ),
-        ),
-      ),
+      appBar: KoyzePageAppBar(title: s.downloadLocation),
       extendBodyBehindAppBar: true,
       body: SafeArea(
         top: false,

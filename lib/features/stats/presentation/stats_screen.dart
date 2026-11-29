@@ -8,6 +8,7 @@ import '../../../core/animations/micro_animations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/origo_chrome.dart';
 import '../data/play_history_store.dart';
 import 'listening_report_poster.dart';
@@ -52,21 +53,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.scaffold(context),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        flexibleSpace: GradientAppBarBackground(
-          background: Theme.of(context).scaffoldBackgroundColor,
-        ),
-        title: Text(
-          S.of(context).listeningStats,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: AppColors.onScaffold(context),
-          ),
-        ),
+      appBar: KoyzePageAppBar(
+        title: S.of(context).listeningStats,
         actions: [
           if (store.entries.isNotEmpty)
             IconButton(

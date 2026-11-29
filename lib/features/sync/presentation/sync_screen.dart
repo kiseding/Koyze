@@ -5,6 +5,7 @@ import '../../../core/animations/micro_animations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../cloud/presentation/cloud_provider.dart';
 import '../../cloud/domain/cloud_api_client.dart';
 import 'cloud_sync_provider.dart';
@@ -47,26 +48,17 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
     final session = ref.watch(cloudSessionProvider);
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: Text(
-          S.of(context).syncTitle,
-          style: TextStyle(color: AppColors.onScaffold(context)),
-        ),
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        flexibleSpace: GradientAppBarBackground(
-          background: Theme.of(context).scaffoldBackgroundColor,
-        ),
-        iconTheme: IconThemeData(color: AppColors.onScaffold(context)),
-      ),
+      appBar: KoyzePageAppBar(title: S.of(context).syncTitle),
       extendBodyBehindAppBar: true,
       body: ListView(
         padding: koyzeAppBarContentPadding(context, extra: 20),
         children: [
           _card(
             child: ListTile(
-              leading: Icon(Icons.dns_outlined, color: AppColors.accentOf(context)),
+              leading: Icon(
+                Icons.dns_outlined,
+                color: AppColors.accentOf(context),
+              ),
               title: Text(
                 S.of(context).workersServer,
                 style: TextStyle(color: AppColors.onScaffold(context)),
@@ -253,7 +245,9 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
                     style: ButtonStyle(
                       backgroundColor: WidgetStateProperty.resolveWith(
                         (states) => states.contains(WidgetState.selected)
-                            ? AppColors.accentOf(context).withValues(alpha: 0.18)
+                            ? AppColors.accentOf(
+                                context,
+                              ).withValues(alpha: 0.18)
                             : null,
                       ),
                       foregroundColor: WidgetStateProperty.resolveWith(
@@ -441,7 +435,10 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
   Widget _buildAdminSection() {
     return _card(
       child: ListTile(
-        leading: Icon(Icons.admin_panel_settings, color: AppColors.accentOf(context)),
+        leading: Icon(
+          Icons.admin_panel_settings,
+          color: AppColors.accentOf(context),
+        ),
         title: Text(
           S.of(context).userAdmin,
           style: TextStyle(color: AppColors.onScaffold(context)),
@@ -605,7 +602,9 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
                           leading: CircleAvatar(
                             radius: 18,
                             backgroundColor: role == 'admin'
-                                ? AppColors.accentOf(context).withValues(alpha: 0.2)
+                                ? AppColors.accentOf(
+                                    context,
+                                  ).withValues(alpha: 0.2)
                                 : AppColors.fill(context),
                             child: Icon(
                               role == 'admin'

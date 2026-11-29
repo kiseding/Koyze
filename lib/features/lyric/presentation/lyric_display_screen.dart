@@ -6,9 +6,9 @@ import '../../../core/logging/app_log.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_notification.dart';
-import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/fx_switch.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../l10n/app_strings.dart';
 import '../../settings/presentation/settings_provider.dart';
 import '../domain/lyric_font.dart';
@@ -50,27 +50,7 @@ class _LyricDisplayScreenState extends ConsumerState<LyricDisplayScreen> {
     return Scaffold(
       backgroundColor: AppColors.scaffold(context),
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        flexibleSpace: GradientAppBarBackground(
-          background: Theme.of(context).scaffoldBackgroundColor,
-        ),
-        leading: FxIconButton(
-          tooltip: s.back,
-          icon: Icon(Icons.arrow_back, color: AppColors.onScaffold(context)),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          s.lyricDisplay,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: AppColors.onScaffold(context),
-          ),
-        ),
-      ),
+      appBar: KoyzePageAppBar(title: s.lyricDisplay),
       body: ListView(
         padding: koyzeAppBarContentPadding(context, bottom: 40),
         children: [

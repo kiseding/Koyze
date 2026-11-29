@@ -16,6 +16,7 @@ import 'package:koyze/core/widgets/frosted_tab_header.dart';
 import 'package:koyze/core/widgets/glass_backdrop.dart';
 import 'package:koyze/core/widgets/fx_switch.dart';
 import 'package:koyze/core/widgets/koyze_sheet.dart';
+import 'package:koyze/core/widgets/liquid_glass.dart';
 import 'package:koyze/core/widgets/origo_chrome.dart';
 import 'package:koyze/core/widgets/root_tab_bar.dart';
 import 'package:koyze/features/car_mode/presentation/car_mode_provider.dart';
@@ -427,6 +428,30 @@ void main() {
       GlassEffectConfig.defaultSurfaceBlur,
       reason: '虚化出厂就是半档，50% 即旧版满档强度',
     );
+    // 预览必须直接用更强的材质基线，并让虚化档真正改写下发到引擎的
+    // sigma。否则滑杆数字在动，玻璃条却几乎看不出变化。
+    final previewGlassFinder = find.descendant(
+      of: sheet,
+      matching: find.byType(LiquidGlassSurface),
+    );
+    expect(previewGlassFinder, findsOneWidget);
+    final previewSurface = tester.widget<LiquidGlassSurface>(
+      previewGlassFinder,
+    );
+    expect(previewSurface.blur, AppGlass.blurSheet);
+    GlassBackdrop previewBackdrop() => tester.widget<GlassBackdrop>(
+      find.descendant(
+        of: previewGlassFinder,
+        matching: find.byType(GlassBackdrop),
+      ),
+    );
+    expect(previewBackdrop().sigma, closeTo(AppGlass.blurSheet, 0.001));
+    GlassEffectConfig.setSurfaceBlur(1);
+    await tester.pump();
+    expect(previewBackdrop().sigma, closeTo(AppGlass.blurSheet * 2, 0.001));
+    GlassEffectConfig.setSurfaceBlur(GlassEffectConfig.defaultSurfaceBlur);
+    await tester.pump();
+    expect(previewBackdrop().sigma, closeTo(AppGlass.blurSheet, 0.001));
     await tester.tapAt(
       opacitySlider.centerLeft + Offset(opacitySlider.width / 4, 0),
     );

@@ -15,6 +15,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/auto_text_input.dart';
 import '../domain/custom_source.dart';
 import '../domain/custom_source_export.dart';
@@ -44,26 +45,8 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        flexibleSpace: GradientAppBarBackground(
-          background: Theme.of(context).scaffoldBackgroundColor,
-        ),
-        leading: FxIconButton(
-          tooltip: S.of(context).back,
-          icon: Icon(Icons.arrow_back, color: AppColors.onScaffold(context)),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          S.of(context).customSourcesTitle,
-          style: TextStyle(
-            color: AppColors.onScaffold(context),
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+      appBar: KoyzePageAppBar(
+        title: S.of(context).customSourcesTitle,
         actions: [
           FxIconButton(
             icon: Icon(Icons.file_open, color: AppColors.onScaffold(context)),
@@ -672,8 +655,7 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
                       : () async {
                           final clipboard = await readClipboard();
                           if (!dialogContext.mounted) return;
-                          if (clipboard.status ==
-                              ClipboardReadStatus.denied) {
+                          if (clipboard.status == ClipboardReadStatus.denied) {
                             showAppNotification(
                               S.of(context).clipboardPermissionDenied,
                               type: AppNotificationType.error,

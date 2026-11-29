@@ -2,11 +2,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:koyze/core/theme/app_colors.dart';
 import 'package:koyze/core/widgets/app_notification.dart';
 import 'package:koyze/core/widgets/fx_icon_button.dart';
 import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
+import 'package:koyze/core/widgets/koyze_page_app_bar.dart';
 import 'package:koyze/core/widgets/koyze_sheet.dart';
 import 'package:koyze/features/local_music/domain/local_file_manager.dart';
 import 'package:koyze/features/local_music/domain/local_file_system.dart';
@@ -42,7 +42,9 @@ class _LocalFileManagerScreenState
   void initState() {
     super.initState();
     // 默认落在下载目录：绝大多数要导出的文件都在那儿。
-    WidgetsBinding.instance.addPostFrameCallback((_) => _openInitialDirectory());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _openInitialDirectory(),
+    );
   }
 
   Future<void> _openInitialDirectory() async {
@@ -301,24 +303,8 @@ class _LocalFileManagerScreenState
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          flexibleSpace: GradientAppBarBackground(
-            background: Theme.of(context).scaffoldBackgroundColor,
-          ),
-          leading: FxIconButton(
-            icon: Icon(Icons.arrow_back, color: AppColors.onScaffold(context)),
-            onPressed: () => context.pop(),
-          ),
-          title: Text(
-            S.of(context).fileManagerTitle,
-            style: TextStyle(
-              fontSize: 18,
-              color: AppColors.onScaffold(context),
-            ),
-          ),
+        appBar: KoyzePageAppBar(
+          title: S.of(context).fileManagerTitle,
           actions: [
             FxIconButton(
               tooltip: S.of(context).fileManagerPickFolder,
@@ -455,10 +441,7 @@ class _LocalFileManagerScreenState
           // 主题里几乎看不出来，用户会以为点了没反应、多选没做。目录行保留
           // 文件夹图标——点它是「进去」，没有选中这回事。
           leading: entry.isDirectory
-              ? Icon(
-                  Icons.folder_rounded,
-                  color: AppColors.accentOf(context),
-                )
+              ? Icon(Icons.folder_rounded, color: AppColors.accentOf(context))
               : _SelectionMark(selected: selected),
           title: Text(
             entry.name,
@@ -508,7 +491,10 @@ class _LocalFileManagerScreenState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            KoyzeSheetHeader(title: entry.name, onClose: () => Navigator.pop(ctx)),
+            KoyzeSheetHeader(
+              title: entry.name,
+              onClose: () => Navigator.pop(ctx),
+            ),
             koyzeSheetActionGap,
             KoyzeSheetAction(
               icon: Icons.drive_file_rename_outline_rounded,
@@ -546,9 +532,7 @@ class _LocalFileManagerScreenState
       ),
       decoration: BoxDecoration(
         color: AppColors.card(context),
-        border: Border(
-          top: BorderSide(color: AppColors.cardBorder(context)),
-        ),
+        border: Border(top: BorderSide(color: AppColors.cardBorder(context))),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -734,10 +718,7 @@ class _ActionButton extends StatelessWidget {
           children: [
             Icon(icon, size: 20, color: color),
             const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(fontSize: 12, color: color),
-            ),
+            Text(label, style: TextStyle(fontSize: 12, color: color)),
           ],
         ),
       ),

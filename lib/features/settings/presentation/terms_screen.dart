@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../l10n/app_strings.dart';
 
 /// 用户条款与免责声明。
@@ -20,22 +21,7 @@ class TermsScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.scaffold(context),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        flexibleSpace: GradientAppBarBackground(
-          background: Theme.of(context).scaffoldBackgroundColor,
-        ),
-        title: Text(
-          s.termsTitle,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: AppColors.onScaffold(context),
-          ),
-        ),
-      ),
+      appBar: KoyzePageAppBar(title: s.termsTitle),
       extendBodyBehindAppBar: true,
       body: SafeArea(
         top: false,

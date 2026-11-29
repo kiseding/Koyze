@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../l10n/app_strings.dart';
 import '../../local_music/presentation/local_music_provider.dart';
@@ -42,27 +42,7 @@ class SmartPlaylistsScreen extends ConsumerWidget {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          flexibleSpace: GradientAppBarBackground(
-            background: Theme.of(context).scaffoldBackgroundColor,
-          ),
-          leading: FxIconButton(
-            tooltip: s.back,
-            icon: Icon(Icons.arrow_back, color: AppColors.onScaffold(context)),
-            onPressed: () => Navigator.pop(context),
-          ),
-          title: Text(
-            s.smartPlaylists,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: AppColors.onScaffold(context),
-            ),
-          ),
-        ),
+        appBar: KoyzePageAppBar(title: s.smartPlaylists),
         body: songsAsync.when(
           loading: () => const Center(child: AppLoadingIndicator()),
           error: (error, _) => Center(
@@ -118,12 +98,10 @@ class SmartPlaylistsScreen extends ConsumerWidget {
               ),
             ];
             return ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                MediaQuery.paddingOf(context).top + koyzeToolbarHeight + 8,
-                16,
-                32,
-              ),
+              // 这里必须走统一换算：body 内的 MediaQuery.padding.top 已经把
+              // 60 点工具栏算进去了，再手动加一次 koyzeToolbarHeight，标题栏
+              // 下面就会凭空多出一条空带。
+              padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 32),
               children: [
                 for (final rule in rules) ...[
                   _SmartRuleCard(rule: rule),
