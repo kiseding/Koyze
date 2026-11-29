@@ -30,7 +30,7 @@ uniform float uTint;       // 白色色调强度（清透 0，柔和 0.11）
 uniform float uRoundness;  // 圆角指数：2 为正圆弧（与普通圆角矩形一致）
 uniform vec2 uOrigin;      // 玻璃在画面中的左上角，物理像素
 uniform float uPad;        // 裁剪区域每边多出的物理像素
-uniform float uBottomEdgeOnly; // 只显示朝下的窄边缘光学效果
+uniform float uBottomEdgeOnly; // 只在底边显示折射与高光
 uniform vec3 uTintColor;   // 色调颜色（浅色模式为白色；深色模式为深灰，使玻璃在深色背景上呈现为一整块面板）
 
 uniform sampler2D uTexture;
@@ -125,9 +125,8 @@ void main() {
   float thickness = min(uThickness, 0.4 * min(uShape.x, uShape.y) / uDpr);
   vec2 normal;
   if (uBottomEdgeOnly > 0.5) {
-    // 顶栏的光学边缘以真实底边为准，不在折射带内侧裁切背景。
+    // 只从真实底边测量深度。厚度和折射衰减与普通卡片共用。
     depth = (uShape.y * 0.5 - p.y) / uDpr;
-    thickness = min(thickness, 12.0);
     normal = vec2(0.0, 1.0);
   } else {
     vec2 e = vec2(1.0, 0.0);
@@ -175,12 +174,6 @@ void main() {
     glareLch.x = clamp(glareLch.x + 150.0 * glareFactor * glareGeo, 0.0, 120.0);
     glareLch.y += 30.0 * glareFactor * glareGeo;
     outColor = mix(outColor, vec4(clamp(lchToSrgb(glareLch), 0.0, 1.0), 1.0), glareFactor * glareGeo);
-  }
-
-  if (uBottomEdgeOnly > 0.5) {
-    // 将折射、色散和高光一起淡回同一份背景，内缘没有第二次材质切换。
-    float weight = 1.0 - smoothstep(thickness * 0.5, thickness, depth);
-    outColor = mix(mix(bg, vec4(uTintColor, 1.0), uTint * 0.8), outColor, weight);
   }
 
   // 形状边缘 1 像素抗锯齿；形状以外透明（预乘 alpha）。

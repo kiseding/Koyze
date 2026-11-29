@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -12,11 +13,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// 液态玻璃：开关状态、往回退的那条路，以及圆角折算。
 ///
-/// **这套测试跑在 `flutter_tester` 上，它的
-/// `ui.ImageFilter.isShaderFilterSupported` 恒为 false**，所以着色器永远编译
-/// 不出来、`GlassEffectConfig.liquidGlass` 永远为 false。这是刻意的：玻璃面
-/// 在真实后端上才有折射，这里能验的是「不可用时不崩、且准确退回普通毛玻璃」。
-/// 折射本身的效果只能在设备上看（`flutter run --profile`）。
+/// `flutter_tester` 不支持 `ImageFilter.shader`，所以组件会退回普通毛玻璃。
+/// 着色器仍可用 `Paint.shader` 和固定纹理绘制，用来检查折射像素。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -149,9 +147,7 @@ void main() {
 
   group('着色器本身', () {
     test('引擎能加载，且 uniform 布局与写入顺序一致', () async {
-      // 注意：`flutter_tester` 的 `isShaderFilterSupported` 是 false，但
-      // FragmentProgram 照样能加载。所以这一条验的是「着色器语法与参数表」，
-      // 不是「折射画出来了」——后者只能在设备上看。
+      // flutter_tester 不支持背景着色器滤镜，但仍可加载 FragmentProgram。
       final program = await ui.FragmentProgram.fromAsset(
         'shaders/liquid_glass.frag',
       );
@@ -168,6 +164,79 @@ void main() {
       }
       // 索引 19 必须越界，防止着色器新增参数却没有同步 Dart 写入端。
       expect(() => shader.setFloat(19, 1), throwsRangeError);
+    });
+
+    test('栏底与卡片直边的折射一致，栏顶和两侧保持原背景', () async {
+      const width = 120;
+      const height = 60;
+      const rect = Rect.fromLTWH(0, 0, 120, 60);
+
+      Future<ui.Image> rasterize(Paint paint) async {
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawRect(rect, paint);
+        final picture = recorder.endRecording();
+        try {
+          return await picture.toImage(width, height);
+        } finally {
+          picture.dispose();
+        }
+      }
+
+      final background = await rasterize(
+        Paint()
+          ..shader = ui.Gradient.linear(Offset.zero, rect.bottomRight, [
+            const Color(0xFF181818),
+            const Color(0xFFE8E8E8),
+          ]),
+      );
+      addTearDown(background.dispose);
+      final source = (await background.toByteData())!;
+      final program = await ui.FragmentProgram.fromAsset(
+        'shaders/liquid_glass.frag',
+      );
+
+      Future<ByteData> renderGlass({
+        required double radius,
+        required bool bottomEdgeOnly,
+      }) async {
+        final shader = program.fragmentShader();
+        addTearDown(shader.dispose);
+        final uniforms = <double>[
+          rect.width, rect.height, // uSize
+          rect.width, rect.height, // uShape
+          radius, 1, // uRadius, uDpr
+          20, 1, 7, 0.9, // 厚度、折射、色散、高光
+          0, 2, // uTint, uRoundness
+          0, 0, 0, // uOrigin, uPad
+          bottomEdgeOnly ? 1 : 0,
+          1, 1, 1, // uTintColor
+        ];
+        for (var i = 0; i < uniforms.length; i++) {
+          shader.setFloat(i, uniforms[i]);
+        }
+        shader.setImageSampler(0, background);
+        final image = await rasterize(Paint()..shader = shader);
+        addTearDown(image.dispose);
+        return (await image.toByteData())!;
+      }
+
+      final card = await renderGlass(radius: 16, bottomEdgeOnly: false);
+      final bar = await renderGlass(radius: 0, bottomEdgeOnly: true);
+      int pixel(ByteData data, int x, int y) =>
+          data.getUint32((y * width + x) * 4);
+
+      for (var y = height - 20; y < height; y++) {
+        expect(
+          pixel(bar, width ~/ 2, y),
+          pixel(card, width ~/ 2, y),
+          reason: '栏底第 ${height - y} 行应与卡片直边相同',
+        );
+      }
+      // 越过旧的 12 像素边界也还有折射，避免两者只是同时没有画出来。
+      expect(pixel(bar, 60, 46), isNot(pixel(source, 60, 46)));
+      for (final (x, y) in [(60, 2), (2, 30), (117, 30)]) {
+        expect(pixel(bar, x, y), pixel(source, x, y));
+      }
     });
   });
 
