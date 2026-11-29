@@ -1211,7 +1211,8 @@ class _PlatformTab extends StatelessWidget {
 /// 的磨砂才照得到从背后滚过的内容（画成实色会把磨砂毁掉）。
 ///
 /// 整行（含磨砂背景）再上移 [_tabOverlap] 与 Tab 栏底缘重叠，消掉两栏之间
-/// 的接缝；药丸本身仍在行内保留 [_stripPadding] 的上留白，不贴 Tab 栏。
+/// 的接缝；药丸本身仍在行内留出上间距，不贴 Tab 栏。可见的上间距与底部
+/// 间距相等，药丸在露出的整行里居中。
 ///
 /// 胶囊条的背景复用顶部 tab 栏的磨砂玻璃，滚动内容穿过时仍能保持文字可读；
 /// 上方标题栏留白不加第二层玻璃，避免和根壳层的磨砂重复采样。
@@ -1231,10 +1232,12 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
   final ValueChanged<String> onSelect;
 
   static const double _stripHeight = 34;
-  static const EdgeInsets _stripPadding = EdgeInsets.fromLTRB(20, 10, 20, 8);
+  // 上留白比下留白多出的 6 正好是 [_tabOverlap]：整行有 6 被 Tab 栏盖住，
+  // 所以露出来的部分上下都是 8，药丸视觉上居中。
+  static const EdgeInsets _stripPadding = EdgeInsets.fromLTRB(20, 14, 20, 8);
 
   /// 整行背景伸进 Tab 栏底缘的距离。Tab 栏画在页面之上，这一段被它盖住，
-  /// 所以看到的是两栏无缝相接；药丸仍有 10 的行内留白，不会贴到栏上。
+  /// 所以看到的是两栏无缝相接；药丸仍有 14 的行内留白，不会贴到栏上。
   static const double _tabOverlap = 6;
 
   @override

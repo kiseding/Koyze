@@ -154,24 +154,34 @@ void main() {
       of: header,
       matching: find.byType(GradientAppBarBackground),
     );
-    // 整行背景伸进 Tab 栏 6，药丸在行内仍留 10，所以药丸在栏下 4：
-    // 两栏之间没有缝，药丸也没有贴到栏上。
-    expect(tester.getTopLeft(strip).dy, closeTo(tabBottom - 6, 0.01));
-    expect(tester.getTopLeft(pill).dy, closeTo(tabBottom + 4, 0.01));
+    // 整行背景伸进 Tab 栏 6，药丸在行内上留白 14，所以露出的部分上间距
+    // 是 8；行内下留白也是 8，两栏之间没有缝，药丸也没有贴到栏上。
+    final stripRect = tester.getRect(strip);
+    final pillRect = tester.getRect(pill);
+    expect(stripRect.top, closeTo(tabBottom - 6, 0.01));
+    expect(pillRect.top - tabBottom, closeTo(8, 0.01));
+    expect(stripRect.bottom - pillRect.bottom, closeTo(8, 0.01));
 
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
     await tester.pumpAndSettle();
 
     expect(pill, findsOneWidget, reason: '胶囊被滚走了');
+    final pinnedStrip = tester.getRect(strip);
+    final pinnedPill = tester.getRect(pill);
     expect(
-      tester.getTopLeft(strip).dy,
+      pinnedStrip.top,
       closeTo(tabBottom - 6, 0.01),
       reason: '吸顶后整行背景仍应与 Tab 栏重叠',
     );
     expect(
-      tester.getTopLeft(pill).dy,
-      closeTo(tabBottom + 4, 0.01),
-      reason: '吸顶后药丸仍应留在栏下 4，不贴 Tab 栏',
+      pinnedPill.top - tabBottom,
+      closeTo(8, 0.01),
+      reason: '吸顶后露出的上间距仍应为 8',
+    );
+    expect(
+      pinnedStrip.bottom - pinnedPill.bottom,
+      closeTo(8, 0.01),
+      reason: '吸顶后药丸仍应在行内居中',
     );
   });
 
@@ -219,7 +229,7 @@ void main() {
       final pill = tester.getRect(
         find.byKey(ValueKey('platform-tab-$platform')),
       );
-      expect(pill.top - strip.top, 10, reason: '药丸在行内保留上留白，不能贴住 Row 顶');
+      expect(pill.top - strip.top, 14, reason: '行内上留白为 14，扣除 Tab 遮挡后露出 8');
       expect(pill.height, 34);
     }
     expect(header.background, isNotNull);
