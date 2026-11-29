@@ -42,6 +42,7 @@ on:
     branches: [main]
     paths:
       - 'lib/**'
+      - 'shaders/**'
       - 'ohos/**'
       - 'pubspec*.yaml'
       - 'assets/icon/**'
