@@ -208,7 +208,7 @@ void main() {
           radius, 1, // uRadius, uDpr
           20, 1, 7, 0.9, // 厚度、折射、色散、高光
           0, 2, // uTint, uRoundness
-          shape.left, shape.top, // uOrigin
+          0, 0, // uOrigin：子通道内的玻璃原点（本用例裁剪余量为 0）
           bottomEdgeOnly ? 1 : 0,
           1, 1, 1, // uTintColor
         ];
@@ -244,16 +244,26 @@ void main() {
       expect(alpha(bar, 60, 58), lessThan(255));
       expect(alpha(bar, 60, 59), lessThan(alpha(bar, 60, 58)));
 
-      // The visible texture is nearly card-sized, but the card moved left
-      // during a swipe. Its true left edge is outside the sampled area.
-      final shifted = await renderGlass(
-        radius: 16,
-        bottomEdgeOnly: false,
-        shape: const Rect.fromLTWH(-28, 0, 120, 60),
-      );
-      expect(pixel(shifted, 3, 30), pixel(source, 3, 30));
-      expect(pixel(shifted, 87, 30), isNot(pixel(source, 87, 30)));
-      expect(alpha(shifted, 98, 30), 0);
+      // The shader works in the backdrop subpass, whose origin follows the
+      // layer. A card moving left during a swipe, or a mini bar resting near
+      // the screen bottom, must not shift the glass inside that subpass.
+      for (final shape in [
+        const Rect.fromLTWH(-28, 0, 120, 60),
+        const Rect.fromLTWH(12, 900, 120, 60),
+      ]) {
+        final local = await renderGlass(
+          radius: 16,
+          bottomEdgeOnly: false,
+          shape: shape,
+        );
+        for (final (x, y) in [(3, 30), (60, 30), (87, 30)]) {
+          expect(
+            pixel(local, x, y),
+            pixel(card, x, y),
+            reason: '玻璃不能跟着屏幕位置 $shape 跑出采样区',
+          );
+        }
+      }
     });
   });
 
