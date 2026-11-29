@@ -5,6 +5,7 @@ import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/player/domain/player_backdrop.dart';
 import 'package:koyze/features/player/presentation/player_backdrop_sheet.dart';
+import 'package:koyze/features/player/presentation/player_backdrop_surface.dart';
 import 'package:koyze/features/player/presentation/player_provider.dart';
 import 'package:koyze/features/settings/presentation/settings_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -127,6 +128,51 @@ void main() {
     expect(find.text('晴天'), findsOneWidget);
     expect(find.text('周杰伦'), findsOneWidget);
   });
+
+  testWidgets(
+    'preview mounts the shared backdrop surface with effective settings',
+    (tester) async {
+      final container = await harness(
+        tester,
+        music: MusicItem(
+          id: 'p1',
+          name: '晴天',
+          singer: '周杰伦',
+          source: 'local',
+          artwork: 'test://cover',
+          duration: const Duration(seconds: 269),
+        ),
+      );
+
+      final surface = tester.widget<PlayerBackdropSurface>(
+        find.byType(PlayerBackdropSurface),
+      );
+      expect(surface.artwork, 'test://cover');
+      expect(
+        surface.blur,
+        PlayerBackdrop.effectiveBlur(
+          container.read(playerBackdropBlurProvider),
+        ),
+      );
+      expect(
+        surface.scrim,
+        PlayerBackdrop.clampScrim(container.read(playerBackdropScrimProvider)),
+      );
+
+      container.read(playerBackdropBlurProvider.notifier).setBlur(12);
+      container.read(playerBackdropScrimProvider.notifier).setScrim(0.1);
+      await tester.pump();
+
+      final updated = tester.widget<PlayerBackdropSurface>(
+        find.byType(PlayerBackdropSurface),
+      );
+      expect(updated.blur, PlayerBackdrop.effectiveBlur(12));
+      expect(updated.scrim, 0.1);
+
+      // 等待两个 notifier 的防抖写入完成，避免测试销毁时遗留 timer。
+      await tester.pump(const Duration(milliseconds: 120));
+    },
+  );
 
   testWidgets('nothing playing still shows a usable preview', (tester) async {
     await harness(tester);
