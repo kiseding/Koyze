@@ -374,6 +374,7 @@ jobs:
           readelf="$HOS_SDK_HOME/default/openharmony/native/llvm/bin/llvm-readelf.exe"
           test -f "$readelf" || { echo "::error::找不到 $readelf"; exit 1; }
           python - "$out" "$HAP_BUILD_MODE" "$dart_version" "$readelf" <<'PY'
+          import json
           import re
           import struct
           import subprocess
@@ -409,6 +410,22 @@ jobs:
                   raise SystemExit(f'Unexpected HAP name: {hap.name}')
               with zipfile.ZipFile(hap) as archive:
                   names = set(archive.namelist())
+                  build_info = 'resources/rawfile/buildinfo.json5'
+                  shader = 'resources/rawfile/flutter_assets/shaders/liquid_glass.frag'
+                  for member in (build_info, shader):
+                      if member not in names:
+                          raise SystemExit(f'{hap.name} is missing {member}')
+                  config = json.loads(archive.read(build_info))
+                  impeller = [entry.get('value') for entry in config.get('string', [])
+                              if entry.get('name') == 'enable_impeller']
+                  if impeller != ['true']:
+                      raise SystemExit(f'{hap.name}: expected enable_impeller=true, got {impeller}')
+                  # The runtime-stage FlatBuffer carries the Impeller shader;
+                  # a raw GLSL file with the same extension is not sufficient.
+                  with archive.open(shader) as handle:
+                      if handle.read(8)[4:] != b'IPLR':
+                          raise SystemExit(f'{hap.name}: {shader} is not a compiled runtime shader')
+                  print(f'{hap.name}: Impeller enabled and liquid glass shader packaged')
                   flutter_member = expected[target]['flutter'][0]
                   if flutter_member not in names:
                       raise SystemExit(f'{hap.name} is missing {flutter_member}')

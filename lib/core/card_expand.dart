@@ -285,9 +285,7 @@ CustomTransitionPage<Object?> expandablePage(
   final expanding = sourceRect != null;
   return _CardExpandPage(
     key: pageKey,
-    returnSourceKey: expanding && sourceSnapshot != null
-        ? _expandSourceByPage[pageKey]
-        : null,
+    returnSourceKey: expanding ? _expandSourceByPage[pageKey] : null,
     // 普通页（无卡片展开）保持不透明：稳定状态下只画最上面一页，下层
     // 页面不参与绘制。左缘手势开始时 [EdgeSwipeDismiss] 会临时把这条
     // 路由的 overlay 条目改成非不透明，让页面往右滑时露出真正的下层
@@ -349,6 +347,7 @@ CustomTransitionPage<Object?> expandablePage(
           animation: curved,
           sourceGlobalRect: sourceRect,
           sourceSnapshot: sourceSnapshot,
+          pageKey: pageKey,
           returnSourceKey: _expandSourceByPage[pageKey],
           child: child,
         );
@@ -511,7 +510,11 @@ class _CardExpandRoute extends PageRoute<Object?> {
         status == AnimationStatus.reverse ||
         (status == AnimationStatus.completed &&
             (session.progress.value > 0 || session.offset.value > 0));
-    final source = returning ? _page.returnSourceKey : null;
+    // 快照可能在路由建立之后才完成 GPU 回读。没有快照时保留真实行，
+    // 避免几何降级在收尾时留下空白落点。
+    final source = returning && _expandSnapshotByPage[_page.key] != null
+        ? _page.returnSourceKey
+        : null;
     if (source == _hiddenSource) return;
     _restoreSource();
     if (source?.currentContext == null) return;
@@ -952,6 +955,7 @@ class _CardRevealTransition extends StatefulWidget {
     required this.animation,
     required this.sourceGlobalRect,
     this.sourceSnapshot,
+    required this.pageKey,
     this.returnSourceKey,
     required this.child,
   });
@@ -959,6 +963,7 @@ class _CardRevealTransition extends StatefulWidget {
   final Animation<double> animation;
   final Rect sourceGlobalRect;
   final ui.Image? sourceSnapshot;
+  final LocalKey pageKey;
   final GlobalKey? returnSourceKey;
   final Widget child;
 
@@ -1068,9 +1073,12 @@ class _CardRevealTransitionState extends State<_CardRevealTransition> {
         }
         // 有快照时保留到路由结束，和真实落点同帧交接。不按几何容差
         // 提前撤掉快照，否则落点仍隐藏时会空一帧。
+        final sourceSnapshot = dismissing
+            ? _expandSnapshotByPage[widget.pageKey]
+            : widget.sourceSnapshot;
         final returningWithSnapshot =
             dismissing &&
-            widget.sourceSnapshot != null &&
+            sourceSnapshot != null &&
             widget.returnSourceKey != null &&
             identical(cardExpandHiddenKey, widget.returnSourceKey) &&
             cardExpandSourceHidden.value;
@@ -1134,7 +1142,7 @@ class _CardRevealTransitionState extends State<_CardRevealTransition> {
                         opacity: snapshotOpacity,
                         child: SizedBox.expand(
                           child: RawImage(
-                            image: widget.sourceSnapshot,
+                            image: sourceSnapshot,
                             fit: BoxFit.contain,
                             filterQuality: FilterQuality.high,
                           ),

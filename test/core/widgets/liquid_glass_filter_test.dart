@@ -27,7 +27,9 @@ void main() {
   });
 
   group('着色器不可用时的退化', () {
-    test('测试环境本身就不支持背景着色器滤镜', () {
+    test('不支持背景着色器滤镜的后端初始化后仍走降级', () async {
+      expect(ui.ImageFilter.isShaderFilterSupported, isFalse);
+      await LiquidGlassShader.init();
       // 这条断言是给后来者看的：如果哪天 flutter_tester 支持了，下面那些
       // 「退回毛玻璃」的用例就不再成立，需要改成显式关闭着色器再验。
       expect(LiquidGlassShader.available, isFalse);
@@ -119,6 +121,30 @@ void main() {
     await tester.pump();
     expect(renderObject.debugNeedsPaint, isFalse);
     GlassScrollActivity.set(false);
+  });
+
+  testWidgets('卡片等比缩放时玻璃尺寸随变换更新，固定原点不漂移', (tester) async {
+    Widget surface(double scale) => MaterialApp(
+      home: Center(
+        child: Transform.scale(
+          alignment: Alignment.topLeft,
+          scale: scale,
+          child: const LiquidGlassBackdrop(
+            radius: 16,
+            frost: 0,
+            child: SizedBox(width: 100, height: 40),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(surface(1));
+    final render = tester.renderObject<RenderLiquidGlass>(
+      find.byType(LiquidGlassBackdrop),
+    );
+    final full = render.shaderBounds;
+    await tester.pumpWidget(surface(0.5));
+    expect(render.shaderBounds.topLeft, full.topLeft);
+    expect(render.shaderBounds.size, const Size(50, 20));
   });
 
   group('着色器本身', () {

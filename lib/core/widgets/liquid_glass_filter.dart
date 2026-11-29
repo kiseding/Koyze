@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../logging/ohos_hilog.dart';
 import '../theme/effect_policy.dart';
 
 /// 液态玻璃着色器。
@@ -23,16 +24,32 @@ abstract final class LiquidGlassShader {
   static bool get available =>
       _program != null && ui.ImageFilter.isShaderFilterSupported;
 
-  /// 在 `runApp` 之前调用一次。失败只记日志：玻璃退回毛玻璃，界面照常可用。
+  /// 首帧应用玻璃材质前加载并验证滤镜。失败时仍可使用普通毛玻璃。
   static Future<void> init() async {
-    if (_program != null) return;
-    if (kIsWeb || !ui.ImageFilter.isShaderFilterSupported) return;
+    if (_program != null || kIsWeb) return;
+    if (!ui.ImageFilter.isShaderFilterSupported) {
+      ohosLog('KoyzeGlass', 'Shader filters unavailable; using frosted glass');
+      return;
+    }
     try {
-      _program = await ui.FragmentProgram.fromAsset(
+      final program = await ui.FragmentProgram.fromAsset(
         'shaders/liquid_glass.frag',
       );
+      final probe = program.fragmentShader();
+      try {
+        ui.ImageFilter.shader(probe);
+      } finally {
+        probe.dispose();
+      }
+      _program = program;
+      ohosLog('KoyzeGlass', 'Liquid glass shader filter ready');
     } catch (error) {
-      debugPrint('液态玻璃着色器编译失败：$error');
+      debugPrint('液态玻璃滤镜初始化失败：$error');
+      ohosLog(
+        'KoyzeGlass',
+        'Shader initialization failed: $error',
+        error: true,
+      );
     }
   }
 }
@@ -135,8 +152,12 @@ class RenderLiquidGlass extends RenderProxyBox {
 
   bool _dark = false;
 
-  /// 上一次绘制时的屏幕位置。着色器参数里带着坐标，靠它判断"位置变了但没重绘"。
-  Offset? _painted;
+  /// 上一次绘制时的屏幕边界。卡片转场会同时改变位置和绘制比例。
+  Rect? _painted;
+
+  @visibleForTesting
+  Rect get shaderBounds =>
+      MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size);
   bool _checkScheduled = false;
   bool _scrollListenerAttached = false;
   bool _positionListenerAttached = false;
@@ -247,8 +268,14 @@ class RenderLiquidGlass extends RenderProxyBox {
       return;
     }
 
-    final global = localToGlobal(Offset.zero);
-    _painted = global;
+    final bounds = shaderBounds;
+    _painted = bounds;
+    final scale = bounds.width / size.width;
+    if (!scale.isFinite || scale <= 0 || !bounds.isFinite) {
+      super.paint(context, offset);
+      return;
+    }
+    final effectiveDpr = _dpr * scale;
     // 祖先的位移/旋转变了但本节点没收到重绘时，着色器里的坐标会停在旧位置，
     // 玻璃边缘的折射就会与背景错开。下一帧补一次重绘把它纠回来。
     _scheduleCheck();
@@ -259,10 +286,10 @@ class RenderLiquidGlass extends RenderProxyBox {
     final shader = _shader = program.fragmentShader();
     var i = 2; // 0、1 是输入纹理尺寸，由引擎填写。
     void f(double value) => shader.setFloat(i++, value);
-    f(size.width * _dpr);
-    f(size.height * _dpr);
-    f(_radius * _dpr);
-    f(_dpr);
+    f(bounds.width * _dpr);
+    f(bounds.height * _dpr);
+    f(_radius * effectiveDpr);
+    f(effectiveDpr);
     f(20); // 边缘厚度：逻辑像素，原版默认值。
     f(1); // 折射强度 100%。
     f(7); // 色散。
@@ -272,9 +299,9 @@ class RenderLiquidGlass extends RenderProxyBox {
     // 只剩边缘高光、看起来像几层轮廓叠在一起。
     f(_tint ?? (_dark ? (_legible ? 0.40 : 0.28) : (_legible ? 0.14 : 0)));
     f(2); // 圆角指数：2 即正圆弧，与关闭液态玻璃时的圆角矩形逐像素一致。
-    f(global.dx * _dpr);
-    f(global.dy * _dpr);
-    f(_pad * _dpr);
+    f(bounds.left * _dpr);
+    f(bounds.top * _dpr);
+    f(_pad * effectiveDpr);
     f(_bottomEdgeOnly ? 1 : 0);
     if (_dark) {
       f(0.11);
@@ -317,8 +344,11 @@ class RenderLiquidGlass extends RenderProxyBox {
     _checkScheduled = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _checkScheduled = false;
-      if (!attached || _painted == null) return;
-      if ((localToGlobal(Offset.zero) - _painted!).distanceSquared > 0.01) {
+      final previous = _painted;
+      if (!attached || previous == null || !hasSize) return;
+      final current = shaderBounds;
+      if ((current.topLeft - previous.topLeft).distanceSquared > 0.01 ||
+          (current.bottomRight - previous.bottomRight).distanceSquared > 0.01) {
         markNeedsPaint();
       }
     });

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -116,7 +118,14 @@ void main() {
     await open(parentAnchor, '/parent');
     expect(recorder.lastOpaque, isFalse, reason: '第一层应当从卡片矩形展开');
 
-    await open(childAnchor, '/child');
+    // 模拟立即导航的卡片：几何先消费，GPU 回读在路由建好以后才发布。
+    await tester.runAsync(() async {
+      final capture = captureCardExpandOrigin(childAnchor.currentContext!);
+      unawaited(router.push('/child'));
+      await tester.pump();
+      await capture;
+    });
+    await tester.pumpAndSettle();
     expect(find.text('child'), findsOneWidget);
     // 关键：改栈时整栈的 pageBuilder 都会重跑，祖先页先跑。若祖先把这次
     // 新记录的原点消费掉，第三层（设置 → 本地音乐 → 文件管理）就永远只能

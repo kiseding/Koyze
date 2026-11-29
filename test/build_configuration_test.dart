@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -192,6 +193,42 @@ void main() {
     expect(appDelegate, contains('resultGate.complete('));
     expect(appDelegate, contains('bytes[10] == 0xff'));
     expect(appDelegate, contains('Self.isPrivateIPv4(bytes[12], bytes[13])'));
+  });
+
+  test('HarmonyOS ships the liquid glass shader with Impeller enabled', () {
+    const shader = 'shaders/liquid_glass.frag';
+    final pubspec = File('pubspec_ohos.yaml').readAsStringSync();
+    expect(
+      pubspec,
+      matches(
+        RegExp(
+          r'^  shaders:\r?\n    - ' + RegExp.escape(shader) + r'\r?$',
+          multiLine: true,
+        ),
+      ),
+    );
+
+    final config =
+        jsonDecode(
+              File(
+                'ohos/entry/src/main/resources/base/profile/buildinfo.json5',
+              ).readAsStringSync(),
+            )
+            as Map<String, dynamic>;
+    final entries = (config['string'] as List).cast<Map<String, dynamic>>();
+    expect(
+      entries
+          .where((entry) => entry['name'] == 'enable_impeller')
+          .map((entry) => entry['value']),
+      ['true'],
+    );
+
+    final workflow = File(
+      '.github/workflows/build-harmonyos-online.yml',
+    ).readAsStringSync();
+    expect(workflow, contains('resources/rawfile/buildinfo.json5'));
+    expect(workflow, contains('resources/rawfile/flutter_assets/$shader'));
+    expect(workflow, contains("!= b'IPLR'"));
   });
 
   test('HarmonyOS HAP validation requires ABI-matched QuickJS libraries', () {
