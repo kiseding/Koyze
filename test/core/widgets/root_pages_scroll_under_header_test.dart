@@ -14,9 +14,9 @@ import 'package:koyze/core/theme/effect_policy.dart';
 import 'package:koyze/core/theme/glass_config.dart';
 import 'package:koyze/core/widgets/frosted_tab_header.dart';
 import 'package:koyze/core/widgets/glass_backdrop.dart';
+import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
 import 'package:koyze/core/widgets/fx_switch.dart';
 import 'package:koyze/core/widgets/koyze_sheet.dart';
-import 'package:koyze/core/widgets/liquid_glass.dart';
 import 'package:koyze/core/widgets/origo_chrome.dart';
 import 'package:koyze/core/widgets/root_tab_bar.dart';
 import 'package:koyze/features/car_mode/presentation/car_mode_provider.dart';
@@ -428,30 +428,33 @@ void main() {
       GlassEffectConfig.defaultSurfaceBlur,
       reason: '虚化出厂就是半档，50% 即旧版满档强度',
     );
-    // 预览必须直接用更强的材质基线，并让虚化档真正改写下发到引擎的
-    // sigma。否则滑杆数字在动，玻璃条却几乎看不出变化。
-    final previewGlassFinder = find.descendant(
+    // 预览必须和页面标题栏走同一份实现：同一个 GradientAppBarBackground、
+    // 同一个基线 sigma，虚化档要真正改写下发到引擎的半径。否则拖滑杆时
+    // 预览看着变了，回到页面却对不上。
+    final previewBar = find.descendant(
       of: sheet,
-      matching: find.byType(LiquidGlassSurface),
+      matching: find.byType(GradientAppBarBackground),
     );
-    expect(previewGlassFinder, findsOneWidget);
-    final previewSurface = tester.widget<LiquidGlassSurface>(
-      previewGlassFinder,
-    );
-    expect(previewSurface.blur, AppGlass.blurSheet);
+    expect(previewBar, findsOneWidget, reason: '预览必须是真实标题栏');
     GlassBackdrop previewBackdrop() => tester.widget<GlassBackdrop>(
-      find.descendant(
-        of: previewGlassFinder,
-        matching: find.byType(GlassBackdrop),
-      ),
+      find.descendant(of: previewBar, matching: find.byType(GlassBackdrop)),
     );
-    expect(previewBackdrop().sigma, closeTo(AppGlass.blurSheet, 0.001));
+    expect(
+      previewBackdrop().sigma,
+      closeTo(GradientAppBarBackground.defaultBlur, 0.001),
+    );
     GlassEffectConfig.setSurfaceBlur(1);
     await tester.pump();
-    expect(previewBackdrop().sigma, closeTo(AppGlass.blurSheet * 2, 0.001));
+    expect(
+      previewBackdrop().sigma,
+      closeTo(GradientAppBarBackground.defaultBlur * 2, 0.001),
+    );
     GlassEffectConfig.setSurfaceBlur(GlassEffectConfig.defaultSurfaceBlur);
     await tester.pump();
-    expect(previewBackdrop().sigma, closeTo(AppGlass.blurSheet, 0.001));
+    expect(
+      previewBackdrop().sigma,
+      closeTo(GradientAppBarBackground.defaultBlur, 0.001),
+    );
     await tester.tapAt(
       opacitySlider.centerLeft + Offset(opacitySlider.width / 4, 0),
     );

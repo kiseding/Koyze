@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/glass_config.dart';
 import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/fx_switch.dart';
+import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_sheet.dart';
-import '../../../core/widgets/liquid_glass.dart';
 import '../../../core/widgets/liquid_glass_filter.dart';
 import '../../../l10n/app_strings.dart';
 import '../../player/presentation/player_provider.dart';
@@ -124,10 +123,13 @@ class GlassEffectSheet extends ConsumerWidget {
   }
 }
 
-/// 预览：当前封面 + 一条真正的玻璃迷你播放条。
+/// 预览：当前封面 + 一条真实标题栏。
 ///
-/// 玻璃条走的是页面里同一个 [LiquidGlassSurface]，所以不透明度和虚化没有
-/// 另算一套近似值——面板里看到的就是顶栏、迷你栏上会发生的事。
+/// 玻璃部分直接复用页面标题栏的 [GradientAppBarBackground]：高度同为
+/// [koyzeToolbarHeight]、同为矩形、同样只在下缘留光学边缘、同样带 `legible`
+/// 图层。以前这里用的是圆角卡片式的 `LiquidGlassSurface`，基线走
+/// `AppGlass.blurSheet`，和标题栏根本不是一条路径——拖着滑杆看预览，回到
+/// 页面才发现两者对不上。现在预览就是标题栏本身。
 class _GlassPreview extends ConsumerWidget {
   const _GlassPreview();
 
@@ -164,79 +166,40 @@ class _GlassPreview extends ConsumerWidget {
                 ),
               ),
             ),
-            Center(
-              child: LiquidGlassSurface(
-                // 预览故意用比普通卡片更高的基线：滑杆从 0 拖到 100 时，
-                // sigma 从 0 变到这一档的两倍，隔着硬边图案能直接看出来。
-                // 真正复制到顶栏/迷你栏的仍是它们各自的基线，只是共用同一
-                // 个档位换算，不是另算一套近似值。
-                blur: AppGlass.blurSheet,
-                saturation: AppGlass.saturate,
-                backdrop: true,
-                keepBlurWhileScrolling: true,
-                borderRadius: BorderRadius.circular(14),
-                borderColor: AppGlass.hairline(context).color,
-                child: SizedBox(
-                  width: 236,
-                  child: Padding(
-                    padding: const EdgeInsets.all(9),
+            // 真实标题栏：与页面里同一份 GradientAppBarBackground。
+            // 高度按 koyzeToolbarHeight 给，底缘的光学边缘才会落在正确位置。
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              child: SizedBox(
+                height: koyzeToolbarHeight,
+                child: GradientAppBarBackground(
+                  background: Theme.of(context).scaffoldBackgroundColor,
+                  child: SizedBox.expand(
                     child: Row(
                       children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: SizedBox(
-                            width: 34,
-                            height: 34,
-                            child: cover != null && cover.isNotEmpty
-                                ? ArtworkImage(cover, fit: BoxFit.cover)
-                                : const _PreviewBackdrop(),
-                          ),
+                        const SizedBox(width: 6),
+                        Icon(
+                          Icons.arrow_back_rounded,
+                          size: 20,
+                          color: foreground,
                         ),
-                        const SizedBox(width: 9),
                         Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                music?.name ?? s.playerBackdropPreviewEmpty,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: foreground,
-                                ),
+                          child: Center(
+                            child: Text(
+                              music?.name ?? s.glassEffect,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                                color: foreground,
                               ),
-                              if (music != null && music.singer.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  music.singer,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: AppColors.secondaryText(context),
-                                  ),
-                                ),
-                              ],
-                            ],
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Container(
-                          width: 26,
-                          height: 26,
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.16),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.play_arrow_rounded,
-                            size: 16,
-                            color: accent,
-                          ),
-                        ),
+                        const SizedBox(width: 26),
                       ],
                     ),
                   ),

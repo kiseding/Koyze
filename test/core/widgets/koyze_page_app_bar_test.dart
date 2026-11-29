@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/theme/app_theme.dart';
+import 'package:koyze/core/theme/glass_config.dart';
+import 'package:koyze/core/widgets/glass_backdrop.dart';
 import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
 import 'package:koyze/core/widgets/koyze_page_app_bar.dart';
+import 'package:koyze/core/widgets/origo_chrome.dart';
 
 import '../../support/source_text.dart';
 
@@ -98,6 +101,76 @@ void main() {
       expect(title.style?.fontSize, 18);
       expect(title.style?.fontWeight, FontWeight.w600);
       expect(find.text('gpt-4o-mini'), findsOneWidget);
+    });
+  });
+
+  group('标题栏材质跟随「界面质感」三项设置', () {
+    tearDown(() {
+      GlassEffectConfig.setSurfaceBlur(GlassEffectConfig.defaultSurfaceBlur);
+      GlassEffectConfig.setSurfaceOpacity(
+        GlassEffectConfig.defaultSurfaceOpacity,
+      );
+    });
+
+    Widget app() => MaterialApp(
+      theme: AppTheme.darkTheme(),
+      home: const Scaffold(
+        appBar: KoyzePageAppBar(title: '听歌统计'),
+        body: SizedBox.expand(),
+      ),
+    );
+
+    Finder barBackdrop() => find.descendant(
+      of: find.byType(AppBar),
+      matching: find.byType(GlassBackdrop),
+    );
+
+    testWidgets('虚化档位改变标题栏的采样半径', (tester) async {
+      GlassEffectConfig.setSurfaceBlur(GlassEffectConfig.defaultSurfaceBlur);
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+
+      expect(barBackdrop(), findsOneWidget, reason: '标题栏必须真的采样背景，不能退成实色');
+      final base = tester.widget<GlassBackdrop>(barBackdrop()).sigma;
+      expect(base, greaterThan(0));
+
+      GlassEffectConfig.setSurfaceBlur(1);
+      await tester.pump();
+
+      final strong = tester.widget<GlassBackdrop>(barBackdrop()).sigma;
+      expect(strong, greaterThan(base), reason: '拖到满档必须更糊');
+      expect(strong, closeTo(base * 2, 0.01), reason: '满档是半档的两倍');
+    });
+
+    testWidgets('不透明度档位改变标题栏的染色浓度', (tester) async {
+      double barAlpha() {
+        final boxes = tester.widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(GradientFrost),
+            matching: find.byType(DecoratedBox),
+          ),
+        );
+        for (final box in boxes) {
+          final decoration = box.decoration;
+          if (decoration is BoxDecoration && decoration.color != null) {
+            return decoration.color!.a;
+          }
+        }
+        return -1;
+      }
+
+      GlassEffectConfig.setSurfaceOpacity(0);
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      final transparent = barAlpha();
+
+      GlassEffectConfig.setSurfaceOpacity(0.8);
+      await tester.pump();
+      final tinted = barAlpha();
+
+      expect(transparent, greaterThanOrEqualTo(0));
+      expect(tinted, greaterThan(transparent), reason: '提高不透明度必须更实');
+      expect(tinted, closeTo(0.8, 0.01), reason: '档位即最终值，所见即所得');
     });
   });
 
