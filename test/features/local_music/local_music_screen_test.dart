@@ -196,7 +196,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('列表在栏下起步，滚动经过标题背面且不盖住系统状态栏', (tester) async {
+  testWidgets('列表滚过标题栏状态区与工具栏，材质与 Tab 栏一致', (tester) async {
     const statusInset = 59.0;
     GlassEffectConfig.setSurfaceOpacity(0);
     GlassEffectConfig.setSurfaceBlur(0);
@@ -242,6 +242,7 @@ void main() {
     }
 
     // The first card icon crosses this part of the status bar and toolbar.
+    // Both regions sample the same moving content through one full-height glass.
     const status = ui.Rect.fromLTWH(33, 12, 46, 43);
     const toolbar = ui.Rect.fromLTWH(33, 80, 46, 36);
     final statusBefore = await pixels(status);
@@ -255,24 +256,30 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.getTopLeft(firstCard).dy, lessThan(statusInset));
-    expect(await pixels(status), statusBefore);
+    final statusAfter = await pixels(status);
     final toolbarAfter = await pixels(toolbar);
     int changed = 0;
     for (var i = 0; i < toolbarAfter.length; i++) {
       if (toolbarAfter[i] != toolbarBefore[i]) changed++;
     }
     expect(changed, greaterThan(100));
+    int statusChanged = 0;
+    for (var i = 0; i < statusAfter.length; i++) {
+      if (statusAfter[i] != statusBefore[i]) statusChanged++;
+    }
+    expect(statusChanged, greaterThan(20), reason: '状态栏必须与 Tab 栏一样采样滚过的内容');
 
     GlassEffectConfig.setSurfaceBlur(0.5);
     await tester.pumpAndSettle();
     expect(await pixels(toolbar), isNot(toolbarAfter));
-    expect(await pixels(status), statusBefore);
+    expect(await pixels(status), isNot(statusAfter));
 
+    final mediumBlurStatus = await pixels(status);
     GlassEffectConfig.setSurfaceBlur(0);
     GlassEffectConfig.setSurfaceOpacity(1);
     await tester.pumpAndSettle();
     expect(await pixels(toolbar), isNot(toolbarAfter));
-    expect(await pixels(status), statusBefore);
+    expect(await pixels(status), isNot(mediumBlurStatus));
 
     if (ui.ImageFilter.isShaderFilterSupported) {
       await tester.runAsync(LiquidGlassShader.init);
@@ -288,7 +295,7 @@ void main() {
       expect(liquid.frost, 0);
       expect(liquid.bottomEdgeOnly, isTrue);
       expect(await pixels(toolbar), isNot(toolbarAfter));
-      expect(await pixels(status), statusBefore);
+      expect(await pixels(status), isNot(mediumBlurStatus));
     }
   });
 

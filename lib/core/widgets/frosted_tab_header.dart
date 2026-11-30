@@ -59,17 +59,18 @@ class FrostedTabHeader extends StatelessWidget {
   Widget _buildTabHeader(BuildContext context, {required double top}) {
     return Stack(
       children: [
-        // 状态栏和导航行共用一块全宽背板，独立采样已经绘制的页面内容。
-        // 图标、胶囊和操作按钮都画在背板上方。
+        // 状态栏和导航行共用一块全宽背板；根 Tab 与子页 AppBar 使用相同的
+        // GradientAppBarBackground 材质。图标、胶囊和操作按钮都画在背板上方。
         Positioned(
           top: 0,
           left: 0,
           right: 0,
           height: top + barHeight,
           child: IgnorePointer(
-            child: GradientFrost(
-              sigma: blur ?? GradientAppBarBackground.defaultBlur,
-              base: koyzeAppBarBackground(context),
+            child: GradientAppBarBackground(
+              background: koyzeAppBarBackground(context),
+              blur: blur,
+              vivid: vivid,
               shareBackdrop: false,
               keepGlassDuringRouteTransition: true,
               child: const SizedBox.expand(),

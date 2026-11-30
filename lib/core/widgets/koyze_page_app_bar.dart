@@ -5,13 +5,13 @@ import 'gradient_bar_backgrounds.dart';
 
 /// 独立子页面（从设置、歌单、搜索等位置 push 出来的整页）的统一标题栏。
 ///
-/// 这份实现是从「听歌统计」那一版抽出来的，全站只有这一份：
+/// 背景直接复用根 Tab 栏的整块 chrome 材质；只有标题、返回键和页面操作不同。
 ///
 /// * 工具栏高度走 [koyzeToolbarHeight]，跟根 Tab 栏的导航行同为 60；
 /// * 标题 18 / w600、居中，颜色取 [AppColors.onScaffold]；
 /// * 返回键用 Material 默认的 `BackButton`，不再各页手搓一个图标按钮；
-/// * 背景只有 [GradientAppBarBackground] 的一条下缘液态玻璃，左右和上方
-///   不留额外边缘；
+/// * 背景使用与根 Tab 栏完全相同的整块材质：同一基色、模糊、透明度和下缘
+///   液态折射，不额外叠加状态栏遮罩；
 /// * 页面自己开 `extendBodyBehindAppBar`，滚动内容从栏下穿过。
 ///
 /// 以前每个页面各写一遍 AppBar，字号在 17 / 18 / 20 之间飘，字重在
@@ -93,7 +93,6 @@ class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
       scrolledUnderElevation: 0,
       flexibleSpace: GradientAppBarBackground(
         background: koyzeAppBarBackground(context),
-        statusBarInset: MediaQuery.paddingOf(context).top,
       ),
       leading: leading,
       automaticallyImplyLeading: automaticallyImplyLeading,

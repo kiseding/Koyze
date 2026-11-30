@@ -4,6 +4,7 @@ import 'package:koyze/core/theme/effect_policy.dart';
 import 'package:koyze/core/theme/glass_config.dart';
 import 'package:koyze/core/widgets/frosted_tab_header.dart';
 import 'package:koyze/core/widgets/glass_backdrop.dart';
+import 'package:koyze/core/widgets/koyze_page_app_bar.dart';
 import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
 import 'package:koyze/core/widgets/origo_chrome.dart';
 import 'package:koyze/core/widgets/root_tab_bar.dart';
@@ -133,7 +134,7 @@ void main() {
     });
   });
 
-  group('和独立页面的标题栏同源', () {
+  group('根 Tab 栏与独立子页标题栏使用同一材质', () {
     testWidgets('两者都走 GradientFrost', (tester) async {
       GlassEffectConfig.setSurfaceBlur(1);
       await tester.pumpWidget(_host(_tabHeader()));
@@ -151,20 +152,57 @@ void main() {
       expect(find.byType(GradientFrost), findsOneWidget);
     });
 
-    testWidgets('模糊半径和独立页面一致', (tester) async {
+    testWidgets('Tab 栏与独立页面标题栏使用相同的实际材质参数', (tester) async {
       GlassEffectConfig.setSurfaceBlur(1);
+      GlassEffectConfig.setSurfaceOpacity(0.65);
       await tester.pumpWidget(_host(_tabHeader()));
-      final tabSigma = _frost(tester).sigma;
+      final tabFrost = _frost(tester);
+      final tabBackdrop = tester.widget<GlassBackdrop>(
+        find.descendant(
+          of: find.byType(GradientFrost),
+          matching: find.byType(GlassBackdrop),
+        ),
+      );
+      final tabTint = _tintLayer(tester);
 
       await tester.pumpWidget(
-        _host(const GradientAppBarBackground(background: Colors.transparent)),
+        _host(
+          Scaffold(
+            extendBodyBehindAppBar: true,
+            appBar: const KoyzePageAppBar(title: 'Title'),
+            body: const SizedBox.expand(),
+          ),
+        ),
       );
-      final appBarSigma = _frost(tester).sigma;
+      final appBar = tester.widget<AppBar>(find.byType(AppBar));
+      final appBarFrost = _frost(tester);
+      final appBarBackdrop = tester.widget<GlassBackdrop>(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byType(GlassBackdrop),
+        ),
+      );
+      final appBarTint = _tintLayer(tester);
 
-      // tab 栏早先取 `AppGlass.blurChrome`（15 × 0.85 = 12.75），独立页面
-      // 取写死的 16。并排看就是两种材质，所以钉住这个相等关系。
-      expect(tabSigma, appBarSigma);
-      expect(tabSigma, GradientAppBarBackground.defaultBlur);
+      expect(appBar.toolbarHeight, koyzeToolbarHeight);
+      expect(appBarFrost.sigma, tabFrost.sigma);
+      expect(appBarFrost.base, tabFrost.base);
+      expect(appBarFrost.shareBackdrop, tabFrost.shareBackdrop);
+      expect(appBarFrost.keepGlassDuringRouteTransition, isTrue);
+      expect(appBarBackdrop.sigma, tabBackdrop.sigma);
+      expect(appBarBackdrop.radius, tabBackdrop.radius);
+      expect(appBarBackdrop.bottomEdgeOnly, tabBackdrop.bottomEdgeOnly);
+      expect(appBarBackdrop.legible, tabBackdrop.legible);
+      expect(appBarTint.color, tabTint.color);
+      expect(appBarTint.gradient, tabTint.gradient);
+      expect(
+        tester.getRect(find.byType(GlassBackdrop)),
+        tester.getRect(find.byType(GradientFrost)),
+      );
+      expect(
+        tester.getSize(find.byType(GradientFrost)).height,
+        59 + koyzeToolbarHeight,
+      );
     });
 
     testWidgets('染色层是纯色，没有栏下渐隐', (tester) async {
