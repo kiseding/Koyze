@@ -56,9 +56,7 @@ void main() {
               (ref) => [SearchSourceItem(id: 'tx', name: 'QQ')],
             ),
           ],
-          child: const MaterialApp(
-            home: Scaffold(body: SearchScreen(liveSearch: true)),
-          ),
+          child: const MaterialApp(home: SearchScreen(fromHomeSearchBar: true)),
         ),
       );
 
@@ -79,25 +77,6 @@ void main() {
       );
     },
   );
-
-  test('embedded search follows the Origo sheet interaction model', () {
-    final source = File(
-      'lib/features/search/presentation/search_screen.dart',
-    ).readAsStringSync();
-    final controls = File(
-      'lib/features/search/presentation/search_controls.dart',
-    ).readAsStringSync();
-
-    expect(source, contains('this.liveSearch = false'));
-    expect(source, contains('Timer(const Duration(milliseconds: 250)'));
-    // 面板里没有退出箭头，右侧胶囊是「搜索」；提交动作不再塞在输入行里。
-    expect(source, contains('_submitCurrentQuery'));
-    expect(source, contains('inlineSubmit: !widget.embedded'));
-    expect(source, contains('S.of(context).searchAction'));
-    expect(controls, isNot(contains('Icons.arrow_back_rounded')));
-    expect(controls, contains('if (widget.inlineSubmit)'));
-    expect(controls, contains('onChanged: widget.onChanged'));
-  });
 
   testWidgets('search screen renders history and hot list', (tester) async {
     await tester.pumpWidget(

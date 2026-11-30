@@ -24,6 +24,7 @@ import '../../../core/widgets/koyze_sheet.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/route_entrance_gate.dart';
 
 const double _searchContentInset = 20;
 const double _searchHeaderTop = 12;
@@ -32,107 +33,55 @@ const double _searchHeaderBottom = 10;
 const double _compactActionWidth = 96;
 
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({
-    super.key,
-    this.autofocusDelay,
-    this.canAutofocus,
-    this.embedded = false,
-    this.liveSearch = false,
-    this.reserveKeyboardInset = true,
-  });
+  const SearchScreen({super.key, this.fromHomeSearchBar = false});
 
-  /// 进入后延迟聚焦输入框并弹出输入法。
-  /// 首页搜索弹窗在滑入 2/3 时聚焦；独立搜索页立即聚焦。
-  final Duration? autofocusDelay;
-
-  /// 嵌在搜索弹窗内时不要再铺实色底，让外层磨砂透出来。
-  final bool embedded;
-
-  /// 输入时是否按 Origo 的方式实时防抖搜索，而不是只在提交时搜索。
-  final bool liveSearch;
-
-  /// 嵌入时是否额外为输入法留白。首页弹窗已调整自身高度，因此显式关闭。
-  /// 独立页由 Scaffold 缩小视口。
-  final bool reserveKeyboardInset;
-
-  /// Sheet dismissal can begin while the delayed focus retry is still pending.
-  /// The caller can veto focus to avoid re-opening the iOS keyboard mid-close.
-  final bool Function()? canAutofocus;
+  /// 首页搜索条保留实时查询，并在卡片展开完成后处理初始焦点。
+  final bool fromHomeSearchBar;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
-  final TextEditingController _searchController = TextEditingController();
+  late final TextEditingController _searchController;
   final FocusNode _searchFocus = FocusNode();
   final ScrollController _scrollController = ScrollController();
-  Timer? _autofocusTimer;
+  bool _initialFocusHandled = false;
   Timer? _searchDebounce;
 
   @override
   void initState() {
     super.initState();
+    // 回填仍保存在 provider 中的结果关键词，不重新发请求。
+    final query = widget.fromHomeSearchBar
+        ? ref.read(searchStateProvider).query
+        : '';
+    _searchController = TextEditingController.fromValue(
+      TextEditingValue(
+        text: query,
+        selection: TextSelection.collapsed(offset: query.length),
+      ),
+    );
     _scrollController.addListener(_onScroll);
-    // 进入页面后聚焦输入框并弹出输入法（配合展开动效）。
-    // 首页弹窗按 autofocusDelay 延迟到滑入 2/3 时聚焦。
-    final delay = widget.autofocusDelay;
-    // 面板里还留着上一次的结果时不自动弹键盘：这时用户是回来看列表的，
-    // 键盘一冒出来就挡住半屏结果。
-    final keepResults =
-        widget.embedded && ref.read(searchStateProvider).query.isNotEmpty;
-    if (!keepResults) {
-      if (delay == null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _canAutofocus) _searchFocus.requestFocus();
-        });
-      } else {
-        _autofocusTimer = Timer(delay, () {
-          if (!mounted || !_canAutofocus) return;
-          _searchFocus.requestFocus();
-          // 部分平台在 ModalBottomSheet 完成转场的同一帧会清掉焦点，
-          // 再确认一次，避免键盘弹出后立即消失。
-          Future<void>.delayed(const Duration(milliseconds: 180), () {
-            if (mounted && _canAutofocus && !_searchFocus.hasFocus) {
-              _searchFocus.requestFocus();
-            }
-          });
-        });
-      }
-    }
-    // 只在「是否有文字」变化时 setState（清除按钮显隐）。
-    // 禁止在 selection/composing 变化时重建：首次聚焦会改 selection，
-    // 整页 rebuild 会导致 iOS 输入法秒关。
-    var hadText = _searchController.text.isNotEmpty;
-    _searchController.addListener(() {
-      final nowHas = _searchController.text.isNotEmpty;
-      if (nowHas != hadText && mounted) {
-        hadText = nowHas;
-        setState(() {});
-      }
-    });
-    // 面板关掉再打开时保留上一次的结果：用户经常是「先看一眼、关掉，过会儿
-    // 再打开接着点」。之前这里会把关键词和列表一起清掉，等于逼人重搜一遍。
-    // 现在反过来——列表留着，输入框跟着 provider 里的关键词回填，避免出现
-    // 「有结果但输入框是空的」这种对不上的状态。
-    if (widget.embedded) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        final query = ref.read(searchStateProvider).query;
-        if (_searchController.text == query) return;
-        _searchController.value = TextEditingValue(
-          text: query,
-          selection: TextSelection.collapsed(offset: query.length),
-        );
-      });
-    }
   }
 
-  bool get _canAutofocus => widget.canAutofocus?.call() ?? true;
+  void _focusAfterEntrance(bool settled) {
+    if (!settled || _initialFocusHandled) return;
+    _initialFocusHandled = true;
+    if (_searchController.text.isNotEmpty) return;
+    // 等展开到位后再让键盘改变视口。退场或被详情盖住时不再抢回焦点。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          ModalRoute.isCurrentOf(context) != false &&
+          _searchController.text.isEmpty &&
+          !_searchFocus.hasFocus) {
+        _searchFocus.requestFocus();
+      }
+    });
+  }
 
   @override
   void dispose() {
-    _autofocusTimer?.cancel();
     _searchDebounce?.cancel();
     _searchController.dispose();
     _searchFocus.dispose();
@@ -141,10 +90,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   void _onScroll() {
-    if (_scrollController.position.pixels >=
-        _scrollController.position.maxScrollExtent - 100) {
-      _loadMore();
-    }
+    // 实时查询切换结果时，出场和进场列表会短暂共用 controller。
+    if (_scrollController.positions.length != 1) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 100) _loadMore();
   }
 
   void _loadMore() {
@@ -181,12 +130,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     });
   }
 
-  /// 用输入框里的关键词立刻搜一次，并收起键盘让面板跟着回落。
-  ///
-  /// 面板的右侧胶囊走这里；行内不再有提交键，所以这是唯一的「搜索」入口。
-  void _submitCurrentQuery() {
-    _searchDebounce?.cancel();
-    final query = _searchController.text;
+  void _submitQuery(String query) {
     _searchFocus.unfocus();
     _onSearch(query);
   }
@@ -200,7 +144,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
     final wide = MediaQuery.sizeOf(context).aspectRatio > 1.15;
     final header = _buildHeader(context, allSources, selectedSourceId, wide);
-    final suggestions = widget.liveSearch && selectedSourceId == 'tx'
+    final suggestions = widget.fromHomeSearchBar && selectedSourceId == 'tx'
         ? _buildSuggestions(ref.watch(searchSuggestionsProvider))
         : null;
     final progress = searchState.isLoading
@@ -213,24 +157,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           )
         : null;
 
-    // The sheet already supplies its own chrome and keyboard-aware layout.
-    if (widget.embedded) {
-      return Column(
-        children: [
-          header,
-          ?suggestions,
-          ?progress,
-          Expanded(child: _buildMainContent(searchState, searchHistory)),
-        ],
-      );
-    }
-
     final controlsHeight =
         _searchHeaderTop +
         SearchFieldBar.height +
         (wide ? 0 : _searchSourcesGap + SearchSourceChips.height) +
         _searchHeaderBottom;
-    return Scaffold(
+    final page = Scaffold(
       extendBodyBehindAppBar: true,
       appBar: KoyzePageAppBar(
         title: S.of(context).searchAction,
@@ -257,14 +189,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
       ),
     );
+    if (!widget.fromHomeSearchBar) return page;
+    return PopScope<Object?>(
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) return;
+        _searchDebounce?.cancel();
+        _searchFocus.unfocus();
+      },
+      child: page,
+    );
   }
 
-  Widget _buildSuggestions(SearchSuggestionsState suggestions) {
-    if (!widget.liveSearch ||
-        suggestions.query != _searchController.text.trim() ||
+  Widget? _buildSuggestions(SearchSuggestionsState suggestions) {
+    if (suggestions.query != _searchController.text.trim() ||
         suggestions.sourceId != 'tx' ||
         (suggestions.items.isEmpty && !suggestions.isLoading)) {
-      return const SizedBox.shrink();
+      return null;
     }
     final primary = AppColors.onScaffold(context);
     return Padding(
@@ -316,7 +256,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             text: suggestion.text,
             selection: TextSelection.collapsed(offset: suggestion.text.length),
           );
-          _onSearch(suggestion.text);
+          _submitQuery(suggestion.text);
         },
         child: SizedBox(
           height: 38,
@@ -362,42 +302,42 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     String selectedSourceId,
     bool wide,
   ) {
-    // 弹层保留右侧「搜索」胶囊；独立页用标题栏返回，行内保留提交键。
-
-    final field = SearchFieldBar(
+    final searchField = SearchFieldBar(
       controller: _searchController,
       focusNode: _searchFocus,
       hintText: S.of(context).searchFieldHint,
-      autofocus: widget.autofocusDelay == null,
+      autofocus: !widget.fromHomeSearchBar,
       clearTooltip: S.of(context).clearSearch,
       submitTooltip: S.of(context).searchAction,
-      cancelLabel: widget.embedded ? S.of(context).searchAction : null,
-      inlineSubmit: !widget.embedded,
-      onChanged: widget.liveSearch ? _onQueryChanged : null,
-      onCancel: widget.embedded ? _submitCurrentQuery : null,
+      onChanged: widget.fromHomeSearchBar ? _onQueryChanged : null,
       onClear: () {
         _searchController.clear();
         _onSearch('');
       },
-      onSubmit: _onSearch,
+      onSubmit: widget.fromHomeSearchBar ? _submitQuery : _onSearch,
     );
+    final field = widget.fromHomeSearchBar
+        ? RouteEntranceGate(
+            builder: (context, settled) {
+              _focusAfterEntrance(settled);
+              return searchField;
+            },
+          )
+        : searchField;
     final chips = SearchSourceChips(
       sources: sources,
       selectedId: selectedSourceId,
-      // 外层负责建立统一内容轨道；嵌入式面板不能再叠一层 16pt，
-      // 否则平台胶囊会比输入框和结果标题多缩进一截。
-      padding: widget.embedded || wide
+      padding: widget.fromHomeSearchBar || wide
           ? EdgeInsets.zero
           : const EdgeInsets.symmetric(horizontal: 16),
       onSelected: (id) {
         _searchDebounce?.cancel();
         ref.read(searchSuggestionsProvider.notifier).reset();
         ref.read(selectedSourceIdProvider.notifier).state = id;
-        // 记住这次选源，下次打开搜索面板直接落在这里。
         unawaited(ref.read(lastSearchSourceProvider.notifier).remember(id));
         if (_searchController.text.isNotEmpty) {
           _onSearch(_searchController.text);
-          if (widget.liveSearch && id == 'tx') {
+          if (widget.fromHomeSearchBar && id == 'tx') {
             unawaited(
               ref
                   .read(searchSuggestionsProvider.notifier)
@@ -408,8 +348,42 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       },
     );
 
-    // 面板本身已经在滑入，控件再叠一次左右位移会显得手忙脚乱。这里只做
-    // 6pt 上浮 + 淡入，让视线先落在「输入在哪」。
+    final controls = Padding(
+      padding: const EdgeInsets.only(
+        top: _searchHeaderTop,
+        bottom: _searchHeaderBottom,
+      ),
+      child: wide
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Expanded(flex: 5, child: field),
+                  const SizedBox(width: 12),
+                  Expanded(flex: 7, child: chips),
+                ],
+              ),
+            )
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: _searchContentInset,
+                  ),
+                  child: field,
+                ),
+                const SizedBox(height: _searchSourcesGap),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: _searchContentInset,
+                  ),
+                  child: chips,
+                ),
+              ],
+            ),
+    );
+    // 首页入口的控件随卡片窗口一起展开，不再单独位移。
+    if (widget.fromHomeSearchBar) return controls;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: motionDuration(context, const Duration(milliseconds: 320)),
@@ -421,65 +395,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           child: child,
         ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.only(
-          top: _searchHeaderTop,
-          bottom: _searchHeaderBottom,
-        ),
-        child: widget.embedded
-            ? Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: _searchContentInset,
-                    ),
-                    child: field,
-                  ),
-                  const SizedBox(height: _searchSourcesGap),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: _searchContentInset,
-                    ),
-                    child: chips,
-                  ),
-                ],
-              )
-            : wide
-            ? Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    Expanded(flex: 5, child: field),
-                    const SizedBox(width: 12),
-                    Expanded(flex: 7, child: chips),
-                  ],
-                ),
-              )
-            : Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: _searchContentInset,
-                    ),
-                    child: field,
-                  ),
-                  const SizedBox(height: _searchSourcesGap),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: _searchContentInset,
-                    ),
-                    child: chips,
-                  ),
-                ],
-              ),
-      ),
+      child: controls,
     );
   }
-
-  double _keyboardInset(BuildContext context) =>
-      widget.embedded && widget.reserveKeyboardInset
-      ? MediaQuery.viewInsetsOf(context).bottom
-      : 0;
 
   Widget _buildSectionHeader(
     BuildContext context,
@@ -509,7 +427,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Widget _buildMainContent(
     SearchState searchState,
     List<String> searchHistory, {
-    double topInset = 0,
+    required double topInset,
     Widget? suggestions,
   }) {
     // 状态切换（历史/加载/结果/错误）走 Fade Through：旧内容淡出、新内容淡入。
@@ -548,17 +466,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     double topInset,
     Widget? suggestions,
   ) {
-    Widget belowControls(Widget child) => topInset == 0
-        ? child
-        : Padding(
-            padding: EdgeInsets.only(top: topInset),
-            child: Column(
-              children: [
-                ?suggestions,
-                Expanded(child: child),
-              ],
-            ),
-          );
+    Widget belowControls(Widget child) {
+      final padding = EdgeInsets.only(top: topInset);
+      if (suggestions == null) return Padding(padding: padding, child: child);
+      // 矮屏弹出键盘时，联想词和提示一起滚动，避免联想词把结果区撑溢出。
+      return ListView(
+        primary: false,
+        padding: padding,
+        children: [suggestions, child],
+      );
+    }
 
     // 用「已提交的关键词」而不是输入框内容判断：用户正在打字但还没提交
     // 时，下面仍然该是历史和热搜，而不是一块「没有结果」。
@@ -698,17 +615,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             ),
           ),
-        SliverToBoxAdapter(
-          child: SizedBox(height: 12 + _keyboardInset(context)),
-        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
       ],
     );
   }
 
   /// 横屏用多列网格：单列在 844pt 宽下每行会被拉得很空，多列更紧凑。
   ///
-  /// 列数按面板的实际宽度算。桌面 1280 的屏幕里弹窗只有 820 宽，用屏幕
-  /// 宽度算会排成四列，标题被压到只剩几个像素。
+  /// 按结果视口的实际宽度计算列数，给每列留足标题空间。
   Widget _buildLandscapeResultList(
     SearchState searchState,
     List<MusicItem> favoriteSongs,
@@ -820,9 +734,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ),
                 ),
               ),
-            SliverToBoxAdapter(
-              child: SizedBox(height: 12 + _keyboardInset(context)),
-            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 12)),
           ],
         );
       },
@@ -1079,6 +991,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _openArtist(String rawArtists, MusicItem song, {String? sourceId}) {
     final artists = splitArtistNames(rawArtists);
     if (artists.isEmpty) return;
+    if (widget.fromHomeSearchBar) _searchFocus.unfocus();
     context.push(
       Uri(
         path: '/artist',
@@ -1183,7 +1096,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ],
                 ),
               ),
-              SizedBox(height: _keyboardInset(context)),
             ],
           ),
         ),
@@ -1790,6 +1702,8 @@ class _SearchSkeletonState extends State<_SearchSkeleton>
       // 让每个方块自带渐变的话，同一时刻每个块都亮在自己身上，看起来像一堆
       // 并排的斜纹，而不是一道光扫过列表。
       child: ListView.builder(
+        primary: false,
+        shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.only(top: 4, bottom: 12),
         itemCount: widget.rows,

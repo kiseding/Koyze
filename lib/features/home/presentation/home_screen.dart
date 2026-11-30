@@ -8,7 +8,6 @@ import '../../../core/widgets/pressable.dart';
 import '../../../core/widgets/frosted_tab_header.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/root_shell_layout.dart';
-import '../../../core/widgets/search_sheet.dart';
 import '../../../core/widgets/sleep_timer_sheet.dart';
 import '../../settings/presentation/settings_provider.dart';
 import 'home_hero_card.dart';
@@ -20,19 +19,11 @@ import '../../../core/widgets/origo_chrome.dart';
 
 /// 首页：搜索入口 + 可切换的歌单大卡片 + 快捷功能。
 /// 竖屏单列、大屏居中并自适应列数，底部导航由 MainScaffold 提供。
-class HomeScreen extends ConsumerStatefulWidget {
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
-  ConsumerState<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends ConsumerState<HomeScreen> {
-  /// 定位首页标题文字，供搜索弹窗计算顶部高度。
-  final GlobalKey _brandKey = GlobalKey();
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final quickSettings = ref.watch(homeQuickSettingsProvider);
     final quickIds = [
       for (final id in quickSettings.order)
@@ -43,6 +34,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        // 搜索页的键盘不应改变下层首页的布局或搜索条的收拢落点。
+        resizeToAvoidBottomInset: false,
         body: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
@@ -95,7 +88,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 RootHeaderPublisher(
                   index: 0,
                   title: 'Koyze',
-                  titleKey: _brandKey,
                   actions: [
                     FrostedHeaderButton(
                       icon: Icons.tune_rounded,
@@ -287,28 +279,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  void _openSearchSheet(BuildContext context) {
-    // 弹窗顶部对齐首页标题上方 3px。顶部 tab 栏接管标题后这里不再有 "Koyze"
-    // 文本，退回状态栏下方那一条，位置基本一致。
-    double topInset = 0;
-    final box = _brandKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box != null && box.hasSize && box.attached) {
-      topInset = box.localToGlobal(Offset.zero).dy - 3;
-    }
-    if (topInset <= 0) {
-      topInset = MediaQuery.paddingOf(context).top + 18;
-    }
-    showSearchSheet(context, topInset: topInset > 0 ? topInset : 0);
-  }
-
-  /// 搜索条占一行：点击弹出搜索弹窗（滑入动画，2/3 时弹输入法）。
   Widget _buildSearchBar(BuildContext context) {
     // mutedText 在白玻璃上只有 2.5:1，15pt 的占位符读起来发灰；
     // 提到 secondaryText，和卡片副标题用同一档。
     final hint = AppColors.secondaryText(context);
+    final label = S.of(context).searchSongsHint;
     return Pressable(
       borderRadius: BorderRadius.circular(18),
-      onTap: () => _openSearchSheet(context),
+      semanticLabel: label,
+      captureExpandRect: true,
+      onTap: () => context.push('/search?entry=home'),
       child: OrigoChromeSurface(
         borderRadius: BorderRadius.circular(18),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
@@ -324,7 +304,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const SizedBox(width: 11),
             Expanded(
               child: Text(
-                S.of(context).searchSongsHint,
+                label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

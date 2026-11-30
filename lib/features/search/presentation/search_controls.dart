@@ -5,15 +5,10 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import 'search_provider.dart';
 
-/// 搜索弹窗顶部的输入行。
+/// 搜索页和设置搜索共用的胶囊输入行。
 ///
-/// Origo-x 的搜索栏是一条浮在磨砂面板上的胶囊：左侧放大镜、右侧随输入
-/// 出现的清除与提交按钮。这里复刻这套层次，并把「清空」做成分离的玻璃
-/// 胶囊，避免整条控件被三等分成方块。
-///
-/// 聚焦时不再给整条描一圈强调色——那层绿边和面板自己的边线叠在一起，像
-/// 贴了一层塑料膜。焦点只由更亮的中性边、微微加深的投影和变成强调色的
-/// 放大镜来表示。
+/// 左侧是放大镜，清除与提交按钮随输入出现在右侧。聚焦时用更亮的中性边、
+/// 微微加深的投影和变成强调色的放大镜表示。
 class SearchFieldBar extends StatefulWidget {
   const SearchFieldBar({
     super.key,
@@ -38,18 +33,14 @@ class SearchFieldBar extends StatefulWidget {
   final VoidCallback onClear;
   final ValueChanged<String>? onChanged;
 
-  /// 输入行右侧的玻璃胶囊动作。搜索面板里是「搜索」，独立页 / 设置搜索
-  /// 里是「取消」——调用方决定语义，这里只负责画。
+  /// 输入行右侧的可选玻璃胶囊，例如设置搜索的「取消」。
   final VoidCallback? onCancel;
   final String? cancelLabel;
   final String? clearTooltip;
   final String? submitTooltip;
   final bool autofocus;
 
-  /// 输入行内部是否画那颗圆形提交键（带箭头的实心圆）。
-  ///
-  /// 搜索面板把提交搬到右侧的「搜索」胶囊里，行内只留清除键，避免同一
-  /// 个动作在一条输入行上出现两次。
+  /// 输入行内部是否画圆形提交键。
   final bool inlineSubmit;
 
   static const double height = 48;

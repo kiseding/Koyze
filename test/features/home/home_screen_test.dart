@@ -1,7 +1,107 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:koyze/core/card_expand.dart';
+import 'package:koyze/core/widgets/koyze_page_app_bar.dart';
+import 'package:koyze/core/widgets/pressable.dart';
+import 'package:koyze/core/widgets/root_shell_layout.dart';
+import 'package:koyze/features/home/presentation/home_screen.dart';
+import 'package:koyze/features/player/domain/music_item.dart';
+import 'package:koyze/features/playlist/presentation/playlist_provider.dart';
+import 'package:koyze/features/search/presentation/artist_detail_provider.dart';
+import 'package:koyze/features/search/presentation/artist_detail_screen.dart';
+import 'package:koyze/features/search/presentation/search_controls.dart';
+import 'package:koyze/features/search/presentation/search_provider.dart';
+import 'package:koyze/features/search/presentation/search_screen.dart';
+import 'package:koyze/router/app_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../support/source_text.dart';
+
+const _searchHint = 'Songs, artists, playlists...';
+const _portraitSize = Size(393, 852);
+
+Finder get _searchEntry =>
+    find.ancestor(of: find.text(_searchHint), matching: find.byType(Pressable));
+Finder get _searchPage => find.byType(SearchScreen);
+Finder get _searchField =>
+    find.descendant(of: _searchPage, matching: find.byType(TextField));
+Finder get _cardWindow => find.byKey(const ValueKey('card-reveal-window'));
+
+/// Use the real homepage and root search routes, without preloading unrelated tabs.
+Future<GoRouter> _mountHomeSearch(
+  WidgetTester tester, {
+  Size size = _portraitSize,
+  TargetPlatform platform = TargetPlatform.iOS,
+  SearchLoader? load,
+}) async {
+  debugResetCardExpandOrigins();
+  SharedPreferences.setMockInitialValues({});
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  const padding = FakeViewPadding(top: 59, bottom: 34);
+  tester.view.padding = padding;
+  tester.view.viewPadding = padding;
+  addTearDown(tester.view.reset);
+
+  final router = GoRouter(
+    navigatorKey: rootNavigatorKey,
+    initialLocation: '/',
+    routes: [
+      ShellRoute(
+        builder: (_, _, child) => RootShellLayout(
+          usesSideNavigation: size.width > size.height,
+          child: child,
+        ),
+        routes: [GoRoute(path: '/', builder: (_, _) => const HomeScreen())],
+      ),
+      for (final route in appRouter.configuration.routes.whereType<GoRoute>())
+        if (route.path == '/search' || route.path == '/artist') route,
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        playlistsProvider.overrideWithValue(const []),
+        favoriteSongsProvider.overrideWith((ref) async => const []),
+        selectedSourceIdProvider.overrideWith((ref) => 'tx'),
+        searchStateProvider.overrideWith(
+          () => SearchNotifier(
+            load ?? (_, _, _) async => const [],
+            null,
+            (_, _) async => const [],
+          ),
+        ),
+        searchSuggestionsProvider.overrideWith(
+          () => SearchSuggestionsNotifier(load: (_, _) async => const []),
+        ),
+        hotSearchProvider.overrideWith((ref) async => const ['Trending song']),
+        artistSongsProvider.overrideWith((ref, query) async => const []),
+      ],
+      child: MaterialApp.router(
+        theme: ThemeData(platform: platform),
+        routerConfig: router,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return router;
+}
+
+Future<TestGesture> _dragFromLeft(WidgetTester tester, int steps) async {
+  final gesture = await tester.startGesture(const Offset(8, 370));
+  for (var i = 0; i < steps; i++) {
+    const interval = Duration(milliseconds: 50);
+    await gesture.moveBy(const Offset(22, 0), timeStamp: interval * (i + 1));
+    await tester.pump(interval);
+  }
+  return gesture;
+}
 
 void main() {
   test('home hosts search entry and random favorites shortcut', () {
@@ -16,7 +116,6 @@ void main() {
       'lib/features/home/presentation/home_hero_card.dart',
     ).readAsStringSync();
 
-    expect(source, contains('showSearchSheet'));
     expect(source, contains("title: 'Koyze'"));
     // 顶栏由根壳层统一渲染，首页只发布品牌标题和动作。
     expect(source, contains('RootHeaderPublisher('));
@@ -78,55 +177,162 @@ void main() {
     );
   });
 
-  test(
-    'search sheet follows the Origo search surface and delays keyboard focus',
-    () {
-      final sheet = readSource('lib/core/widgets/search_sheet.dart');
-      final search = File(
-        'lib/features/search/presentation/search_screen.dart',
-      ).readAsStringSync();
-      final controls = File(
-        'lib/features/search/presentation/search_controls.dart',
-      ).readAsStringSync();
+  testWidgets('首页搜索条原位展开，键盘在全屏后出现，返回键沿原路收回', (tester) async {
+    final router = await _mountHomeSearch(tester);
+    final source = tester.getRect(_searchEntry);
+    final fullScreen = Offset.zero & _portraitSize;
 
-      expect(sheet, contains('autofocusDelay'));
-      expect(sheet, contains('topInset'));
-      expect(sheet, contains('rootNavigator: true'));
-      expect(sheet, contains('barrierDismissible'));
-      expect(
-        sheet,
-        isNot(contains('margin: EdgeInsets.only(top: widget.topInset)')),
-      );
-      // 拖拽、回弹和退场都由自绘路由的同一进度驱动，不再叠系统弹层手势。
-      expect(sheet, contains('class _SearchSheetRoute extends PopupRoute'));
-      expect(sheet, contains('onVerticalDragUpdate'));
-      expect(sheet, contains('_endDrag'));
-      expect(sheet, contains('Transform.translate'));
-      expect(sheet, contains('_settleBack'));
-      expect(sheet, isNot(contains('showModalBottomSheet')));
-      expect(search, contains('autofocusDelay'));
-      expect(search, contains('Timer(delay'));
-      // 面板靠下滑关闭，输入行左侧不再挂返回箭头；提交交给右侧的「搜索」胶囊。
-      // 独立整页由标题栏的返回键退出，输入行里改成行内提交，不再出现「取消」。
-      expect(controls, isNot(contains('Icons.arrow_back_rounded')));
-      expect(
-        search,
-        contains('onCancel: widget.embedded ? _submitCurrentQuery : null'),
-      );
-      expect(search, contains('inlineSubmit: !widget.embedded'));
-      expect(search, contains('_submitCurrentQuery'));
-      expect(sheet, contains('liveSearch: true'));
-      expect(search, contains('Timer(const Duration(milliseconds: 250)'));
-      // 控件整体做轻微上浮淡入，不再左右对冲。
-      expect(search, contains('Offset(0, 6 * (1 - t))'));
-      // 输入行与平台胶囊各自成组件，弹窗里固定上下堆叠，独立页横屏才并排。
-      expect(controls, contains('class SearchFieldBar'));
-      expect(controls, contains('class SearchSourceChips'));
-      expect(controls, contains('onCancel'));
-      expect(controls, contains('onChanged'));
-      expect(search, contains('final wide = size.width > size.height * 1.15;'));
-    },
-  );
+    await tester.tap(_searchEntry);
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isFalse);
+    // HeroController lays out the new route offstage first. Paint the first
+    // visible frame without advancing the animation clock.
+    await tester.pump();
+    expect(ModalRoute.of(tester.element(_searchPage)), isA<PageRoute>());
+    expect(tester.getRect(_cardWindow), source);
+
+    await tester.pump(const Duration(milliseconds: 72));
+    final entering = tester.getRect(_cardWindow);
+    expect(entering.height, inExclusiveRange(source.height, fullScreen.height));
+    expect(entering.top, inExclusiveRange(0, source.top));
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await tester.pumpAndSettle();
+    expect(tester.getRect(_cardWindow), fullScreen);
+    expect(find.byType(KoyzePageAppBar), findsOneWidget);
+    expect(find.text('Trending song'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    final returning = tester.getRect(_cardWindow);
+    expect(
+      returning.height,
+      inExclusiveRange(source.height, fullScreen.height),
+    );
+    expect(returning.top, inExclusiveRange(0, source.top));
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.pumpAndSettle();
+
+    expect(router.canPop(), isFalse);
+    expect(_searchPage, findsNothing);
+    expect(tester.getRect(_searchEntry), source);
+  });
+
+  testWidgets('键盘打开时也能左缘跟手返回，短滑回弹且音源仍可横向滚动', (tester) async {
+    await _mountHomeSearch(tester, platform: TargetPlatform.android);
+    final source = tester.getRect(_searchEntry);
+    final fullScreen = Offset.zero & _portraitSize;
+    await tester.tap(_searchEntry);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump();
+    expect(tester.getRect(_searchEntry), source);
+
+    final short = await _dragFromLeft(tester, 3);
+    final held = tester.getRect(_cardWindow);
+    expect(held.left, greaterThan(0));
+    expect(held.height, lessThan(fullScreen.height));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.getRect(_cardWindow), held);
+    await short.up(timeStamp: const Duration(milliseconds: 220));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(_cardWindow), fullScreen);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    final chips = find.byType(SearchSourceChips);
+    final scroll = find.descendant(
+      of: chips,
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(chips, const Offset(-160, 0));
+    await tester.pumpAndSettle();
+    expect(
+      tester.state<ScrollableState>(scroll).position.pixels,
+      greaterThan(0),
+    );
+    expect(tester.getRect(_cardWindow), fullScreen);
+
+    final long = await _dragFromLeft(tester, 7);
+    expect(tester.getRect(_cardWindow).height, lessThan(held.height));
+    await long.up(timeStamp: const Duration(milliseconds: 410));
+    await tester.pumpAndSettle();
+    expect(_searchPage, findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(tester.getRect(_searchEntry), source);
+  });
+
+  testWidgets('首页实时搜索在详情返回和重新打开后保留结果与关键词', (tester) async {
+    final searches = <(String, String)>[];
+    final song = MusicItem(
+      id: 'track',
+      name: 'My Song',
+      singer: 'My Artist',
+      source: 'tx',
+      platform: 'tx',
+    );
+    await _mountHomeSearch(
+      tester,
+      load: (query, source, page) async {
+        searches.add((query, source));
+        return [song];
+      },
+    );
+    await tester.tap(_searchEntry);
+    await tester.pumpAndSettle();
+    await tester.enterText(_searchField, 'song');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    expect(searches, [('song', 'tx')]);
+    expect(find.text('My Song'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.tap(find.text('My Artist'));
+    await tester.pumpAndSettle();
+    final artist = find.byType(ArtistDetailScreen);
+    expect(artist, findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.tap(
+      find.descendant(of: artist, matching: find.byType(BackButton)),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getRect(_cardWindow), Offset.zero & _portraitSize);
+    expect(find.text('My Song'), findsOneWidget);
+    expect(tester.widget<TextField>(_searchField).controller!.text, 'song');
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(_searchEntry);
+    await tester.pumpAndSettle();
+    expect(find.text('My Song'), findsOneWidget);
+    expect(tester.widget<TextField>(_searchField).controller!.text, 'song');
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(searches, [('song', 'tx')]);
+  });
+
+  testWidgets('已有独立搜索路由沿用原来的手动提交', (tester) async {
+    final searches = <String>[];
+    final router = await _mountHomeSearch(
+      tester,
+      load: (query, _, _) async {
+        searches.add(query);
+        return [];
+      },
+    );
+    unawaited(router.push('/search'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SearchScreen>(_searchPage).fromHomeSearchBar, isFalse);
+    await tester.enterText(_searchField, 'plain');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(searches, isEmpty);
+
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(searches, ['plain']);
+  });
 
   test('home does not duplicate leaderboard cards', () {
     final source = File(

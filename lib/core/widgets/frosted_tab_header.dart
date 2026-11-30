@@ -86,8 +86,6 @@ class FrostedTabHeader extends StatelessWidget {
           ),
           child: SizedBox(
             height: _navRowHeight,
-            // 标题不再画出来，但定位锚点还得有落点：首页搜索弹窗用这个
-            // key 量顶部留白。挂在导航行上，量到的仍是整条栏的位置。
             child: KeyedSubtree(
               key: titleKey,
               child: Row(

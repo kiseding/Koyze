@@ -244,8 +244,12 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/search',
       parentNavigatorKey: rootNavigatorKey,
-      pageBuilder: (context, state) =>
-          expandablePage(state.pageKey, const SearchScreen()),
+      pageBuilder: (context, state) => expandablePage(
+        state.pageKey,
+        SearchScreen(
+          fromHomeSearchBar: state.uri.queryParameters['entry'] == 'home',
+        ),
+      ),
     ),
     GoRoute(
       path: '/artist',
