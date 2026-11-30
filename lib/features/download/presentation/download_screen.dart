@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:koyze/l10n/app_strings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/animations/micro_animations.dart';
@@ -10,10 +11,10 @@ import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../player/presentation/player_provider.dart';
 import '../domain/download_task.dart';
 import 'download_provider.dart';
-import '../../../core/widgets/adaptive_song_list.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/koyze_menu.dart';
 import '../../../core/widgets/loading_widget.dart';
+import '../../../core/widgets/route_entrance_gate.dart';
 import 'package:koyze/core/widgets/koyze_modal.dart';
 
 class DownloadScreen extends ConsumerStatefulWidget {
@@ -130,48 +131,80 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
                   ),
                 ),
               )
-            : KoyzeAppBarBody(
-                child: Column(
-                  children: [
-                    // 汇总进度卡片
-                    _buildProgressCard(
-                      completedCount,
-                      totalCount,
-                      overallProgress,
-                      totalSpeed,
-                      totalDownloaded,
+            : RouteEntranceGate(
+                builder: (context, settled) => CustomScrollView(
+                  scrollCacheExtent: settled
+                      ? null
+                      : const ScrollCacheExtent.pixels(0),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Column(
+                        children: [
+                          SizedBox(height: koyzeAppBarExtent(context)),
+                          _buildProgressCard(
+                            completedCount,
+                            totalCount,
+                            overallProgress,
+                            totalSpeed,
+                            totalDownloaded,
+                          ),
+                          const SizedBox(height: 12),
+                          _buildTabs(completedCount, totalCount),
+                          const SizedBox(height: 4),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    // Tab 栏
-                    _buildTabs(completedCount, totalCount),
-                    const SizedBox(height: 4),
-                    // 列表
-                    Expanded(
-                      child: filtered.isEmpty
-                          ? Center(
-                              child: Text(
-                                S.of(context).noTasks,
-                                style: TextStyle(
-                                  color: AppColors.mutedText(context),
-                                  fontSize: 14,
-                                ),
-                              ),
-                            )
-                          : AdaptiveSongList.builder(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              landscapeItemExtent: 156,
-                              itemCount: filtered.length,
-                              itemBuilder: (context, index) =>
-                                  _buildTaskItem(context, ref, filtered[index]),
+                    if (filtered.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: Text(
+                            S.of(context).noTasks,
+                            style: TextStyle(
+                              color: AppColors.mutedText(context),
+                              fontSize: 14,
                             ),
-                    ),
+                          ),
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        sliver: _buildTaskSliver(context, filtered),
+                      ),
                   ],
                 ),
               ),
       ),
+    );
+  }
+
+  Widget _buildTaskSliver(BuildContext context, List<DownloadTask> tasks) {
+    Widget buildItem(BuildContext context, int index) =>
+        _buildTaskItem(context, ref, tasks[index]);
+
+    final size = MediaQuery.sizeOf(context);
+    final physicalSize = View.of(context).physicalSize;
+    final landscape =
+        size.width > size.height || physicalSize.width > physicalSize.height;
+    if (!landscape) {
+      return SliverList.builder(
+        itemCount: tasks.length,
+        itemBuilder: buildItem,
+      );
+    }
+    return SliverGrid.builder(
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisExtent: 156,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 4,
+      ),
+      itemCount: tasks.length,
+      itemBuilder: buildItem,
     );
   }
 

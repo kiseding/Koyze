@@ -79,31 +79,33 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
         extendBodyBehindAppBar: true,
         // 卡片会越加越多（目录、导出、写标签、文件管理），固定 Column 在小屏
         // 上必然溢出。整页可滚，歌数提示跟在卡片后面。
-        body: KoyzeAppBarBody(
-          child: ListView(
-            padding: EdgeInsets.zero,
-            children: [
-              _buildRescanEntry(context),
-              _buildHeader(context, dirs, downloadDir, mediaStoreEnabled),
-              if (_scanning || _scraping || _tagWriting)
-                _buildProgress(context),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
-                child: Center(
-                  child: Text(
-                    songCount == 0
-                        ? S.of(context).noLocalSongs
-                        : S.of(context).localSongCount(songCount),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: AppColors.mutedText(context),
-                      fontSize: 14,
-                    ),
+        body: ListView(
+          padding: koyzeAppBarContentPadding(
+            context,
+            extra: 0,
+            horizontal: 0,
+            bottom: 0,
+          ),
+          children: [
+            _buildRescanEntry(context),
+            _buildHeader(context, dirs, downloadDir, mediaStoreEnabled),
+            if (_scanning || _scraping || _tagWriting) _buildProgress(context),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
+              child: Center(
+                child: Text(
+                  songCount == 0
+                      ? S.of(context).noLocalSongs
+                      : S.of(context).localSongCount(songCount),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppColors.mutedText(context),
+                    fontSize: 14,
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

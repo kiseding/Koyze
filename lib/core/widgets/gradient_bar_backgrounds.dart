@@ -95,6 +95,7 @@ class GradientAppBarBackground extends StatelessWidget {
     this.keepGlassDuringRouteTransition = true,
     this.liquidBottomEdge = true,
     this.shareBackdrop = false,
+    this.statusBarInset = 0,
   });
 
   /// 所有标题栏共用的模糊半径。
@@ -110,8 +111,11 @@ class GradientAppBarBackground extends StatelessWidget {
   /// 它在 [GradientFrost] 内部对 sigma 再乘一次，两条路径都不落下。
   static const double defaultBlur = 16;
 
-  /// 保留参数以兼容现有调用；实际 tint 由玻璃底色决定。
+  /// The shared base tint of the glass and the system status bar scrim.
   final Color background;
+
+  /// The actual system inset, excluding the app toolbar and any bottom tabs.
+  final double statusBarInset;
 
   /// 可选子内容（如自定义标题栏），置于磨砂之上。
   final Widget? child;
@@ -134,13 +138,47 @@ class GradientAppBarBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const statusBarFade = 12.0;
+    final scrimHeight = statusBarInset + statusBarFade;
     final frost = GradientFrost(
       sigma: blur ?? defaultBlur,
       base: background,
       shareBackdrop: shareBackdrop,
       keepGlassDuringRouteTransition: keepGlassDuringRouteTransition,
       liquidBottomEdge: liquidBottomEdge,
-      child: child ?? const SizedBox.expand(),
+      child: statusBarInset <= 0
+          ? child ?? const SizedBox.expand()
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                // Keep moving text off the system clock and icons even with
+                // both glass sliders at zero. Fade into the toolbar's glass
+                // without drawing a second edge at the inset boundary.
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: scrimHeight,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: [0, statusBarInset / scrimHeight, 1],
+                          colors: [
+                            background.withValues(alpha: 1),
+                            background.withValues(alpha: 1),
+                            background.withValues(alpha: 0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (child != null) child!,
+              ],
+            ),
     );
     if (child != null) return frost;
     return SizedBox.expand(child: frost);

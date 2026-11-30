@@ -27,7 +27,7 @@ uniform float uRefraction; // 折射强度（原版 refraction / 100）
 uniform float uDispersion; // 色散（原版默认 7）
 uniform float uGlare;      // 边缘高光（原版 glare / 100）
 uniform float uTint;       // 白色色调强度（清透 0，柔和 0.11）
-uniform float uOpacity;    // 用户设置的玻璃光学强度（0–1）
+uniform float uOpacity;    // 单个玻璃面的光学强度（0–1）
 uniform float uRoundness;  // 圆角指数：2 为正圆弧（与普通圆角矩形一致）
 uniform vec2 uOrigin;      // 玻璃在输入纹理坐标中的左上角，物理像素
 uniform float uBottomEdgeOnly; // 只在底边显示折射与高光

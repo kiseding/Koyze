@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +10,9 @@ import 'package:go_router/go_router.dart';
 import 'package:koyze/core/card_expand.dart';
 import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/core/theme/app_tokens.dart';
+import 'package:koyze/core/theme/glass_config.dart';
 import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
+import 'package:koyze/core/widgets/liquid_glass_filter.dart';
 import 'package:koyze/features/download/domain/download_task.dart';
 import 'package:koyze/features/download/presentation/download_provider.dart';
 import 'package:koyze/features/local_music/domain/local_file_system.dart';
@@ -77,14 +81,23 @@ void main() {
   const downloads = '/data/downloads';
   const musicDir = '/storage/Music';
 
-  Future<void> pumpScreen(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(390, 844);
+  const frameKey = ValueKey('local-music-frame');
+
+  Future<void> pumpScreen(
+    WidgetTester tester, {
+    double height = 844,
+    double topInset = 0,
+    List<String> extraDirectories = const [],
+  }) async {
+    tester.view.physicalSize = Size(390, height);
+    tester.view.padding = FakeViewPadding(top: topInset);
+    tester.view.viewPadding = FakeViewPadding(top: topInset);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
     SharedPreferences.setMockInitialValues({
       'local_music_download_dir_v1': downloads,
-      'local_music_dirs_v1': <String>[downloads, musicDir],
+      'local_music_dirs_v1': <String>[downloads, musicDir, ...extraDirectories],
     });
     final storage = StorageService.forTesting(
       await SharedPreferences.getInstance(),
@@ -98,6 +111,7 @@ void main() {
           localMusicLibraryProvider.overrideWith((ref) async => library),
         ],
         child: MaterialApp(
+          builder: (_, child) => RepaintBoundary(key: frameKey, child: child),
           locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -150,10 +164,7 @@ void main() {
       findsNothing,
     );
     expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
-    for (final description in [
-      '更新本地音乐曲库',
-      '已配置 2 个目录',
-    ]) {
+    for (final description in ['更新本地音乐曲库', '已配置 2 个目录']) {
       final text = tester.widget<Text>(find.text(description));
       expect(text.maxLines, 1);
       expect(text.overflow, TextOverflow.ellipsis);
@@ -175,10 +186,7 @@ void main() {
     );
     expect(tester.widget<InkWell>(inkWell).onTap, isNull);
     expect(
-      find.descendant(
-        of: rescanCard,
-        matching: find.text('正在重新扫描本地音乐来源…'),
-      ),
+      find.descendant(of: rescanCard, matching: find.text('正在重新扫描本地音乐来源…')),
       findsOneWidget,
     );
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -188,18 +196,100 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('顶部只让出顶栏高度，不再多空一个工具栏', (tester) async {
-    await pumpScreen(tester);
+  testWidgets('列表在栏下起步，滚动经过标题背面且不盖住系统状态栏', (tester) async {
+    const statusInset = 59.0;
+    GlassEffectConfig.setSurfaceOpacity(0);
+    GlassEffectConfig.setSurfaceBlur(0);
+    GlassEffectConfig.setLiquidGlass(false);
+    addTearDown(() {
+      GlassEffectConfig.setSurfaceOpacity(
+        GlassEffectConfig.defaultSurfaceOpacity,
+      );
+      GlassEffectConfig.setSurfaceBlur(GlassEffectConfig.defaultSurfaceBlur);
+      GlassEffectConfig.setLiquidGlass(GlassEffectConfig.defaultLiquidGlass);
+    });
+    await pumpScreen(
+      tester,
+      height: 500,
+      topInset: statusInset,
+      extraDirectories: List.generate(12, (i) => '/music/folder-$i'),
+    );
 
-    final cardTop = tester.getTopLeft(find.byType(GlassSurface).first).dy;
-    // Scaffold 在 extendBodyBehindAppBar 时已经把 AppBar 高度并进 body 的
-    // padding.top。修复前 helper 又加了一次 kToolbarHeight，卡片被顶到 112，
-    // 比真实栏底低了一整个工具栏——就是「上部留空有点多」的来源。
-    final barBottom = MediaQuery.paddingOf(
-      tester.element(find.byType(KoyzeAppBarBody)),
-    ).top;
+    final list = find.byType(ListView);
+    final barBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
+    final firstCard = find.byType(GlassSurface).first;
+    expect(barBottom, statusInset + koyzeToolbarHeight);
+    expect(tester.getTopLeft(list).dy, 0);
+    expect(tester.getTopLeft(firstCard).dy, barBottom + 8);
 
-    expect(cardTop, barBottom + 8);
+    final frame = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(frameKey),
+    );
+    Future<List<int>> pixels(ui.Rect rect) async {
+      return (await tester.runAsync(() async {
+        final image = await frame.toImage();
+        try {
+          final data = (await image.toByteData())!;
+          return [
+            for (var y = rect.top.toInt(); y < rect.bottom; y++)
+              for (var x = rect.left.toInt(); x < rect.right; x++)
+                data.getUint32((y * image.width + x) * 4),
+          ];
+        } finally {
+          image.dispose();
+        }
+      }))!;
+    }
+
+    // The first card icon crosses this part of the status bar and toolbar.
+    const status = ui.Rect.fromLTWH(33, 12, 46, 43);
+    const toolbar = ui.Rect.fromLTWH(33, 80, 46, 36);
+    final statusBefore = await pixels(status);
+    final toolbarBefore = await pixels(toolbar);
+    final scrollable = find.descendant(
+      of: list,
+      matching: find.byType(Scrollable),
+    );
+    final position = tester.state<ScrollableState>(scrollable).position;
+    position.jumpTo(75);
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(firstCard).dy, lessThan(statusInset));
+    expect(await pixels(status), statusBefore);
+    final toolbarAfter = await pixels(toolbar);
+    int changed = 0;
+    for (var i = 0; i < toolbarAfter.length; i++) {
+      if (toolbarAfter[i] != toolbarBefore[i]) changed++;
+    }
+    expect(changed, greaterThan(100));
+
+    GlassEffectConfig.setSurfaceBlur(0.5);
+    await tester.pumpAndSettle();
+    expect(await pixels(toolbar), isNot(toolbarAfter));
+    expect(await pixels(status), statusBefore);
+
+    GlassEffectConfig.setSurfaceBlur(0);
+    GlassEffectConfig.setSurfaceOpacity(1);
+    await tester.pumpAndSettle();
+    expect(await pixels(toolbar), isNot(toolbarAfter));
+    expect(await pixels(status), statusBefore);
+
+    if (ui.ImageFilter.isShaderFilterSupported) {
+      await tester.runAsync(LiquidGlassShader.init);
+      GlassEffectConfig.setSurfaceOpacity(0);
+      GlassEffectConfig.setLiquidGlass(true);
+      await tester.pumpAndSettle();
+      final liquidBar = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byType(LiquidGlassBackdrop),
+      );
+      expect(liquidBar, findsOneWidget);
+      final liquid = tester.widget<LiquidGlassBackdrop>(liquidBar);
+      expect(liquid.frost, 0);
+      expect(liquid.bottomEdgeOnly, isTrue);
+      expect(await pixels(toolbar), isNot(toolbarAfter));
+      expect(await pixels(status), statusBefore);
+    }
   });
 
   testWidgets('目录长在「本地音乐库」卡片里，且同一路径不重复出现', (tester) async {
@@ -248,7 +338,10 @@ void main() {
 
     final router = GoRouter(
       routes: [
-        GoRoute(path: '/', builder: (context, state) => const LocalMusicScreen()),
+        GoRoute(
+          path: '/',
+          builder: (context, state) => const LocalMusicScreen(),
+        ),
         GoRoute(
           path: '/download-folder',
           pageBuilder: (context, state) => expandablePage(
@@ -304,7 +397,10 @@ void main() {
     final router = GoRouter(
       observers: [recorder],
       routes: [
-        GoRoute(path: '/', builder: (context, state) => const LocalMusicScreen()),
+        GoRoute(
+          path: '/',
+          builder: (context, state) => const LocalMusicScreen(),
+        ),
         GoRoute(
           path: '/local-file-manager',
           pageBuilder: (context, state) => expandablePage(

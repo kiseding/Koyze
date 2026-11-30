@@ -168,6 +168,7 @@ class LiquidGlassSurface extends StatelessWidget {
           allowBlur: allowBlur,
           radius: uniformGlassRadius(borderRadius),
           legible: true,
+          opacity: opacity,
           child: _layers(base: base, edge: edge, alpha: alpha, isDark: isDark),
         ),
       ),

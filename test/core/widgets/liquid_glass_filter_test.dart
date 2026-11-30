@@ -18,8 +18,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// 液态玻璃：开关状态、往回退的那条路，以及圆角折算。
 ///
-/// `flutter_tester` 不支持 `ImageFilter.shader`，所以组件会退回普通毛玻璃。
-/// 着色器仍可用 `Paint.shader` 和固定纹理绘制，用来检查折射像素。
+/// 默认渲染后端验证普通毛玻璃降级，`--enable-impeller` 验证真实背景滤镜。
+/// 两种后端都能用 `Paint.shader` 检查固定纹理上的折射像素。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -31,13 +31,10 @@ void main() {
 
   group('着色器不可用时的退化', () {
     test('不支持背景着色器滤镜的后端初始化后仍走降级', () async {
-      expect(ui.ImageFilter.isShaderFilterSupported, isFalse);
       await LiquidGlassShader.init();
-      // 这条断言是给后来者看的：如果哪天 flutter_tester 支持了，下面那些
-      // 「退回毛玻璃」的用例就不再成立，需要改成显式关闭着色器再验。
       expect(LiquidGlassShader.available, isFalse);
       expect(GlassEffectConfig.liquidGlass, isFalse);
-    });
+    }, skip: ui.ImageFilter.isShaderFilterSupported);
 
     testWidgets('仍画一整块毛玻璃，而不是留一块透明板', (tester) async {
       await tester.pumpWidget(

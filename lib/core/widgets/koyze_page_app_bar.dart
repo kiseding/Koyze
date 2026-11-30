@@ -93,6 +93,7 @@ class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
       scrolledUnderElevation: 0,
       flexibleSpace: GradientAppBarBackground(
         background: koyzeAppBarBackground(context),
+        statusBarInset: MediaQuery.paddingOf(context).top,
       ),
       leading: leading,
       automaticallyImplyLeading: automaticallyImplyLeading,

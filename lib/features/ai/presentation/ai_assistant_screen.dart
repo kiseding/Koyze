@@ -66,7 +66,13 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
     final onSurface = AppColors.onScaffold(context);
 
     ref.listen<AiChatState>(aiChatProvider, (previous, next) {
-      if (previous?.entries.length != next.entries.length) _scrollToBottom();
+      if (next.entries.isEmpty && !next.busy) {
+        if (previous != null && !previous.isEmpty && _scroll.hasClients) {
+          _scroll.jumpTo(0);
+        }
+      } else if (previous?.entries.length != next.entries.length) {
+        _scrollToBottom();
+      }
     });
 
     return Scaffold(
@@ -91,16 +97,26 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
         ],
       ),
       extendBodyBehindAppBar: true,
-      body: KoyzeAppBarBody(
-        child: Column(
-          children: [
-            if (!config.isConfigured) _configBanner(context, s),
-            Expanded(
-              child: chat.entries.isEmpty && !chat.busy
-                  ? _emptyState(context, s)
-                  : ListView.builder(
-                      controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      body: Column(
+        children: [
+          Expanded(
+            child: CustomScrollView(
+              controller: _scroll,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: SizedBox(height: koyzeAppBarExtent(context)),
+                ),
+                if (!config.isConfigured)
+                  SliverToBoxAdapter(child: _configBanner(context, s)),
+                if (chat.entries.isEmpty && !chat.busy)
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
+                    sliver: SliverList.list(children: _emptyState(context, s)),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                    sliver: SliverList.builder(
                       itemCount: chat.entries.length + (chat.busy ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (index >= chat.entries.length) {
@@ -115,10 +131,12 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                         );
                       },
                     ),
+                  ),
+              ],
             ),
-            _composer(context, s, chat),
-          ],
-        ),
+          ),
+          _composer(context, s, chat),
+        ],
       ),
     );
   }
@@ -154,7 +172,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
     );
   }
 
-  Widget _emptyState(BuildContext context, S s) {
+  List<Widget> _emptyState(BuildContext context, S s) {
     final onSurface = AppColors.onScaffold(context);
     final examples = [
       s.aiAssistantExample1,
@@ -164,65 +182,65 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
       s.aiAssistantExample5,
       s.aiAssistantExample6,
     ];
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
-      children: [
-        Icon(Icons.auto_awesome, size: 32, color: AppColors.accentOf(context)),
-        const SizedBox(height: 18),
-        Text(
-          s.aiAssistantEmptyTitle,
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-            color: onSurface,
-          ),
+    return [
+      Center(
+        child: Icon(
+          Icons.auto_awesome,
+          size: 32,
+          color: AppColors.accentOf(context),
         ),
-        const SizedBox(height: 8),
-        Text(
-          s.aiAssistantEmptyHint,
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.6,
-            color: AppColors.mutedText(context),
-          ),
+      ),
+      const SizedBox(height: 18),
+      Text(
+        s.aiAssistantEmptyTitle,
+        style: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          color: onSurface,
         ),
-        const SizedBox(height: 22),
-        for (final example in examples)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: OutlinedButton(
-              onPressed: () => _send(example),
-              style: OutlinedButton.styleFrom(
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                side: BorderSide(color: AppColors.cardBorder(context)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.north_east_rounded,
-                    size: 14,
-                    color: AppColors.mutedText(context),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      example,
-                      style: TextStyle(fontSize: 13, color: onSurface),
-                    ),
-                  ),
-                ],
+      ),
+      const SizedBox(height: 8),
+      Text(
+        s.aiAssistantEmptyHint,
+        style: TextStyle(
+          fontSize: 13,
+          height: 1.6,
+          color: AppColors.mutedText(context),
+        ),
+      ),
+      const SizedBox(height: 22),
+      for (final example in examples)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: OutlinedButton(
+            onPressed: () => _send(example),
+            style: OutlinedButton.styleFrom(
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              side: BorderSide(color: AppColors.cardBorder(context)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.north_east_rounded,
+                  size: 14,
+                  color: AppColors.mutedText(context),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    example,
+                    style: TextStyle(fontSize: 13, color: onSurface),
+                  ),
+                ),
+              ],
+            ),
           ),
-      ],
-    );
+        ),
+    ];
   }
 
   Widget _userBubble(BuildContext context, S s, AiChatEntry entry) {

@@ -32,6 +32,7 @@ class LocalFileManagerScreen extends ConsumerStatefulWidget {
 
 class _LocalFileManagerScreenState
     extends ConsumerState<LocalFileManagerScreen> {
+  final _scroll = ScrollController();
   String? _directory;
   List<LocalFileEntry> _entries = const [];
   final Set<String> _selected = {};
@@ -47,6 +48,12 @@ class _LocalFileManagerScreenState
     );
   }
 
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   Future<void> _openInitialDirectory() async {
     final library = await ref.read(localMusicLibraryProvider.future);
     final start = library.downloadDirectory ?? library.directories.firstOrNull;
@@ -55,6 +62,7 @@ class _LocalFileManagerScreenState
   }
 
   Future<void> _open(String directory) async {
+    if (directory != _directory && _scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
       _loading = true;
       _directory = directory;
@@ -318,20 +326,26 @@ class _LocalFileManagerScreenState
           ],
         ),
         extendBodyBehindAppBar: true,
-        // 开了 extendBodyBehindAppBar，body 就从屏幕最顶开始画——那是为了让
-        // 列表能从磨砂栏底下穿过去。代价是内容起点必须自己下移一个栏高
-        // （状态栏 + toolbar），否则路径条和第一行会直接压在标题底下。
-        body: KoyzeAppBarBody(
-          child: !supported
-              ? _buildUnsupported(context)
-              : Column(
-                  children: [
-                    if (_directory != null) _buildPathBar(context),
-                    Expanded(child: _buildList(context)),
-                    if (_selected.isNotEmpty) _buildActionBar(context),
-                  ],
-                ),
-        ),
+        body: !supported
+            ? KoyzeAppBarBody(child: _buildUnsupported(context))
+            : Column(
+                children: [
+                  Expanded(
+                    child: CustomScrollView(
+                      controller: _scroll,
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: SizedBox(height: koyzeAppBarExtent(context)),
+                        ),
+                        if (_directory != null)
+                          SliverToBoxAdapter(child: _buildPathBar(context)),
+                        _buildFileSliver(context),
+                      ],
+                    ),
+                  ),
+                  if (_selected.isNotEmpty) _buildActionBar(context),
+                ],
+              ),
       ),
     );
   }
@@ -411,75 +425,82 @@ class _LocalFileManagerScreenState
     );
   }
 
-  Widget _buildList(BuildContext context) {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_entries.isEmpty) {
-      return Center(
-        child: Text(
-          S.of(context).fileManagerEmpty,
-          style: TextStyle(color: AppColors.mutedText(context), fontSize: 14),
+  Widget _buildFileSliver(BuildContext context) {
+    if (_loading || _entries.isEmpty) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: _loading
+              ? const CircularProgressIndicator()
+              : Text(
+                  S.of(context).fileManagerEmpty,
+                  style: TextStyle(
+                    color: AppColors.mutedText(context),
+                    fontSize: 14,
+                  ),
+                ),
         ),
       );
     }
-    return ListView.builder(
+    return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      itemCount: _entries.length,
-      itemBuilder: (context, index) {
-        final entry = _entries[index];
-        final selected = _selected.contains(entry.path);
-        return ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-          tileColor: selected
-              ? AppColors.accentOf(context).withValues(alpha: 0.10)
-              : null,
-          // 文件行左边换成勾选圈：`ListTile.selected` 只改一点底色，在这个
-          // 主题里几乎看不出来，用户会以为点了没反应、多选没做。目录行保留
-          // 文件夹图标——点它是「进去」，没有选中这回事。
-          leading: entry.isDirectory
-              ? Icon(Icons.folder_rounded, color: AppColors.accentOf(context))
-              : _SelectionMark(selected: selected),
-          title: Text(
-            entry.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14,
-              color: AppColors.onScaffold(context),
+      sliver: SliverList.builder(
+        itemCount: _entries.length,
+        itemBuilder: (context, index) {
+          final entry = _entries[index];
+          final selected = _selected.contains(entry.path);
+          return ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
             ),
-          ),
-          subtitle: entry.isDirectory
-              ? null
-              : Text(
-                  _formatSize(entry.size),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.mutedText(context),
+            tileColor: selected
+                ? AppColors.accentOf(context).withValues(alpha: 0.10)
+                : null,
+            // 文件行左边换成勾选圈：`ListTile.selected` 只改一点底色，在这个
+            // 主题里几乎看不出来，用户会以为点了没反应、多选没做。目录行保留
+            // 文件夹图标——点它是「进去」，没有选中这回事。
+            leading: entry.isDirectory
+                ? Icon(Icons.folder_rounded, color: AppColors.accentOf(context))
+                : _SelectionMark(selected: selected),
+            title: Text(
+              entry.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14,
+                color: AppColors.onScaffold(context),
+              ),
+            ),
+            subtitle: entry.isDirectory
+                ? null
+                : Text(
+                    _formatSize(entry.size),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.mutedText(context),
+                    ),
                   ),
-                ),
-          trailing: entry.isDirectory
-              ? const Icon(Icons.chevron_right, size: 18)
-              : IconButton(
-                  icon: const Icon(Icons.more_vert, size: 18),
-                  onPressed: _busy ? null : () => _showEntryMenu(entry),
-                ),
-          selected: selected,
-          onTap: _busy
-              ? null
-              : (entry.isDirectory
-                    ? () => _open(entry.path)
-                    : () => _toggle(entry)),
-          // 长按仍然给单项菜单（改名 / 删除）。批量操作走「选中 → 动作栏」，
-          // 两条路不抢同一个手势。
-          onLongPress: (_busy || entry.isDirectory)
-              ? null
-              : () => _showEntryMenu(entry),
-        );
-      },
+            trailing: entry.isDirectory
+                ? const Icon(Icons.chevron_right, size: 18)
+                : IconButton(
+                    icon: const Icon(Icons.more_vert, size: 18),
+                    onPressed: _busy ? null : () => _showEntryMenu(entry),
+                  ),
+            selected: selected,
+            onTap: _busy
+                ? null
+                : (entry.isDirectory
+                      ? () => _open(entry.path)
+                      : () => _toggle(entry)),
+            // 长按仍然给单项菜单（改名 / 删除）。批量操作走「选中 → 动作栏」，
+            // 两条路不抢同一个手势。
+            onLongPress: (_busy || entry.isDirectory)
+                ? null
+                : () => _showEntryMenu(entry),
+          );
+        },
+      ),
     );
   }
 
