@@ -32,6 +32,7 @@ uniform float uRoundness;  // 圆角指数：2 为正圆弧（与普通圆角矩
 uniform vec2 uOrigin;      // 玻璃在输入纹理坐标中的左上角，物理像素
 uniform float uBottomEdgeOnly; // 只在底边显示折射与高光
 uniform vec3 uTintColor;   // 色调颜色（浅色模式为白色；深色模式为深灰，使玻璃在深色背景上呈现为一整块面板）
+uniform float uFrostedEdgeOverlay; // A separate pass already blurred the bar.
 
 uniform sampler2D uTexture;
 
@@ -115,14 +116,13 @@ void main() {
   }
 
   float sd = shapeSDF(p);
-  vec4 bg = sampleBg(uv);
-  vec3 white = vec3(1.0);
 
   // 进入玻璃的深度（逻辑像素）。小尺寸控件限制厚度，避免整块都处在弯折区。
   float depth = -sd / uDpr;
   float thickness = min(uThickness, 0.4 * min(uShape.x, uShape.y) / uDpr);
+  bool bottomEdge = uBottomEdgeOnly > 0.5;
   vec2 normal;
-  if (uBottomEdgeOnly > 0.5) {
+  if (bottomEdge) {
     // 只从真实底边测量深度。厚度和折射衰减与普通卡片共用。
     depth = (uShape.y * 0.5 - p.y) / uDpr;
     normal = vec2(0.0, 1.0);
@@ -131,6 +131,19 @@ void main() {
     vec2 grad = vec2(shapeSDF(p + e.xy) - shapeSDF(p - e.xy), shapeSDF(p + e.yx) - shapeSDF(p - e.yx));
     normal = length(grad) > 0.0 ? normalize(grad) : vec2(0.0);
   }
+  float coverage = 1.0 - smoothstep(-0.5, 0.5, sd);
+  if (bottomEdge) {
+    coverage *= smoothstep(0.0, 2.5, depth);
+  }
+  float tintAmount = uTint * uOpacity * 0.8;
+  vec4 tintOverlay = vec4(uTintColor, 1.0) * tintAmount;
+  bool frostedEdge = bottomEdge && uFrostedEdgeOverlay > 0.5;
+  if (frostedEdge && depth >= thickness) {
+    fragColor = tintOverlay * coverage;
+    return;
+  }
+  vec4 bg = sampleBg(uv);
+  vec3 white = vec3(1.0);
   float edgeFactor = 0.0;
   if (depth < thickness) {
     float ratio = 1.0 - max(depth, 0.0) / thickness;
@@ -141,7 +154,7 @@ void main() {
 
   vec4 outColor;
   if (edgeFactor <= 0.0) {
-    outColor = mix(bg, vec4(uTintColor, 1.0), uTint * uOpacity * 0.8);
+    outColor = mix(bg, vec4(uTintColor, 1.0), tintAmount);
   } else {
     // 外法线（y 向下）已在边缘判断前计算。
 
@@ -157,7 +170,7 @@ void main() {
         g.a > 0.001 ? g.g / g.a : straightBg.g,
         b.a > 0.001 ? b.b / b.a : straightBg.b);
     vec4 refracted = vec4(refractedRgb * bg.a, bg.a);
-    outColor = mix(refracted, vec4(uTintColor, 1.0), uTint * uOpacity * 0.8);
+    outColor = mix(refracted, vec4(uTintColor, 1.0), tintAmount);
 
     // 菲涅尔：边缘约 3 像素内提亮。
     float fresnel = clamp(pow(max(1.0 - depth / 1500.0 * pow(500.0 / 30.0, 2.0) + 0.2, 0.0), 5.0), 0.0, 1.0);
@@ -180,11 +193,10 @@ void main() {
     outColor = mix(outColor, vec4(clamp(lchToSrgb(glareLch), 0.0, 1.0), 1.0), glareFactor * glareGeo * bg.a);
   }
 
-  // Blend back into the unfiltered scene at the bar's clipping edge. Keep
-  // the same optical profile as cards everywhere above this short taper.
-  float coverage = 1.0 - smoothstep(-0.5, 0.5, sd);
-  if (uBottomEdgeOnly > 0.5) {
-    coverage *= smoothstep(0.0, 2.5, depth);
+  if (frostedEdge) {
+    // Fade into the underlying frost so sharp details do not stop at a seam.
+    float weight = 1.0 - smoothstep(thickness * 0.55, thickness, depth);
+    outColor = mix(tintOverlay, outColor, weight);
   }
   fragColor = outColor * coverage;
 }

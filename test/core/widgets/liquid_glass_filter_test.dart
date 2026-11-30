@@ -319,6 +319,106 @@ void main() {
     }
   }, skip: !ui.ImageFilter.isShaderFilterSupported);
 
+  testWidgets('Impeller 顶栏满档虚化时下缘仍能折射清晰的颜色', (tester) async {
+    await tester.runAsync(LiquidGlassShader.init);
+    expect(LiquidGlassShader.available, isTrue);
+    const frame = ValueKey('frosted-toolbar-frame');
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(240, 220);
+    addTearDown(tester.view.reset);
+    addTearDown(() {
+      GlassEffectConfig.setSurfaceBlur(GlassEffectConfig.defaultSurfaceBlur);
+      GlassEffectConfig.setSurfaceOpacity(
+        GlassEffectConfig.defaultSurfaceOpacity,
+      );
+    });
+    GlassEffectConfig.setSurfaceBlur(1);
+    GlassEffectConfig.setSurfaceOpacity(0);
+    GlassEffectConfig.setLiquidGlass(false);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: const RepaintBoundary(
+          key: frame,
+          child: Stack(
+            children: [
+              Positioned.fill(child: ColoredBox(color: Color(0xFF202020))),
+              Positioned(
+                top: 20,
+                left: 0,
+                right: 0,
+                height: 20,
+                child: ColoredBox(color: Color(0xFF00FF00)),
+              ),
+              Positioned(
+                top: 77,
+                left: 0,
+                right: 0,
+                height: 10,
+                child: ColoredBox(color: Color(0xFF00FF00)),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 100,
+                child: GradientFrost(
+                  shareBackdrop: false,
+                  child: SizedBox.expand(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    Future<ByteData> pixels() async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(frame),
+      );
+      return (await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          return (await image.toByteData())!;
+        } finally {
+          image.dispose();
+        }
+      }))!;
+    }
+
+    int greenContrast(ByteData image, int y) {
+      final i = (y * 240 + 120) * 4;
+      return image.getUint8(i + 1) - image.getUint8(i);
+    }
+
+    final frosted = await pixels();
+    GlassEffectConfig.setLiquidGlass(true);
+    await tester.pump();
+    final liquid = await pixels();
+    expect(
+      greenContrast(liquid, 92),
+      greaterThan(greenContrast(frosted, 92) + 60),
+      reason: '下缘应读到折射后的绿条，而不是对已经糊掉的纹理只描一条高光',
+    );
+    expect(
+      greenContrast(liquid, 30),
+      inInclusiveRange(10, 100),
+      reason: '状态栏区域仍然虚化，不能直接透出原始色条',
+    );
+    expect(
+      (greenContrast(liquid, 80) - greenContrast(liquid, 81)).abs(),
+      lessThan(15),
+      reason: '折射带淡入虚化层，不应形成另一条清晰的边界',
+    );
+
+    GlassEffectConfig.setSurfaceBlur(0);
+    await tester.pump();
+    final clearLiquid = await pixels();
+    expect(greenContrast(clearLiquid, 92), greaterThan(100));
+    expect(greenContrast(clearLiquid, 30), greaterThan(150));
+  }, skip: !ui.ImageFilter.isShaderFilterSupported);
+
   for (final sheet in [false, true]) {
     testWidgets(
       'Impeller ${sheet ? 'sheet' : 'dialog'} keeps its optical edge',
@@ -414,9 +514,9 @@ void main() {
       );
       final shader = program.fragmentShader();
 
-      // 0、1 为输入纹理尺寸；2..18 由 RenderLiquidGlass.paint 写入。
+      // 0、1 为输入纹理尺寸；2..19 由 RenderLiquidGlass 写入。
       addTearDown(shader.dispose);
-      for (var index = 0; index < 19; index++) {
+      for (var index = 0; index < 20; index++) {
         expect(
           () => shader.setFloat(index, 1),
           returnsNormally,
@@ -424,7 +524,7 @@ void main() {
         );
       }
       // 防止着色器新增参数却没有同步 Dart 写入端。
-      expect(() => shader.setFloat(19, 1), throwsRangeError);
+      expect(() => shader.setFloat(20, 1), throwsRangeError);
     });
 
     test('栏底与卡片直边的折射一致，栏顶和两侧保持原背景', () async {
@@ -471,6 +571,7 @@ void main() {
           0, 0, // uOrigin: the shape starts at the texture origin.
           bottomEdgeOnly ? 1 : 0,
           1, 1, 1, // uTintColor
+          0, // uFrostedEdgeOverlay
         ];
         for (var i = 0; i < uniforms.length; i++) {
           shader.setFloat(i, uniforms[i]);

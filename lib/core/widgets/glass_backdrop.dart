@@ -105,24 +105,13 @@ class GlassBackdrop extends StatelessWidget {
         legible: legible,
         opacity: opacity,
         bottomEdgeOnly: bottomEdgeOnly,
-        shareBackdrop: shareBackdrop,
+        frostedEdgeOverlay: separateFrost,
+        shareBackdrop: separateFrost || shareBackdrop,
         child: child,
       );
-      if (!separateFrost) return liquid;
-      // Some Impeller backends lose the blur when it is composed inside a
-      // runtime filter. Paint it first so the liquid edge samples the result.
-      return Stack(
-        fit: StackFit.passthrough,
-        children: [
-          Positioned.fill(
-            child: BackdropFilter(
-              filterConfig: _resolveConfig(),
-              child: const SizedBox.expand(),
-            ),
-          ),
-          liquid,
-        ],
-      );
+      return separateFrost
+          ? _FrostedLiquidEdge(frost: _resolveConfig(), edge: liquid)
+          : liquid;
     }
 
     if (sigma <= 0 || !allowBlur) return child;
@@ -152,6 +141,40 @@ class GlassBackdrop extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Capture the unfiltered scene once for both passes of a full-width bar.
+/// This key is private to the bar, not shared with overlapping cards or other
+/// bars. The shader composites only the optical edge onto the Gaussian blur.
+class _FrostedLiquidEdge extends StatefulWidget {
+  const _FrostedLiquidEdge({required this.frost, required this.edge});
+
+  final ImageFilterConfig frost;
+  final LiquidGlassBackdrop edge;
+
+  @override
+  State<_FrostedLiquidEdge> createState() => _FrostedLiquidEdgeState();
+}
+
+class _FrostedLiquidEdgeState extends State<_FrostedLiquidEdge> {
+  final _source = BackdropKey();
+
+  @override
+  Widget build(BuildContext context) => BackdropGroup(
+    backdropKey: _source,
+    child: Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(
+          child: BackdropFilter.grouped(
+            filterConfig: widget.frost,
+            child: const SizedBox.expand(),
+          ),
+        ),
+        widget.edge,
+      ],
+    ),
+  );
 }
 
 /// 把 [BorderRadius] 折算成液态玻璃着色器要的单一圆角。
