@@ -38,7 +38,9 @@ const List<String> kHeroChartNames = ['热歌榜', '新歌榜', '飙升榜'];
 
 /// 榜单页：固定 QQ、酷我、网易云平台顺序，支持隐藏平台/榜单。
 class LeaderboardScreen extends ConsumerStatefulWidget {
-  const LeaderboardScreen({super.key});
+  const LeaderboardScreen({super.key, this.standalone = false});
+
+  final bool standalone;
 
   @override
   ConsumerState<LeaderboardScreen> createState() => _LeaderboardScreenState();
@@ -81,13 +83,27 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
       categoryByKey['category:${category.id}'] = category;
     }
 
-    final isLandscapeShell = RootShellLayout.usesSideNavigationOf(context);
+    final s = S.of(context);
+    final isLandscapeShell =
+        !widget.standalone && RootShellLayout.usesSideNavigationOf(context);
+    void openSettings() => showLeaderboardSettingsSheet(context);
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        // 底部安全区已由 MainScaffold（底栏+迷你栏）处理。
-        // 顶部不包 SafeArea：磨砂要铺到屏幕顶（含灵动岛/状态栏）。
+        extendBodyBehindAppBar: widget.standalone,
+        appBar: widget.standalone
+            ? KoyzePageAppBar(
+                title: s.charts,
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.dashboard_customize_rounded),
+                    tooltip: s.chartSettings,
+                    onPressed: openSettings,
+                  ),
+                ],
+              )
+            : null,
         body: LayoutBuilder(
           builder: (context, constraints) {
             final contentWidth = shellContentWidth(constraints.maxWidth);
@@ -196,25 +212,24 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                       ),
                     ),
                     // 只发布标题：顶栏由根壳层渲染，切 tab 时不会跟着页面走。
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      width: 0,
-                      height: 0,
-                      child: RootHeaderPublisher(
-                        index: 1,
-                        title: S.of(context).charts,
-                        actions: [
-                          FrostedHeaderButton(
-                            // 首页的 hero 设置用的是 tune；这一页换成
-                            // 自定义仪表盘，两个 tab 的右上角不再撞图标。
-                            icon: Icons.dashboard_customize_rounded,
-                            semanticLabel: S.of(context).chartSettings,
-                            onTap: () => showLeaderboardSettingsSheet(context),
-                          ),
-                        ],
+                    if (!widget.standalone)
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        width: 0,
+                        height: 0,
+                        child: RootHeaderPublisher(
+                          index: 1,
+                          title: s.charts,
+                          actions: [
+                            FrostedHeaderButton(
+                              icon: Icons.dashboard_customize_rounded,
+                              semanticLabel: s.chartSettings,
+                              onTap: openSettings,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -271,6 +286,12 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     final platforms = _platformsOf(sections);
     final counts = _chartCountByPlatform(sections);
     final selected = _resolvePlatformFilter(platforms);
+    final topInset = widget.standalone
+        ? koyzeAppBarExtent(context)
+        : FrostedTabHeader.extent(context);
+    final bottomInset = widget.standalone
+        ? MediaQuery.paddingOf(context).bottom
+        : RootShellLayout.obscuredBottomOf(context);
     return CustomScrollView(
       // 用旧参数：CI 的 Flutter 3.44.9 与鸿蒙 fork 3.47.7 都要能编，
       // ScrollCacheExtent 只在 3.41+ 才有，跨版本时旧写法更保险。
@@ -286,14 +307,13 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
         // 吸顶头自己带：写成两个 sliver 的话，吸顶头贴的是视口顶，会被状态栏
         // 和标题栏压住。
         if (platforms.length < 2)
-          SliverToBoxAdapter(
-            child: SizedBox(height: FrostedTabHeader.extent(context)),
-          )
+          SliverToBoxAdapter(child: SizedBox(height: topInset))
         else
           SliverPersistentHeader(
             pinned: true,
             delegate: _PlatformTabsHeader(
-              topInset: FrostedTabHeader.extent(context),
+              topInset: topInset,
+              tabOverlap: widget.standalone ? 0 : 6,
               platforms: platforms,
               counts: counts,
               selected: selected,
@@ -328,11 +348,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
               },
             ),
           ),
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: 20 + RootShellLayout.obscuredBottomOf(context),
-          ),
-        ),
+        SliverToBoxAdapter(child: SizedBox(height: 20 + bottomInset)),
       ],
     );
   }
@@ -1220,6 +1236,7 @@ class _PlatformTab extends StatelessWidget {
 class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
   const _PlatformTabsHeader({
     required this.topInset,
+    required this.tabOverlap,
     required this.platforms,
     required this.counts,
     required this.selected,
@@ -1227,23 +1244,19 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
   });
 
   final double topInset;
+  final double tabOverlap;
   final List<String> platforms;
   final Map<String, int> counts;
   final String? selected;
   final ValueChanged<String> onSelect;
 
   static const double _stripHeight = 34;
-  // 上留白比下留白多出的 6 正好是 [_tabOverlap]：整行有 6 被 Tab 栏盖住，
-  // 所以露出来的部分上下都是 8，药丸视觉上居中。
+  // 根 Tab 模式下有 6 点伸入顶栏，露出来的上下留白各为 8。
   static const EdgeInsets _stripPadding = EdgeInsets.fromLTRB(20, 14, 20, 8);
-
-  /// 整行背景伸进 Tab 栏底缘的距离。Tab 栏画在页面之上，这一段被它盖住，
-  /// 所以看到的是两栏无缝相接；药丸仍有 14 的行内留白，不会贴到栏上。
-  static const double _tabOverlap = 6;
 
   @override
   double get minExtent =>
-      topInset - _tabOverlap + _stripHeight + _stripPadding.vertical;
+      topInset - tabOverlap + _stripHeight + _stripPadding.vertical;
 
   @override
   double get maxExtent => minExtent;
@@ -1256,7 +1269,7 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
   ) {
     return Column(
       children: [
-        SizedBox(height: topInset - _tabOverlap),
+        SizedBox(height: topInset - tabOverlap),
         SizedBox(
           height: _stripHeight + _stripPadding.vertical,
           child: Stack(
@@ -1287,6 +1300,7 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(covariant _PlatformTabsHeader old) {
     return old.topInset != topInset ||
+        old.tabOverlap != tabOverlap ||
         old.selected != selected ||
         old.platforms.length != platforms.length ||
         old.counts.length != counts.length;

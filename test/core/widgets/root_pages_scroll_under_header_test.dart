@@ -16,6 +16,7 @@ import 'package:koyze/core/widgets/frosted_tab_header.dart';
 import 'package:koyze/core/widgets/glass_backdrop.dart';
 import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
 import 'package:koyze/core/widgets/fx_switch.dart';
+import 'package:koyze/core/widgets/koyze_page_app_bar.dart';
 import 'package:koyze/core/widgets/koyze_sheet.dart';
 import 'package:koyze/core/widgets/origo_chrome.dart';
 import 'package:koyze/core/widgets/root_tab_bar.dart';
@@ -56,6 +57,7 @@ Future<void> _mount(
   WidgetTester tester, {
   List<Playlist> playlists = const [],
   Brightness brightness = Brightness.light,
+  bool standalone = false,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = _screen;
@@ -67,8 +69,12 @@ Future<void> _mount(
   await container.read(playlistServiceProvider).init();
   final swipe = GlobalKey<SwipeBranchContainerState>();
   final router = GoRouter(
-    initialLocation: '/playlist',
+    initialLocation: standalone ? '/quick/playlist' : '/playlist',
     routes: [
+      GoRoute(
+        path: '/quick/playlist',
+        builder: (_, _) => const PlaylistScreen(standalone: true),
+      ),
       StatefulShellRoute(
         builder: (_, _, shell) => MainScaffold(
           navigationShell: shell,
@@ -226,6 +232,52 @@ void main() {
   }
 
   group('歌单页', () {
+    for (final standalone in [false, true]) {
+      final entry = standalone ? '首页快捷入口' : '根 Tab';
+      testWidgets('$entry 的搜索和滚动视口随键盘正确布局', (tester) async {
+        await _mount(
+          tester,
+          playlists: _samplePlaylists(),
+          standalone: standalone,
+        );
+
+        final header = standalone
+            ? find.byType(KoyzePageAppBar)
+            : find.byType(FrostedTabHeader);
+        final headerRect = tester.getRect(header);
+        final searchRect = tester.getRect(_searchSurface);
+        final list = tester.widget<ListView>(find.byType(ListView));
+        final padding = list.padding! as EdgeInsets;
+        expect(headerRect.top, 0);
+        expect(searchRect.top, headerRect.bottom + 10);
+        expect(padding.top, headerRect.bottom + 68);
+        expect(outermostViewport(tester), Offset.zero & _screen);
+
+        await tester.tap(find.byType(TextField));
+        await tester.pump();
+        expect(tester.testTextInput.isVisible, isTrue);
+        const keyboardHeight = 280.0;
+        tester.view.viewInsets = const FakeViewPadding(bottom: keyboardHeight);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(header), headerRect);
+        expect(tester.getRect(_searchSurface), searchRect);
+        expect(
+          outermostViewport(tester),
+          Rect.fromLTWH(
+            0,
+            0,
+            _screen.width,
+            _screen.height - (standalone ? keyboardHeight : 0),
+          ),
+        );
+
+        tester.testTextInput.hide();
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        expect(outermostViewport(tester), Offset.zero & _screen);
+      });
+    }
+
     testWidgets('滚动视口从屏幕顶开始，内容能钻到标题栏背后', (tester) async {
       await _mount(tester);
 

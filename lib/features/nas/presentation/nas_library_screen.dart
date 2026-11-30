@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:koyze/l10n/app_strings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../../../core/widgets/adaptive_song_list.dart';
-import '../../../core/widgets/gradient_bar_backgrounds.dart';
-import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/fx_icon_button.dart';
+import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/loading_widget.dart';
+import '../../../core/widgets/route_entrance_gate.dart';
 import '../../local_music/domain/local_music_scraper.dart';
 import '../../local_music/presentation/local_music_provider.dart';
 import '../../local_music/presentation/scrape_provider.dart';
@@ -19,7 +21,6 @@ import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
 import '../domain/nas_kind.dart';
 import 'nas_provider.dart';
-import '../../../core/widgets/loading_widget.dart';
 
 class NasLibraryScreen extends ConsumerStatefulWidget {
   const NasLibraryScreen({super.key, required this.kind});
@@ -97,134 +98,64 @@ class _NasLibraryScreenState extends ConsumerState<NasLibraryScreen> {
         ],
       ),
       extendBodyBehindAppBar: true,
-      body: KoyzeAppBarBody(
-        child: Column(
-          children: [
-            if (_scraping)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: GlassSurface(
-                  style: AppGlassStyle.regular,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.fromBorderSide(
-                    AppGlass.hairline(context, emphasized: false),
-                  ),
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      LinearProgressIndicator(
-                        value: _scrapeTotal == 0
-                            ? null
-                            : _scrapeDone / _scrapeTotal,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        S
-                            .of(context)
-                            .scrapingProgress(_scrapeDone, _scrapeTotal),
-                        style: TextStyle(
-                          color: AppColors.mutedText(context),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
+      body: NasLibraryScrollView(
+        scrapeProgress: _scraping
+            ? (done: _scrapeDone, total: _scrapeTotal)
+            : null,
+        slivers: [
+          if (!connected)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: _empty(
+                context,
+                icon: Icons.cloud_off_outlined,
+                title: S.of(context).notConnected(kind.title),
+                subtitle: kind.settingsSubtitle,
+                actionLabel: S.of(context).goConnect,
+                onAction: () => context.push(kind.settingsRoute),
+              ),
+            )
+          else
+            songsAsync.when(
+              loading: () => const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: AppLoadingIndicator()),
+              ),
+              error: (error, _) => SliverFillRemaining(
+                hasScrollBody: false,
+                child: _empty(
+                  context,
+                  icon: Icons.error_outline,
+                  title: S.of(context).loadSongsFailed,
+                  subtitle: '$error',
+                  actionLabel: S.of(context).retry,
+                  onAction: () => ref.invalidate(nasLibrarySongsProvider(kind)),
                 ),
               ),
-            Expanded(
-              child: !connected
-                  ? _empty(
+              data: (songs) {
+                if (songs.isEmpty) {
+                  return SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _empty(
                       context,
-                      icon: Icons.cloud_off_outlined,
-                      title: S.of(context).notConnected(kind.title),
-                      subtitle: kind.settingsSubtitle,
-                      actionLabel: S.of(context).goConnect,
-                      onAction: () => context.push(kind.settingsRoute),
-                    )
-                  : songsAsync.when(
-                      loading: () => const Center(child: AppLoadingIndicator()),
-                      error: (error, _) => _empty(
-                        context,
-                        icon: Icons.error_outline,
-                        title: S.of(context).loadSongsFailed,
-                        subtitle: '$error',
-                        actionLabel: S.of(context).retry,
-                        onAction: () =>
-                            ref.invalidate(nasLibrarySongsProvider(kind)),
-                      ),
-                      data: (songs) {
-                        if (songs.isEmpty) {
-                          return _empty(
-                            context,
-                            icon: Icons.library_music_outlined,
-                            title: S.of(context).noSongsOnServer,
-                            subtitle: S
-                                .of(context)
-                                .connectedHost(config.hostLabel),
-                            actionLabel: S.of(context).refresh,
-                            onAction: () =>
-                                ref.invalidate(nasLibrarySongsProvider(kind)),
-                          );
-                        }
-                        return AdaptiveSongList.builder(
-                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
-                          landscapeItemExtent: 82,
-                          itemCount: songs.length,
-                          itemBuilder: (context, index) {
-                            final song = songs[index];
-                            return ListTile(
-                              onTap: () => _play(songs, index),
-                              leading: ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: SizedBox(
-                                  width: 44,
-                                  height: 44,
-                                  child:
-                                      song.artwork == null ||
-                                          song.artwork!.isEmpty
-                                      ? Icon(
-                                          Icons.music_note,
-                                          color: AppColors.mutedText(context),
-                                        )
-                                      : ArtworkImage(
-                                          song.artwork!,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) => Icon(
-                                            Icons.music_note,
-                                            color: AppColors.mutedText(context),
-                                          ),
-                                        ),
-                                ),
-                              ),
-                              title: Text(
-                                song.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: on, fontSize: 14),
-                              ),
-                              subtitle: Text(
-                                [
-                                  if (song.singer.trim().isNotEmpty)
-                                    song.singer,
-                                  if (song.album.trim().isNotEmpty) song.album,
-                                ].join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: AppColors.mutedText(context),
-                                  fontSize: 12,
-                                ),
-                              ),
-                              trailing: FavoriteButton(song: song),
-                            );
-                          },
-                        );
-                      },
+                      icon: Icons.library_music_outlined,
+                      title: S.of(context).noSongsOnServer,
+                      subtitle: S.of(context).connectedHost(config.hostLabel),
+                      actionLabel: S.of(context).refresh,
+                      onAction: () =>
+                          ref.invalidate(nasLibrarySongsProvider(kind)),
                     ),
+                  );
+                }
+                return NasSongSliver(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
+                  songs: songs,
+                  onPlay: (index) => _play(songs, index),
+                );
+              },
             ),
-          ],
-        ),
+        ],
+        semanticChildCount: connected ? songsAsync.valueOrNull?.length : null,
       ),
     );
   }
@@ -277,6 +208,7 @@ class _NasLibraryScreenState extends ConsumerState<NasLibraryScreen> {
           .read(playerServiceProvider)
           .playPlaylist(songs, index: index, manualPlayName: songs[index].name);
     } catch (error) {
+      if (!mounted) return;
       showAppNotification(
         '${S.of(context).playFailed}: $error',
         type: AppNotificationType.error,
@@ -321,6 +253,150 @@ class _NasLibraryScreenState extends ConsumerState<NasLibraryScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 把标题栏留位放进滚动内容，让列表能在标题栏下方经过。
+class NasLibraryScrollView extends StatelessWidget {
+  const NasLibraryScrollView({
+    super.key,
+    required this.slivers,
+    this.semanticChildCount,
+    this.scrapeProgress,
+  });
+
+  final List<Widget> slivers;
+  final int? semanticChildCount;
+  final ({int done, int total})? scrapeProgress;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = koyzeAppBarExtent(context);
+    final progress = scrapeProgress;
+    return RouteEntranceGate(
+      builder: (context, settled) => CustomScrollView(
+        semanticChildCount: semanticChildCount,
+        scrollCacheExtent: settled ? null : const ScrollCacheExtent.pixels(0),
+        slivers: [
+          if (progress == null)
+            SliverToBoxAdapter(child: SizedBox(height: topInset))
+          else
+            PinnedHeaderSliver(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16, topInset + 12, 16, 0),
+                child: GlassSurface(
+                  style: AppGlassStyle.regular,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.fromBorderSide(
+                    AppGlass.hairline(context, emphasized: false),
+                  ),
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      LinearProgressIndicator(
+                        value: progress.total == 0
+                            ? null
+                            : progress.done / progress.total,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        S
+                            .of(context)
+                            .scrapingProgress(progress.done, progress.total),
+                        style: TextStyle(
+                          color: AppColors.mutedText(context),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ...slivers,
+        ],
+      ),
+    );
+  }
+}
+
+/// 自建音乐库和合集共享的歌曲列表，横屏保持双列、按行排序。
+class NasSongSliver extends StatelessWidget {
+  const NasSongSliver({
+    super.key,
+    required this.padding,
+    required this.songs,
+    required this.onPlay,
+  });
+
+  final EdgeInsets padding;
+  final List<MusicItem> songs;
+  final ValueChanged<int> onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final physicalSize = View.of(context).physicalSize;
+    final landscape =
+        size.width > size.height || physicalSize.width > physicalSize.height;
+    return SliverPadding(
+      padding: padding,
+      sliver: landscape
+          ? SliverGrid.builder(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisExtent: 82,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 4,
+              ),
+              itemCount: songs.length,
+              itemBuilder: _buildSong,
+            )
+          : SliverList.builder(
+              itemCount: songs.length,
+              itemBuilder: _buildSong,
+            ),
+    );
+  }
+
+  Widget _buildSong(BuildContext context, int index) {
+    final song = songs[index];
+    final muted = AppColors.mutedText(context);
+    return ListTile(
+      onTap: () => onPlay(index),
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: song.artwork == null || song.artwork!.isEmpty
+              ? Icon(Icons.music_note, color: muted)
+              : ArtworkImage(
+                  song.artwork!,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) =>
+                      Icon(Icons.music_note, color: muted),
+                ),
+        ),
+      ),
+      title: Text(
+        song.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: AppColors.onScaffold(context), fontSize: 14),
+      ),
+      subtitle: Text(
+        [
+          if (song.singer.trim().isNotEmpty) song.singer,
+          if (song.album.trim().isNotEmpty) song.album,
+        ].join(' · '),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: muted, fontSize: 12),
+      ),
+      trailing: FavoriteButton(song: song),
     );
   }
 }

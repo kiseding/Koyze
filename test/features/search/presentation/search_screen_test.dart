@@ -256,4 +256,105 @@ void main() {
     expect(find.text('Trending'), findsOneWidget);
     expect(find.text('热歌1'), findsOneWidget);
   });
+
+  // 独立搜索页和其他子页共用同一块玻璃标题栏：视口必须从屏幕最顶开始，
+  // 只把内容起点下移一个栏高。以前它是 `SafeArea` + 固定头部，列表从栏下
+  // 才开始画，上滚时没有任何内容经过栏后，虚化和折射都无从采样。
+  testWidgets('独立搜索页让出标题栏，热搜可以滚到栏后', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.padding = const FakeViewPadding(top: 59);
+    tester.view.viewPadding = const FakeViewPadding(top: 59);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchStateProvider.overrideWith(
+            () => SearchNotifier(
+              (query, sourceId, page) async => const [],
+              () => 'tx',
+            ),
+          ),
+          hotSearchProvider.overrideWith(
+            (ref) async => [for (var i = 1; i <= 20; i++) '热歌$i'],
+          ),
+          searchHistoryProvider.overrideWith(SearchHistoryNotifier.new),
+          allSearchSourcesProvider.overrideWith(
+            (ref) => [SearchSourceItem(id: 'tx', name: 'QQ')],
+          ),
+        ],
+        child: const MaterialApp(home: SearchScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 统一 chrome：标题栏在，且标题就是搜索页自己的标题。
+    final appBar = tester.getRect(find.byType(AppBar));
+    expect(appBar.top, 0, reason: '背板要盖住状态栏');
+    expect(find.text('Search'), findsWidgets);
+
+    // 首屏：第一个分组标题落在栏下，不被栏压住。
+    final trending = tester.getRect(find.text('Trending'));
+    expect(trending.top, greaterThanOrEqualTo(appBar.bottom));
+    expect(
+      trending.top - appBar.bottom,
+      lessThan(12),
+      reason: '让位只留栏高，不要额外空出一大块',
+    );
+
+    // 上滚后同一行必须能跑到栏后——视口起点是屏幕顶，不是栏底。
+    await tester.dragFrom(
+      tester.getCenter(find.text('热歌2')),
+      const Offset(0, -260),
+    );
+    await tester.pumpAndSettle();
+    final scrolled = tester.getRect(find.text('Trending'));
+    expect(
+      scrolled.top,
+      lessThan(appBar.bottom),
+      reason: '滚动内容要穿过标题栏，玻璃才有东西可采',
+    );
+  });
+
+  // 空态不该只留一句「无结果」：当前平台搜不到时，换到全网是唯一有效的出路。
+  testWidgets('无结果时提供换到全网音源的动作', (tester) async {
+    final searchedSources = <String>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          // 不传 readSelectedSource：让 notifier 自己读 provider，
+          // 这样切源后的第二次搜索才真的会换到 all。
+          searchStateProvider.overrideWith(
+            () => SearchNotifier((query, sourceId, page) async {
+              searchedSources.add(sourceId);
+              return const [];
+            }),
+          ),
+          hotSearchProvider.overrideWith((ref) async => const []),
+          searchHistoryProvider.overrideWith(SearchHistoryNotifier.new),
+          allSearchSourcesProvider.overrideWith(
+            (ref) => [
+              SearchSourceItem(id: 'all', name: '全网'),
+              SearchSourceItem(id: 'tx', name: 'QQ'),
+            ],
+          ),
+          selectedSourceIdProvider.overrideWith((ref) => 'tx'),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SearchScreen())),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextField), '不存在的歌');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    expect(searchedSources, ['tx']);
+    expect(find.text('Search all sources'), findsOneWidget);
+
+    await tester.tap(find.text('Search all sources'));
+    await tester.pumpAndSettle();
+
+    expect(searchedSources, ['tx', 'all']);
+  });
 }

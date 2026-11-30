@@ -299,21 +299,26 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/quick/leaderboard',
       parentNavigatorKey: rootNavigatorKey,
-      pageBuilder: (context, state) =>
-          expandablePage(state.pageKey, const LeaderboardScreen()),
+      pageBuilder: (context, state) => expandablePage(
+        state.pageKey,
+        const LeaderboardScreen(standalone: true),
+      ),
     ),
     GoRoute(
       path: '/quick/playlist',
       parentNavigatorKey: rootNavigatorKey,
       pageBuilder: (context, state) =>
-          expandablePage(state.pageKey, const PlaylistScreen()),
+          expandablePage(state.pageKey, const PlaylistScreen(standalone: true)),
     ),
     GoRoute(
       path: '/quick/settings',
       parentNavigatorKey: rootNavigatorKey,
       pageBuilder: (context, state) => expandablePage(
         state.pageKey,
-        SettingsScreen(initialAction: state.uri.queryParameters['action']),
+        SettingsScreen(
+          initialAction: state.uri.queryParameters['action'],
+          standalone: true,
+        ),
       ),
     ),
     GoRoute(

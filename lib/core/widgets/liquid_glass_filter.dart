@@ -8,10 +8,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
 
 import '../logging/ohos_hilog.dart';
-import '../theme/effect_policy.dart';
 
 /// 液态玻璃着色器。
 ///
@@ -160,19 +158,13 @@ class RenderLiquidGlass extends RenderProxyBox {
 
   bool _dark = false;
 
-  /// 上一次绘制时的屏幕边界。卡片转场会同时改变位置和绘制比例。
-  Rect? _painted;
-
   @visibleForTesting
   Rect get shaderBounds =>
       MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size);
-  bool _checkScheduled = false;
-  bool _scrollListenerAttached = false;
-  bool _positionListenerAttached = false;
 
   ui.FragmentShader? _shader;
   final _clip = LayerHandle<ClipRectLayer>();
-  final _glass = LayerHandle<BackdropFilterLayer>();
+  final _glass = LayerHandle<_LiquidGlassLayer>();
 
   set radius(double value) {
     if (value == _radius) return;
@@ -229,40 +221,6 @@ class RenderLiquidGlass extends RenderProxyBox {
   }
 
   @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    if (!_scrollListenerAttached) {
-      GlassScrollActivity.listenable.addListener(_handleScrollActivityChanged);
-      GlassScrollActivity.positionListenable.addListener(
-        _handleScrollActivityChanged,
-      );
-      _scrollListenerAttached = true;
-      _positionListenerAttached = true;
-    }
-  }
-
-  @override
-  void detach() {
-    if (_scrollListenerAttached) {
-      GlassScrollActivity.listenable.removeListener(
-        _handleScrollActivityChanged,
-      );
-      if (_positionListenerAttached) {
-        GlassScrollActivity.positionListenable.removeListener(
-          _handleScrollActivityChanged,
-        );
-        _positionListenerAttached = false;
-      }
-      _scrollListenerAttached = false;
-    }
-    super.detach();
-  }
-
-  void _handleScrollActivityChanged() {
-    if (attached) markNeedsPaint();
-  }
-
-  @override
   bool get alwaysNeedsCompositing => true;
 
   @override
@@ -282,22 +240,30 @@ class RenderLiquidGlass extends RenderProxyBox {
       return;
     }
 
-    final bounds = shaderBounds;
-    _painted = bounds;
+    final layer = _glass.layer ??= _LiquidGlassLayer(this);
+    layer
+      ..backdropKey = _backdropKey
+      ..invalidateFilter();
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      (Offset.zero & size).inflate(_pad),
+      (context, offset) => context.pushLayer(layer, super.paint, offset),
+      oldLayer: _clip.layer,
+    );
+  }
+
+  ui.ImageFilter? _createFilter(Rect bounds) {
     final scale = bounds.width / size.width;
-    if (!scale.isFinite || scale <= 0 || !bounds.isFinite) {
-      super.paint(context, offset);
-      return;
+    if (!scale.isFinite || scale <= 0 || !bounds.isFinite || bounds.isEmpty) {
+      return null;
     }
     final effectiveDpr = _dpr * scale;
-    // 祖先的位移/旋转变了但本节点没收到重绘时，着色器里的坐标会停在旧位置，
-    // 玻璃边缘的折射就会与背景错开。下一帧补一次重绘把它纠回来。
-    _scheduleCheck();
 
-    // 每帧新建 shader：同一个 ImageFilter 会被已经入队的图层持有，复用会让
-    // 同帧的其它玻璃读到互相覆盖的 uniform。
+    // A submitted scene may still use the previous uniforms. Allocate a separate
+    // shader for each distinct filter instead of mutating a submitted filter.
     _shader?.dispose();
-    final shader = _shader = program.fragmentShader();
+    final shader = _shader = LiquidGlassShader._program!.fragmentShader();
     var i = 2; // 0、1 是输入纹理尺寸，由引擎填写。
     void f(double value) => shader.setFloat(i++, value);
     f(bounds.width * _dpr);
@@ -329,44 +295,49 @@ class RenderLiquidGlass extends RenderProxyBox {
       f(1);
     }
 
-    // 每块玻璃只有一层背景滤镜；同一画面中的所有玻璃通过 BackdropGroup 共用
-    // 一次背景截取。着色器在玻璃形状以外输出透明，滤镜结果以 srcOver 叠回，
-    // 所以不需要按形状裁剪。
-    final layer = _glass.layer ??= BackdropFilterLayer();
     final glass = ui.ImageFilter.shader(shader);
-    layer
-      ..filter = _frost > 0
-          ? ui.ImageFilter.compose(
-              outer: glass,
-              inner: ui.ImageFilter.blur(
-                sigmaX: _frost,
-                sigmaY: _frost,
-                tileMode: TileMode.clamp,
-              ),
-            )
-          : glass
-      ..backdropKey = _backdropKey;
-    _clip.layer = context.pushClipRect(
-      needsCompositing,
-      offset,
-      (Offset.zero & size).inflate(_pad),
-      (context, offset) => context.pushLayer(layer, super.paint, offset),
-      oldLayer: _clip.layer,
+    if (_frost <= 0) return glass;
+    return ui.ImageFilter.compose(
+      outer: glass,
+      inner: ui.ImageFilter.blur(
+        sigmaX: _frost,
+        sigmaY: _frost,
+        tileMode: TileMode.clamp,
+      ),
     );
   }
+}
 
-  void _scheduleCheck() {
-    if (_checkScheduled) return;
-    _checkScheduled = true;
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      _checkScheduled = false;
-      final previous = _painted;
-      if (!attached || previous == null || !hasSize) return;
-      final current = shaderBounds;
-      if ((current.topLeft - previous.topLeft).distanceSquared > 0.01 ||
-          (current.bottomRight - previous.bottomRight).distanceSquared > 0.01) {
-        markNeedsPaint();
+/// A scrolling viewport or a route transition can move a retained subtree
+/// without calling its render objects' paint methods. Resolve the shader
+/// uniforms while submitting the current scene, after those transforms settle.
+class _LiquidGlassLayer extends BackdropFilterLayer {
+  _LiquidGlassLayer(this.renderGlass);
+
+  final RenderLiquidGlass renderGlass;
+  Rect? _bounds;
+
+  void invalidateFilter() => _bounds = null;
+
+  @override
+  void updateSubtreeNeedsAddToScene() {
+    if (renderGlass.attached && renderGlass.hasSize) {
+      final bounds = renderGlass.shaderBounds;
+      if (_bounds != bounds) {
+        _bounds = bounds;
+        filter = renderGlass._createFilter(bounds);
       }
-    });
+    }
+    super.updateSubtreeNeedsAddToScene();
+  }
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    if (filter != null) {
+      super.addToScene(builder);
+    } else {
+      engineLayer = null;
+      addChildrenToScene(builder);
+    }
   }
 }

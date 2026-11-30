@@ -4,14 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../../support/source_text.dart';
 
 void main() {
-  test('playlist screen does not resize for the keyboard', () {
-    final source = readSource(
-      'lib/features/playlist/presentation/playlist_screen.dart',
-    );
-
-    expect(source, contains('resizeToAvoidBottomInset: false'));
-  });
-
   test('import dialog guards local state after every async dismissal path', () {
     final source = readSource(
       'lib/features/playlist/presentation/playlist_screen.dart',

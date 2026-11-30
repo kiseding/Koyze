@@ -6,6 +6,8 @@ import '../../../l10n/app_strings.dart';
 import '../../../core/animations/micro_animations.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../../core/widgets/frosted_tab_header.dart';
+import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -40,7 +42,9 @@ import '../../../core/widgets/loading_widget.dart';
 enum PlaylistSortMode { recent, name, songCount }
 
 class PlaylistScreen extends ConsumerStatefulWidget {
-  const PlaylistScreen({super.key});
+  const PlaylistScreen({super.key, this.standalone = false});
+
+  final bool standalone;
 
   @override
   ConsumerState<PlaylistScreen> createState() => _PlaylistScreenState();
@@ -110,19 +114,30 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
       filteredPlaylists: filteredPlaylists,
       isLoading: songSearch?.isLoading ?? false,
     );
+    final s = S.of(context);
     final isLandscapeShell = RootShellLayout.usesSideNavigationOf(context);
-    // 竖屏要给根壳层的标题栏让出高度；横屏走左栏，没有这根栏。
-    final headerInset = isLandscapeShell
-        ? 0.0
-        : FrostedTabHeader.extent(context);
+    void openImport() => _showImportDialog(context, ref);
     // 搜索块总高：46 输入框 + 10 上内边距 + 12 下内边距。
     const searchBlockHeight = 68.0;
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: widget.standalone,
+        appBar: widget.standalone
+            ? KoyzePageAppBar(
+                title: s.playlists,
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.playlist_add_rounded),
+                    tooltip: s.importPlaylist,
+                    onPressed: openImport,
+                  ),
+                ],
+              )
+            : null,
         // 主壳已固定预留底部导航和迷你播放器；键盘直接覆盖它们，避免重复预留空白。
-        resizeToAvoidBottomInset: false,
+        resizeToAvoidBottomInset: widget.standalone,
         // Stack 而不是 Column：**滚动视口必须从屏幕顶开始**，滚起来的内容才会
         // 从标题栏背后穿过，栏上的磨砂才有东西可糊。
         //
@@ -140,129 +155,138 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
         // Positioned.fill——`RootHeaderPublisher` 只返回 SizedBox.shrink()，
         // 一旦唯一的撑尺寸子项也变成定位子项，整个 Stack 会塌成 0×0，
         // 这一页就只剩一片空白。搜索块是要浮起来的，才用 Positioned。
-        body: Stack(
-          children: [
-            // 只发布标题：顶栏由根壳层渲染，切 tab 时不会跟着页面走。
-            // 它返回的是零尺寸盒子，不参与 Stack 的尺寸计算。
-            RootHeaderPublisher(
-              index: 2,
-              title: S.of(context).playlists,
-              actions: [
-                FrostedHeaderButton(
-                  icon: Icons.playlist_add_rounded,
-                  semanticLabel: S.of(context).importPlaylist,
-                  onTap: () => _showImportDialog(context, ref),
+        body: Builder(
+          builder: (bodyContext) {
+            final headerInset = widget.standalone
+                ? koyzeAppBarExtent(bodyContext)
+                : (isLandscapeShell ? 0.0 : FrostedTabHeader.extent(context));
+            final bottomInset = widget.standalone
+                ? MediaQuery.paddingOf(bodyContext).bottom
+                : RootShellLayout.obscuredBottomOf(context);
+            return Stack(
+              children: [
+                if (!widget.standalone)
+                  RootHeaderPublisher(
+                    index: 2,
+                    title: s.playlists,
+                    actions: [
+                      FrostedHeaderButton(
+                        icon: Icons.playlist_add_rounded,
+                        semanticLabel: s.importPlaylist,
+                        onTap: openImport,
+                      ),
+                    ],
+                  ),
+                ShellContentFrame(
+                  child: ListView.builder(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      headerInset + searchBlockHeight,
+                      16,
+                      bottomInset,
+                    ),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    itemCount: bodyItems.length,
+                    itemBuilder: (context, index) => _buildBodyItem(
+                      context,
+                      ref,
+                      playerService,
+                      bodyItems[index],
+                      favorites: favorites,
+                      local: local,
+                      recent: recent,
+                    ),
+                  ),
                 ),
-              ],
-            ),
-            ShellContentFrame(
-              child: ListView.builder(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  headerInset + searchBlockHeight,
-                  16,
-                  RootShellLayout.obscuredBottomOf(context),
-                ),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                itemCount: bodyItems.length,
-                itemBuilder: (context, index) => _buildBodyItem(
-                  context,
-                  ref,
-                  playerService,
-                  bodyItems[index],
-                  favorites: favorites,
-                  local: local,
-                  recent: recent,
-                ),
-              ),
-            ),
-            Positioned(
-              top: headerInset,
-              left: 0,
-              right: 0,
-              child: ShellContentFrame(
-                child: Padding(
-                  // 与卡片左边缘同一条线（16），上下的呼吸量也收在同一档，
-                  // 搜索条不再像被随手贴在标题下面。
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                  child: SizedBox(
-                    height: 46,
-                    child: OrigoChromeSurface(
-                      borderRadius: BorderRadius.circular(16),
-                      style: AppGlassStyle.bar,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      // 与首页搜索入口保持同一条玻璃材质；这里背后会有列表滚过，
-                      // 所以单独采样，避免和列表/顶栏共用采样键。
-                      shareBackdrop: false,
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.search_rounded,
-                            size: 19,
-                            color: AppColors.secondaryText(context),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              focusNode: _searchFocus,
-                              style: TextStyle(
-                                color: AppColors.onScaffold(context),
-                                fontSize: 14,
-                              ),
-                              // 延迟过滤，避免每个字符整页 rebuild 抢焦点
-                              onChanged: (_) {
-                                Future.microtask(() {
-                                  if (mounted) setState(() {});
-                                });
-                              },
-                              textInputAction: TextInputAction.search,
-                              decoration: InputDecoration(
-                                // 必须是显式 false：InputDecoration 的
-                                // filled 为 null 时会回填主题里的
-                                // filled:true，于是在玻璃条中间又糊出一块
-                                // 实心 surface（浅色主题下是白色）。
-                                filled: false,
-                                isCollapsed: true,
-                                // 光改 border 不够：主题给 enabledBorder 描了
-                                // 一圈 outlineVariant，TextField 会用它。
-                                // 外层玻璃条已经是这条搜索框的边界，里面再
-                                // 描一圈就是「框里套框」。
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                disabledBorder: InputBorder.none,
-                                contentPadding: EdgeInsets.zero,
-                                hintText: S.of(context).searchLibraryHint,
-                                hintStyle: TextStyle(
-                                  color: AppColors.secondaryText(context),
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (_searchQuery.isNotEmpty)
-                            FxIconButton(
-                              tooltip: S.of(context).clearSearch,
-                              icon: Icon(
-                                Icons.close_rounded,
-                                size: 17,
+                Positioned(
+                  top: headerInset,
+                  left: 0,
+                  right: 0,
+                  child: ShellContentFrame(
+                    child: Padding(
+                      // 与卡片左边缘同一条线（16），上下的呼吸量也收在同一档，
+                      // 搜索条不再像被随手贴在标题下面。
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                      child: SizedBox(
+                        height: 46,
+                        child: OrigoChromeSurface(
+                          borderRadius: BorderRadius.circular(16),
+                          style: AppGlassStyle.bar,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          // 与首页搜索入口保持同一条玻璃材质；这里背后会有列表滚过，
+                          // 所以单独采样，避免和列表/顶栏共用采样键。
+                          shareBackdrop: false,
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.search_rounded,
+                                size: 19,
                                 color: AppColors.secondaryText(context),
                               ),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() {});
-                              },
-                            ),
-                        ],
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  controller: _searchController,
+                                  focusNode: _searchFocus,
+                                  style: TextStyle(
+                                    color: AppColors.onScaffold(context),
+                                    fontSize: 14,
+                                  ),
+                                  // 延迟过滤，避免每个字符整页 rebuild 抢焦点
+                                  onChanged: (_) {
+                                    Future.microtask(() {
+                                      if (mounted) setState(() {});
+                                    });
+                                  },
+                                  textInputAction: TextInputAction.search,
+                                  decoration: InputDecoration(
+                                    // 必须是显式 false：InputDecoration 的
+                                    // filled 为 null 时会回填主题里的
+                                    // filled:true，于是在玻璃条中间又糊出一块
+                                    // 实心 surface（浅色主题下是白色）。
+                                    filled: false,
+                                    isCollapsed: true,
+                                    // 光改 border 不够：主题给 enabledBorder 描了
+                                    // 一圈 outlineVariant，TextField 会用它。
+                                    // 外层玻璃条已经是这条搜索框的边界，里面再
+                                    // 描一圈就是「框里套框」。
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    disabledBorder: InputBorder.none,
+                                    contentPadding: EdgeInsets.zero,
+                                    hintText: S.of(context).searchLibraryHint,
+                                    hintStyle: TextStyle(
+                                      color: AppColors.secondaryText(context),
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (_searchQuery.isNotEmpty)
+                                FxIconButton(
+                                  tooltip: S.of(context).clearSearch,
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    size: 17,
+                                    color: AppColors.secondaryText(context),
+                                  ),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() {});
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     );

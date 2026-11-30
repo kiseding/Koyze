@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/storage/storage_service.dart';
+import 'package:koyze/core/theme/app_tokens.dart';
 import 'package:koyze/core/theme/effect_policy.dart';
 import 'package:koyze/core/theme/glass_config.dart';
 import 'package:koyze/core/widgets/glass_backdrop.dart';
@@ -26,7 +27,6 @@ void main() {
   tearDown(() {
     GlassEffectConfig.setLiquidGlass(GlassEffectConfig.defaultLiquidGlass);
     GlassScrollActivity.reset();
-    GlassScrollActivity.resetPositionRevision();
   });
 
   group('着色器不可用时的退化', () {
@@ -91,37 +91,82 @@ void main() {
     });
   });
 
-  testWidgets('滚动开始和结束都会让液态玻璃重新绘制位置参数', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: LiquidGlassBackdrop(
-            radius: 16,
-            frost: 0,
-            child: SizedBox(width: 100, height: 40),
+  testWidgets('Impeller 保留图层滚动时高光随玻璃一起移动', (tester) async {
+    await tester.runAsync(LiquidGlassShader.init);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(240, 320);
+    addTearDown(tester.view.reset);
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    const frame = ValueKey('moving-glass-frame');
+    const surface = ValueKey('moving-glass-surface');
+    for (final frost in [0.0, 5.0]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RepaintBoundary(
+            key: frame,
+            child: ColoredBox(
+              color: const Color(0xFF202020),
+              child: ListView(
+                controller: controller,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                children: [
+                  const SizedBox(height: 120),
+                  LiquidGlassBackdrop(
+                    key: surface,
+                    radius: 16,
+                    frost: frost,
+                    child: const SizedBox(height: 120),
+                  ),
+                  const SizedBox(height: 360),
+                ],
+              ),
+            ),
           ),
         ),
-      ),
-    );
-    final renderObject = tester.renderObject<RenderLiquidGlass>(
-      find.byType(LiquidGlassBackdrop),
-    );
-    addTearDown(GlassScrollActivity.reset);
+      );
+      controller.jumpTo(0);
+      await tester.pump();
 
-    GlassScrollActivity.set(true);
-    await tester.pump();
+      Future<void> checkEdge(int expectedY) async {
+        expect(tester.getTopLeft(find.byKey(surface)).dy, expectedY);
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(frame),
+        );
+        final pixels = (await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          try {
+            return (await image.toByteData())!;
+          } finally {
+            image.dispose();
+          }
+        }))!;
+        int red(int y) => pixels.getUint8((y * 240 + 120) * 4);
+        expect(
+          red(expectedY + 2),
+          greaterThan(red(expectedY + 30) + 5),
+          reason: 'frost=$frost, y=$expectedY',
+        );
+        expect(red(expectedY + 60), closeTo(red(expectedY + 30), 2));
+      }
 
-    GlassScrollActivity.positionChanged();
-    expect(renderObject.debugNeedsPaint, isTrue);
-    await tester.pump();
-    expect(renderObject.debugNeedsPaint, isFalse);
+      final layer = tester.layers.whereType<BackdropFilterLayer>().single;
+      final originalFilter = layer.filter;
+      expect(originalFilter, isNotNull);
+      await checkEdge(120);
 
-    GlassScrollActivity.positionChanged();
-    expect(renderObject.debugNeedsPaint, isTrue);
-    await tester.pump();
-    expect(renderObject.debugNeedsPaint, isFalse);
-    GlassScrollActivity.set(false);
-  });
+      controller.jumpTo(60);
+      await tester.pump();
+      // Verify the submitted frame before toImage builds another scene.
+      expect(
+        tester.layers.whereType<BackdropFilterLayer>().single,
+        same(layer),
+      );
+      expect(layer.filter, isNotNull);
+      expect(layer.filter, isNot(same(originalFilter)));
+      await checkEdge(60);
+    }
+  }, skip: !ui.ImageFilter.isShaderFilterSupported);
 
   testWidgets('卡片等比缩放时玻璃尺寸随变换更新，固定原点不漂移', (tester) async {
     Widget surface(double scale) => MaterialApp(
@@ -229,6 +274,36 @@ void main() {
         ((y * dpr).floor() * (240 * dpr).round() + (x * dpr).floor()) * 4,
       );
       final mode = 'DPR=$dpr, blur=$blur, scrolling=$scrolling';
+      final toolbar = find.descendant(
+        of: find.byType(GradientFrost),
+        matching: find.byType(LiquidGlassBackdrop),
+      );
+      expect(tester.widget<LiquidGlassBackdrop>(toolbar).frost, 0);
+      final barFrost = find.descendant(
+        of: find.byType(GradientFrost),
+        matching: find.byType(BackdropFilter),
+      );
+      expect(barFrost, blur > 0 ? findsOneWidget : findsNothing);
+      if (blur > 0) {
+        final filter = tester
+            .widget<BackdropFilter>(barFrost)
+            .filterConfig!
+            .resolve(const ImageFilterContext(bounds: Rect.zero));
+        final sigma = GlassEffectConfig.scaleSurfaceBlur(16);
+        expect(
+          filter,
+          ui.ImageFilter.compose(
+            outer: ui.ImageFilter.blur(
+              sigmaX: sigma,
+              sigmaY: sigma,
+              tileMode: TileMode.mirror,
+            ),
+            inner: ui.ColorFilter.matrix(
+              glassSaturationMatrix(AppGlass.saturate),
+            ),
+          ),
+        );
+      }
       final mini = find.descendant(
         of: find.byType(LiquidGlassSurface),
         matching: find.byType(LiquidGlassBackdrop),

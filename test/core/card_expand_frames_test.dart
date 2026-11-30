@@ -12,13 +12,11 @@ import 'package:koyze/core/card_expand.dart';
 /// 已有的 card_expand_morph_test 只断言 opaque / barrier / 时长非零，
 /// 全程没有检查过任何一帧的实际几何，所以 morph 丢光了它也不会红。
 void main() {
-  /// 转场窗口是 `Positioned.fromRect` 里那块圆角 18 的 ClipRRect。
-  /// 用同一个圆角去定位它，读它的当前尺寸。
+  /// 定位转场窗口，读它的当前尺寸。
   List<Rect> transitionWindows() {
     final rects = <Rect>[];
-    for (final element in find.byType(ClipRRect).evaluate()) {
-      final widget = element.widget as ClipRRect;
-      if (widget.borderRadius != BorderRadius.circular(18)) continue;
+    for (final element
+        in find.byKey(const ValueKey('card-reveal-window')).evaluate()) {
       final box = element.renderObject as RenderBox?;
       if (box == null || !box.hasSize) continue;
       rects.add(box.localToGlobal(Offset.zero) & box.size);

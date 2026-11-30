@@ -22,8 +22,13 @@ import 'package:animations/animations.dart';
 import '../../../core/motion/motion_tokens.dart';
 import '../../../core/widgets/koyze_sheet.dart';
 import '../../../core/widgets/loading_widget.dart';
+import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 
 const double _searchContentInset = 20;
+const double _searchHeaderTop = 12;
+const double _searchSourcesGap = 10;
+const double _searchHeaderBottom = 10;
 const double _compactActionWidth = 96;
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -46,8 +51,8 @@ class SearchScreen extends ConsumerStatefulWidget {
   /// 输入时是否按 Origo 的方式实时防抖搜索，而不是只在提交时搜索。
   final bool liveSearch;
 
-  /// 内容底部是否为输入法留白。搜索弹窗会让面板整体缩到键盘上沿，
-  /// 此时再垫一层就是双倍空白；独立页面则需要它。
+  /// 嵌入时是否额外为输入法留白。首页弹窗已调整自身高度，因此显式关闭。
+  /// 独立页由 Scaffold 缩小视口。
   final bool reserveKeyboardInset;
 
   /// Sheet dismissal can begin while the delayed focus retry is still pending.
@@ -193,32 +198,63 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final allSources = ref.watch(allSearchSourcesProvider);
     final searchHistory = ref.watch(searchHistoryProvider);
 
-    final content = Column(
-      children: [
-        _buildHeader(context, allSources, selectedSourceId, searchState),
-        if (widget.liveSearch && selectedSourceId == 'tx')
-          _buildSuggestions(ref.watch(searchSuggestionsProvider)),
-        if (searchState.isLoading)
-          LinearProgressIndicator(
+    final wide = MediaQuery.sizeOf(context).aspectRatio > 1.15;
+    final header = _buildHeader(context, allSources, selectedSourceId, wide);
+    final suggestions = widget.liveSearch && selectedSourceId == 'tx'
+        ? _buildSuggestions(ref.watch(searchSuggestionsProvider))
+        : null;
+    final progress = searchState.isLoading
+        ? LinearProgressIndicator(
             minHeight: 2,
             backgroundColor: Colors.transparent,
             valueColor: AlwaysStoppedAnimation<Color>(
               AppColors.accentOf(context),
             ),
+          )
+        : null;
+
+    // The sheet already supplies its own chrome and keyboard-aware layout.
+    if (widget.embedded) {
+      return Column(
+        children: [
+          header,
+          ?suggestions,
+          ?progress,
+          Expanded(child: _buildMainContent(searchState, searchHistory)),
+        ],
+      );
+    }
+
+    final controlsHeight =
+        _searchHeaderTop +
+        SearchFieldBar.height +
+        (wide ? 0 : _searchSourcesGap + SearchSourceChips.height) +
+        _searchHeaderBottom;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: KoyzePageAppBar(
+        title: S.of(context).searchAction,
+        bottom: PreferredSize(
+          preferredSize: Size.fromHeight(controlsHeight),
+          child: Stack(
+            children: [
+              SafeArea(top: false, bottom: false, child: header),
+              if (progress != null)
+                Positioned(left: 0, right: 0, bottom: 0, child: progress),
+            ],
           ),
-        Expanded(child: _buildMainContent(searchState, searchHistory)),
-      ],
-    );
-    // Embedded mode is already inside the rounded sheet. A second Scaffold and
-    // SafeArea there creates a second layout root and shifts the header away
-    // from the same content rail as the result list.
-    if (widget.embedded) return content;
-    return Container(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        resizeToAvoidBottomInset: false,
-        body: SafeArea(child: content),
+        ),
+      ),
+      body: SafeArea(
+        top: false,
+        child: Builder(
+          builder: (context) => _buildMainContent(
+            searchState,
+            searchHistory,
+            topInset: koyzeAppBarExtent(context),
+            suggestions: suggestions,
+          ),
+        ),
       ),
     );
   }
@@ -324,20 +360,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     BuildContext context,
     List<SearchSourceItem> sources,
     String selectedSourceId,
-    SearchState searchState,
+    bool wide,
   ) {
-    final size = MediaQuery.sizeOf(context);
-    final wide = size.width > size.height * 1.15;
-    // 面板里没有"退出"箭头：下滑或点遮罩就能关。独立搜索页仍然需要一个
-    // 返回入口，这里给它一颗取消胶囊。
-    final exit = widget.embedded
-        ? null
-        : () {
-            Navigator.maybePop(context);
-          };
-    // 面板右侧固定一颗「搜索」：提交动作只留这一处，行内只剩清除键。
-    // 独立搜索页没有搜索面板的实时搜索，胶囊仍用来退出。
-    final trailing = widget.embedded ? _submitCurrentQuery : exit;
+    // 弹层保留右侧「搜索」胶囊；独立页用标题栏返回，行内保留提交键。
 
     final field = SearchFieldBar(
       controller: _searchController,
@@ -346,13 +371,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       autofocus: widget.autofocusDelay == null,
       clearTooltip: S.of(context).clearSearch,
       submitTooltip: S.of(context).searchAction,
-      cancelLabel: widget.embedded
-          ? S.of(context).searchAction
-          : S.of(context).cancel,
+      cancelLabel: widget.embedded ? S.of(context).searchAction : null,
       inlineSubmit: !widget.embedded,
-      // 横屏时取消按钮搬到行尾，让输入框和平台胶囊紧挨着。
       onChanged: widget.liveSearch ? _onQueryChanged : null,
-      onCancel: trailing,
+      onCancel: widget.embedded ? _submitCurrentQuery : null,
       onClear: () {
         _searchController.clear();
         _onSearch('');
@@ -400,7 +422,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 10),
+        padding: const EdgeInsets.only(
+          top: _searchHeaderTop,
+          bottom: _searchHeaderBottom,
+        ),
         child: widget.embedded
             ? Column(
                 children: [
@@ -410,7 +435,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     ),
                     child: field,
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: _searchSourcesGap),
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: _searchContentInset,
@@ -427,13 +452,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     Expanded(flex: 5, child: field),
                     const SizedBox(width: 12),
                     Expanded(flex: 7, child: chips),
-                    if (trailing != null) ...[
-                      const SizedBox(width: 10),
-                      SearchCancelButton(
-                        label: S.of(context).cancel,
-                        onTap: trailing,
-                      ),
-                    ],
                   ],
                 ),
               )
@@ -445,7 +463,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     ),
                     child: field,
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: _searchSourcesGap),
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: _searchContentInset,
@@ -458,9 +476,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  /// 输入法弹起后给列表尾部留出的空间，避免最后一行藏在键盘后面。
   double _keyboardInset(BuildContext context) =>
-      widget.reserveKeyboardInset ? MediaQuery.viewInsetsOf(context).bottom : 0;
+      widget.embedded && widget.reserveKeyboardInset
+      ? MediaQuery.viewInsetsOf(context).bottom
+      : 0;
 
   Widget _buildSectionHeader(
     BuildContext context,
@@ -489,8 +508,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Widget _buildMainContent(
     SearchState searchState,
-    List<String> searchHistory,
-  ) {
+    List<String> searchHistory, {
+    double topInset = 0,
+    Widget? suggestions,
+  }) {
     // 状态切换（历史/加载/结果/错误）走 Fade Through：旧内容淡出、新内容淡入。
     return PageTransitionSwitcher(
       duration: motionDuration(context, MotionDuration.normal),
@@ -512,48 +533,82 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         );
       },
-      child: _buildContentByState(searchState, searchHistory),
+      child: _buildContentByState(
+        searchState,
+        searchHistory,
+        topInset,
+        suggestions,
+      ),
     );
   }
 
   Widget _buildContentByState(
     SearchState searchState,
     List<String> searchHistory,
+    double topInset,
+    Widget? suggestions,
   ) {
+    Widget belowControls(Widget child) => topInset == 0
+        ? child
+        : Padding(
+            padding: EdgeInsets.only(top: topInset),
+            child: Column(
+              children: [
+                ?suggestions,
+                Expanded(child: child),
+              ],
+            ),
+          );
+
     // 用「已提交的关键词」而不是输入框内容判断：用户正在打字但还没提交
     // 时，下面仍然该是历史和热搜，而不是一块「没有结果」。
     if (searchState.items.isEmpty &&
         searchState.query.isEmpty &&
         !searchState.isLoading) {
-      return _buildHistory(searchHistory);
+      return _buildHistory(searchHistory, topInset, suggestions);
     }
     if (searchState.isLoading && searchState.items.isEmpty) {
       // 横屏可用高度只有三百多，少放两行，别让骨架自己就溢出。
       final size = MediaQuery.sizeOf(context);
       final wide = size.width > size.height * 1.15;
-      return _SearchSkeleton(
+      return KeyedSubtree(
         key: const ValueKey('search-loading'),
-        rows: wide ? 4 : 6,
+        child: belowControls(_SearchSkeleton(rows: wide ? 4 : 6)),
       );
     }
     if (searchState.error != null && searchState.items.isEmpty) {
-      return _SearchStatePanel(
+      return KeyedSubtree(
         key: const ValueKey('search-error'),
-        icon: Icons.cloud_off_rounded,
-        tone: Theme.of(context).colorScheme.error,
-        title: S.of(context).searchErrorTitle,
-        hint: S.of(context).searchFailed(searchState.error ?? ''),
-        action: _PanelAction(
-          label: S.of(context).retry,
-          onTap: () =>
-              ref.read(searchStateProvider.notifier).search(searchState.query),
+        child: belowControls(
+          _SearchStatePanel(
+            icon: Icons.cloud_off_rounded,
+            tone: Theme.of(context).colorScheme.error,
+            title: S.of(context).searchErrorTitle,
+            hint: S.of(context).searchFailed(searchState.error ?? ''),
+            action: _PanelAction(
+              label: S.of(context).retry,
+              onTap: () => ref
+                  .read(searchStateProvider.notifier)
+                  .search(searchState.query),
+            ),
+          ),
         ),
       );
     }
-    return _buildResultList(searchState);
+    if (searchState.items.isEmpty && searchState.localMatches.isEmpty) {
+      return KeyedSubtree(
+        key: const ValueKey('search-empty'),
+        child: belowControls(_buildEmptyResults(searchState)),
+      );
+    }
+    return _buildResultList(searchState, topInset, suggestions);
   }
 
-  Widget _buildResultList(SearchState searchState) {
+  Widget _buildResultList(
+    SearchState searchState,
+    double topInset,
+    Widget? suggestions,
+  ) {
     final results = searchState.items;
     final localMatches = searchState.localMatches;
     // 结果标题里把命中的关键词挑出来高亮。
@@ -561,28 +616,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     // 页面级一次性读取收藏集合，避免每个可见行创建异步收藏查询。
     final favoriteSongs =
         ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
-    if (results.isEmpty && localMatches.isEmpty && !searchState.isLoading) {
-      // 只在「当前不是全网」时才给换源入口：停在全网还提示切全网是废话。
-      final canSwitchSource =
-          searchState.sourceId.isNotEmpty && searchState.sourceId != 'all';
-      return _SearchStatePanel(
-        key: const ValueKey('search-empty'),
-        icon: Icons.search_off_rounded,
-        title: S.of(context).searchEmptyTitle(searchState.query),
-        hint: S.of(context).searchEmptyHint,
-        action: canSwitchSource
-            ? _PanelAction(
-                label: S.of(context).searchAllSources,
-                onTap: () {
-                  ref.read(selectedSourceIdProvider.notifier).state = 'all';
-                  _onSearch(searchState.query);
-                },
-              )
-            : null,
+    if (MediaQuery.sizeOf(context).aspectRatio > 1) {
+      return _buildLandscapeResultList(
+        searchState,
+        favoriteSongs,
+        topInset,
+        suggestions,
       );
-    }
-    if (MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height) {
-      return _buildLandscapeResultList(searchState, favoriteSongs);
     }
     final hasOnlineResults =
         results.isNotEmpty &&
@@ -593,6 +633,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       controller: _scrollController,
       physics: const ClampingScrollPhysics(),
       slivers: [
+        if (topInset > 0) SliverToBoxAdapter(child: SizedBox(height: topInset)),
+        if (suggestions != null) SliverToBoxAdapter(child: suggestions),
         if (localMatches.isNotEmpty) ...[
           SliverToBoxAdapter(
             child: _ResultSection(
@@ -670,6 +712,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Widget _buildLandscapeResultList(
     SearchState searchState,
     List<MusicItem> favoriteSongs,
+    double topInset,
+    Widget? suggestions,
   ) {
     final localMatches = searchState.localMatches;
     final results = searchState.items;
@@ -694,6 +738,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           controller: _scrollController,
           physics: const ClampingScrollPhysics(),
           slivers: [
+            if (topInset > 0)
+              SliverToBoxAdapter(child: SizedBox(height: topInset)),
+            if (suggestions != null) SliverToBoxAdapter(child: suggestions),
             if (localMatches.isNotEmpty) ...[
               SliverToBoxAdapter(
                 child: _ResultSection(
@@ -779,6 +826,31 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ],
         );
       },
+    );
+  }
+
+  /// 无结果：说明为什么空，并给出最可能的出路。
+  ///
+  /// 已经在「全网」上搜过时不再建议切源——切到同一个源不会产生任何变化，
+  /// 这时唯一有意义的动作是重试（平台偶发超时是第二常见的原因）。
+  Widget _buildEmptyResults(SearchState searchState) {
+    final query = searchState.query;
+    final onAllSources = searchState.sourceId == 'all';
+    return _SearchStatePanel(
+      icon: Icons.search_off_rounded,
+      title: S.of(context).searchEmptyTitle(query),
+      hint: S.of(context).searchEmptyHint,
+      action: _PanelAction(
+        label: onAllSources
+            ? S.of(context).retry
+            : S.of(context).searchAllSources,
+        onTap: () {
+          if (!onAllSources) {
+            ref.read(selectedSourceIdProvider.notifier).state = 'all';
+          }
+          ref.read(searchStateProvider.notifier).search(query);
+        },
+      ),
     );
   }
 
@@ -1019,90 +1091,102 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  Widget _buildHistory(List<String> searchHistory) {
+  Widget _buildHistory(
+    List<String> searchHistory,
+    double topInset,
+    Widget? suggestions,
+  ) {
     final hotAsync = ref.watch(hotSearchProvider);
 
     return ListView(
       // 历史区和结果区共用同一条内容轨道，状态切换时不发生横向跳动。
-      padding: const EdgeInsets.fromLTRB(
-        _searchContentInset,
-        4,
-        _searchContentInset,
-        16,
-      ),
+      //
+      // 横向内边距挪进下面那一层 Padding：`topInset` 是标题栏的高度，
+      // 必须整段让出来（含左右），否则首行会横穿到栏左缘的返回键下面。
+      padding: EdgeInsets.fromLTRB(0, topInset + 4, 0, 16),
       children: [
-        if (searchHistory.isNotEmpty) ...[
-          _buildSectionHeader(
-            context,
-            S.of(context).searchHistory,
-            trailing: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => ref.read(searchHistoryProvider.notifier).clear(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  child: Text(
-                    S.of(context).clearHistory,
-                    style: TextStyle(
-                      color: AppColors.secondaryText(context),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+        ?suggestions,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _searchContentInset),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (searchHistory.isNotEmpty) ...[
+                _buildSectionHeader(
+                  context,
+                  S.of(context).searchHistory,
+                  trailing: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () =>
+                          ref.read(searchHistoryProvider.notifier).clear(),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          S.of(context).clearHistory,
+                          style: TextStyle(
+                            color: AppColors.secondaryText(context),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final keyword in searchHistory)
-                _HistoryChip(
-                  label: keyword,
-                  onTap: () {
-                    _searchController.text = keyword;
-                    _onSearch(keyword);
-                  },
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final keyword in searchHistory)
+                      _HistoryChip(
+                        label: keyword,
+                        onTap: () {
+                          _searchController.text = keyword;
+                          _onSearch(keyword);
+                        },
+                      ),
+                  ],
                 ),
-            ],
-          ),
-          const SizedBox(height: 22),
-        ],
-        _buildSectionHeader(context, S.of(context).hotSearch),
-        const SizedBox(height: 2),
-        hotAsync.when(
-          loading: () => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 18),
-            child: Text(
-              S.of(context).loadingEllipsis,
-              style: TextStyle(
-                color: AppColors.mutedText(context),
-                fontSize: 13,
-              ),
-            ),
-          ),
-          error: (_, _) => const SizedBox.shrink(),
-          data: (hots) => Column(
-            children: [
-              for (var i = 0; i < hots.length; i++)
-                _HotRow(
-                  index: i,
-                  label: hots[i],
-                  onTap: () {
-                    _searchController.text = hots[i];
-                    _onSearch(hots[i]);
-                  },
+                const SizedBox(height: 22),
+              ],
+              _buildSectionHeader(context, S.of(context).hotSearch),
+              const SizedBox(height: 2),
+              hotAsync.when(
+                loading: () => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  child: Text(
+                    S.of(context).loadingEllipsis,
+                    style: TextStyle(
+                      color: AppColors.mutedText(context),
+                      fontSize: 13,
+                    ),
+                  ),
                 ),
+                error: (_, _) => const SizedBox.shrink(),
+                data: (hots) => Column(
+                  children: [
+                    for (var i = 0; i < hots.length; i++)
+                      _HotRow(
+                        index: i,
+                        label: hots[i],
+                        onTap: () {
+                          _searchController.text = hots[i];
+                          _onSearch(hots[i]);
+                        },
+                      ),
+                  ],
+                ),
+              ),
+              SizedBox(height: _keyboardInset(context)),
             ],
           ),
         ),
-        SizedBox(height: _keyboardInset(context)),
       ],
     );
   }
@@ -1653,7 +1737,7 @@ class _HighlightedText extends StatelessWidget {
 /// 整块共用一个 `AnimationController`，微光横扫由它驱动；行与行之间靠
 /// 递减的不透明度拉开层次，让人一眼看出列表在往下延伸。
 class _SearchSkeleton extends StatefulWidget {
-  const _SearchSkeleton({super.key, this.rows = 6});
+  const _SearchSkeleton({this.rows = 6});
 
   final int rows;
 
@@ -1819,7 +1903,6 @@ class _SkeletonBar extends StatelessWidget {
 /// 空结果 / 出错的统一版式：柔光徽标 + 标题 + 说明 + 可选动作。
 class _SearchStatePanel extends StatelessWidget {
   const _SearchStatePanel({
-    super.key,
     required this.icon,
     required this.title,
     required this.hint,

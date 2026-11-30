@@ -20,12 +20,11 @@ import 'package:koyze/core/card_expand.dart';
 ///
 /// 本文件分别钉住这三条。
 void main() {
-  /// 转场窗口：`Positioned.fromRect` 里那块圆角 18 的 ClipRRect。
+  final transitionWindow = find.byKey(const ValueKey('card-reveal-window'));
+
   List<Rect> transitionWindows() {
     final rects = <Rect>[];
-    for (final element in find.byType(ClipRRect).evaluate()) {
-      final widget = element.widget as ClipRRect;
-      if (widget.borderRadius != BorderRadius.circular(18)) continue;
+    for (final element in transitionWindow.evaluate()) {
       final box = element.renderObject as RenderBox?;
       if (box == null || !box.hasSize) continue;
       rects.add(box.localToGlobal(Offset.zero) & box.size);
@@ -71,6 +70,64 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('展开落稳后铺满四角，返回途中恢复卡片圆角', (tester) async {
+    debugResetCardExpandOrigins();
+    const captureKey = ValueKey('capture-expanded-corners');
+    const pageColor = Color(0xFF2B7A3D);
+    await pushExpandable(
+      tester,
+      pageKey: const ValueKey('fullscreen-corners-probe'),
+      sourceRect: const Rect.fromLTWH(16, 300, 380, 150),
+      body: const ColoredBox(color: pageColor),
+      captureKey: captureKey,
+    );
+    await tester.pumpAndSettle();
+
+    final screenSize = tester.view.physicalSize / tester.view.devicePixelRatio;
+    expect(tester.getRect(transitionWindow), Offset.zero & screenSize);
+    final clip = tester.widget<ClipRRect>(transitionWindow);
+    expect(clip.borderRadius, BorderRadius.zero);
+    expect(clip.clipBehavior, Clip.none);
+
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(captureKey),
+    );
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      try {
+        final data = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        for (final point in [
+          const Offset(1, 1),
+          Offset(image.width - 2, 1),
+          Offset(1, image.height - 2),
+          Offset(image.width - 2, image.height - 2),
+        ]) {
+          final index = 4 * (point.dy.toInt() * image.width + point.dx.toInt());
+          expect(
+            data.getUint32(index),
+            0x2B7A3DFF,
+            reason: '全屏页面的 $point 必须由页面本身覆盖',
+          );
+        }
+      } finally {
+        image.dispose();
+      }
+    });
+
+    tester.state<NavigatorState>(find.byType(Navigator).last).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final closing = tester.widget<ClipRRect>(transitionWindow);
+    final corner = closing.borderRadius.resolve(TextDirection.ltr).topLeft.x;
+    expect(corner, greaterThan(0));
+    expect(corner, lessThan(18));
+    expect(closing.clipBehavior, Clip.antiAlias);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('展开时窗口之外必须有不透明底色，不能露出下层页面', (tester) async {
     debugResetCardExpandOrigins();
     await pushExpandable(
@@ -110,9 +167,7 @@ void main() {
     //     —— 尺寸也是整屏，但**位置跟着窗口走**（旧实现实测 @4.7,68.9）
     // 所以既要限定在转场层内，又要同时要求起点在原点。
     final expandLayer = find.ancestor(
-      of: find.byWidgetPredicate(
-        (w) => w is ClipRRect && w.borderRadius == BorderRadius.circular(18),
-      ),
+      of: transitionWindow,
       matching: find.byType(Stack),
     );
     final scopedBoxes = <Element>{

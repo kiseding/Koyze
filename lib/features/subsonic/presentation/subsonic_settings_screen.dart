@@ -562,328 +562,366 @@ class _SubsonicSettingsScreenState
       body: ListView(
         padding: koyzeAppBarContentPadding(context, bottom: 32),
         children: [
-          GlassSurface(
-            style: AppGlassStyle.regular,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.fromBorderSide(
-              AppGlass.hairline(context, emphasized: false),
-            ),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final option in SelfHostedKind.values)
-                      KoyzeChoicePill(
-                        label: option.chipLabel,
-                        icon: option.icon,
-                        selected: kind == option,
-                        onPressed: _busy ? null : () => _selectKind(option),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  kind.intro,
-                  style: TextStyle(color: muted, fontSize: 13, height: 1.4),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        S.of(context).savedServers,
-                        style: TextStyle(
-                          color: muted,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: _busy ? null : _addServer,
-                      icon: const Icon(Icons.add, size: 16),
-                      label: Text(
-                        S.of(context).addServer,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: const Size(0, 30),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    ),
-                  ],
-                ),
-                if (savedServers.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      S.of(context).noServersYet,
-                      style: TextStyle(color: muted, fontSize: 12),
-                    ),
-                  )
-                else
-                  for (final server in savedServers)
-                    _serverTile(context, server, currentBaseUrl),
-                const SizedBox(height: 12),
-                _field(
-                  label: S.of(context).serverAddress,
-                  child: TextField(
-                    controller: _urlController,
-                    focusNode: _urlFocus,
-                    enabled: !_busy,
-                    keyboardType: desktopSafeKeyboardType(TextInputType.url),
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    style: TextStyle(color: on, fontSize: 14),
-                    decoration: _decoration(hint: kind.urlHint),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                if (_isWebDav) ...[
-                  _field(
-                    label: S.of(context).webDavRootPath,
-                    child: TextField(
-                      controller: _rootPathController,
-                      enabled: !_busy,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      style: TextStyle(color: on, fontSize: 14),
-                      decoration:
-                          _decoration(
-                            hint: S.of(context).webDavRootPathHint,
-                          ).copyWith(
-                            suffixIcon: TextButton.icon(
-                              onPressed: _busy ? null : _browseWebDavRoot,
-                              icon: const Icon(
-                                Icons.folder_open_outlined,
-                                size: 16,
-                              ),
-                              label: Text(S.of(context).browseDirectory),
-                              style: TextButton.styleFrom(
-                                foregroundColor: AppColors.accentOf(context),
-                                textStyle: const TextStyle(fontSize: 12),
-                              ),
-                            ),
-                          ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _field(
-                    label: S.of(context).webDavAuthMethod,
-                    child: SegmentedButton<NasAuthMethod>(
-                      segments: [
-                        ButtonSegment(
-                          value: NasAuthMethod.basic,
-                          label: Text(S.of(context).webDavBasicAuth),
-                          icon: const Icon(Icons.password_outlined, size: 16),
-                        ),
-                        ButtonSegment(
-                          value: NasAuthMethod.bearer,
-                          label: Text(S.of(context).webDavBearerAuth),
-                          icon: const Icon(Icons.key_outlined, size: 16),
-                        ),
-                      ],
-                      selected: {_webDavAuth},
-                      onSelectionChanged: _busy
-                          ? null
-                          : (selection) =>
-                                setState(() => _webDavAuth = selection.first),
-                      showSelectedIcon: false,
-                      style: ButtonStyle(
-                        visualDensity: VisualDensity.compact,
-                        textStyle: WidgetStatePropertyAll(
-                          TextStyle(fontSize: 12, color: on),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (!_isWebDav || _webDavAuth == NasAuthMethod.basic) ...[
-                  _field(
-                    label: kind == SelfHostedKind.plex
-                        ? S.of(context).usernameOptional
-                        : S.of(context).username,
-                    child: TextField(
-                      controller: _usernameController,
-                      enabled: !_busy,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      style: TextStyle(color: on, fontSize: 14),
-                      decoration: _decoration(
-                        hint: kind == SelfHostedKind.plex
-                            ? S.of(context).plexAccountHint
-                            : S.of(context).serverLoginName,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                _field(
-                  label: _isWebDav && _webDavAuth == NasAuthMethod.bearer
-                      ? S.of(context).webDavBearerAuth
-                      : kind == SelfHostedKind.plex
-                      ? S.of(context).passwordOrToken
-                      : S.of(context).password,
-                  child: TextField(
-                    controller: _passwordController,
-                    enabled: !_busy,
-                    obscureText: _obscurePassword,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    style: TextStyle(color: on, fontSize: 14),
-                    decoration:
-                        _decoration(
-                          hint: connected
-                              ? S.of(context).passwordSaved
-                              : _isWebDav && _webDavAuth == NasAuthMethod.bearer
-                              ? S.of(context).webDavTokenHint
-                              : kind == SelfHostedKind.plex
-                              ? S.of(context).passwordOrPlexToken
-                              : S.of(context).serverPassword,
-                        ).copyWith(
-                          suffixIcon: FxIconButton(
-                            tooltip: _obscurePassword
-                                ? S.of(context).showPassword
-                                : S.of(context).hidePassword,
-                            icon: Icon(
-                              _obscurePassword
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                              size: 18,
-                              color: muted,
-                            ),
-                            onPressed: () => setState(
-                              () => _obscurePassword = !_obscurePassword,
-                            ),
-                          ),
-                        ),
-                  ),
-                ),
-                if (kind == SelfHostedKind.plex) ...[
-                  const SizedBox(height: 6),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: _busy ? null : _loginWithPlex,
-                      icon: const Icon(Icons.login_outlined, size: 16),
-                      label: Text(
-                        S.of(context).plexPinLogin,
-                        style: const TextStyle(fontSize: 13),
-                      ),
-                    ),
-                  ),
-                ],
-                if (kind == SelfHostedKind.subsonic) ...[
-                  const SizedBox(height: 8),
-                  GlassSurface(
+          Stack(
+            children: [
+              // Keep both glass panels in the viewport's render pass. The
+              // nested panel would otherwise sample an offscreen texture
+              // whose origin shifts as the outer form scrolls out of view.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: GlassSurface(
                     style: AppGlassStyle.regular,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(18),
                     border: Border.fromBorderSide(
                       AppGlass.hairline(context, emphasized: false),
                     ),
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                S.of(context).legacyAuth,
-                                style: TextStyle(
-                                  color: on,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+              Material(
+                type: MaterialType.transparency,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final option in SelfHostedKind.values)
+                            KoyzeChoicePill(
+                              label: option.chipLabel,
+                              icon: option.icon,
+                              selected: kind == option,
+                              onPressed: _busy
+                                  ? null
+                                  : () => _selectKind(option),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        kind.intro,
+                        style: TextStyle(
+                          color: muted,
+                          fontSize: 13,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              S.of(context).savedServers,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: _busy ? null : _addServer,
+                            icon: const Icon(Icons.add, size: 16),
+                            label: Text(
+                              S.of(context).addServer,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              minimumSize: const Size(0, 30),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (savedServers.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            S.of(context).noServersYet,
+                            style: TextStyle(color: muted, fontSize: 12),
+                          ),
+                        )
+                      else
+                        for (final server in savedServers)
+                          _serverTile(context, server, currentBaseUrl),
+                      const SizedBox(height: 12),
+                      _field(
+                        label: S.of(context).serverAddress,
+                        child: TextField(
+                          controller: _urlController,
+                          focusNode: _urlFocus,
+                          enabled: !_busy,
+                          keyboardType: desktopSafeKeyboardType(
+                            TextInputType.url,
+                          ),
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          style: TextStyle(color: on, fontSize: 14),
+                          decoration: _decoration(hint: kind.urlHint),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (_isWebDav) ...[
+                        _field(
+                          label: S.of(context).webDavRootPath,
+                          child: TextField(
+                            controller: _rootPathController,
+                            enabled: !_busy,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            style: TextStyle(color: on, fontSize: 14),
+                            decoration:
+                                _decoration(
+                                  hint: S.of(context).webDavRootPathHint,
+                                ).copyWith(
+                                  suffixIcon: TextButton.icon(
+                                    onPressed: _busy ? null : _browseWebDavRoot,
+                                    icon: const Icon(
+                                      Icons.folder_open_outlined,
+                                      size: 16,
+                                    ),
+                                    label: Text(S.of(context).browseDirectory),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: AppColors.accentOf(
+                                        context,
+                                      ),
+                                      textStyle: const TextStyle(fontSize: 12),
+                                    ),
+                                  ),
+                                ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _field(
+                          label: S.of(context).webDavAuthMethod,
+                          child: SegmentedButton<NasAuthMethod>(
+                            segments: [
+                              ButtonSegment(
+                                value: NasAuthMethod.basic,
+                                label: Text(S.of(context).webDavBasicAuth),
+                                icon: const Icon(
+                                  Icons.password_outlined,
+                                  size: 16,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                S.of(context).legacyAuthHint,
-                                style: TextStyle(color: muted, fontSize: 11),
+                              ButtonSegment(
+                                value: NasAuthMethod.bearer,
+                                label: Text(S.of(context).webDavBearerAuth),
+                                icon: const Icon(Icons.key_outlined, size: 16),
+                              ),
+                            ],
+                            selected: {_webDavAuth},
+                            onSelectionChanged: _busy
+                                ? null
+                                : (selection) => setState(
+                                    () => _webDavAuth = selection.first,
+                                  ),
+                            showSelectedIcon: false,
+                            style: ButtonStyle(
+                              visualDensity: VisualDensity.compact,
+                              textStyle: WidgetStatePropertyAll(
+                                TextStyle(fontSize: 12, color: on),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      if (!_isWebDav || _webDavAuth == NasAuthMethod.basic) ...[
+                        _field(
+                          label: kind == SelfHostedKind.plex
+                              ? S.of(context).usernameOptional
+                              : S.of(context).username,
+                          child: TextField(
+                            controller: _usernameController,
+                            enabled: !_busy,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            style: TextStyle(color: on, fontSize: 14),
+                            decoration: _decoration(
+                              hint: kind == SelfHostedKind.plex
+                                  ? S.of(context).plexAccountHint
+                                  : S.of(context).serverLoginName,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      _field(
+                        label: _isWebDav && _webDavAuth == NasAuthMethod.bearer
+                            ? S.of(context).webDavBearerAuth
+                            : kind == SelfHostedKind.plex
+                            ? S.of(context).passwordOrToken
+                            : S.of(context).password,
+                        child: TextField(
+                          controller: _passwordController,
+                          enabled: !_busy,
+                          obscureText: _obscurePassword,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          style: TextStyle(color: on, fontSize: 14),
+                          decoration:
+                              _decoration(
+                                hint: connected
+                                    ? S.of(context).passwordSaved
+                                    : _isWebDav &&
+                                          _webDavAuth == NasAuthMethod.bearer
+                                    ? S.of(context).webDavTokenHint
+                                    : kind == SelfHostedKind.plex
+                                    ? S.of(context).passwordOrPlexToken
+                                    : S.of(context).serverPassword,
+                              ).copyWith(
+                                suffixIcon: FxIconButton(
+                                  tooltip: _obscurePassword
+                                      ? S.of(context).showPassword
+                                      : S.of(context).hidePassword,
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                    size: 18,
+                                    color: muted,
+                                  ),
+                                  onPressed: () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
+                                ),
+                              ),
+                        ),
+                      ),
+                      if (kind == SelfHostedKind.plex) ...[
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: _busy ? null : _loginWithPlex,
+                            icon: const Icon(Icons.login_outlined, size: 16),
+                            label: Text(
+                              S.of(context).plexPinLogin,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (kind == SelfHostedKind.subsonic) ...[
+                        const SizedBox(height: 8),
+                        GlassSurface(
+                          style: AppGlassStyle.regular,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.fromBorderSide(
+                            AppGlass.hairline(context, emphasized: false),
+                          ),
+                          padding: const EdgeInsets.all(12),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      S.of(context).legacyAuth,
+                                      style: TextStyle(
+                                        color: on,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      S.of(context).legacyAuthHint,
+                                      style: TextStyle(
+                                        color: muted,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              FxSwitch(
+                                value: _legacyAuth,
+                                onChanged: _busy
+                                    ? null
+                                    : (value) =>
+                                          setState(() => _legacyAuth = value),
                               ),
                             ],
                           ),
                         ),
-                        FxSwitch(
-                          value: _legacyAuth,
-                          onChanged: _busy
-                              ? null
-                              : (value) => setState(() => _legacyAuth = value),
-                        ),
                       ],
-                    ),
-                  ),
-                ],
-                if (_supportsTranscoding) ...[
-                  const SizedBox(height: 12),
-                  _field(
-                    label: S.of(context).streamQuality,
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final quality in kNasQualityOptions)
-                          KoyzeChoicePill(
-                            label: _qualityLabel(context, quality),
-                            selected: currentQuality == quality,
-                            onPressed: _busy
-                                ? null
-                                : () => _setQuality(quality),
+                      if (_supportsTranscoding) ...[
+                        const SizedBox(height: 12),
+                        _field(
+                          label: S.of(context).streamQuality,
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final quality in kNasQualityOptions)
+                                KoyzeChoicePill(
+                                  label: _qualityLabel(context, quality),
+                                  selected: currentQuality == quality,
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _setQuality(quality),
+                                ),
+                            ],
                           ),
+                        ),
                       ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _busy ? null : _connect,
-                  child: _busy
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: AppLoadingIndicator(strokeWidth: 2),
-                        )
-                      : Text(
-                          connected
-                              ? S.of(context).reconnect
-                              : S.of(context).connect,
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: _busy ? null : _connect,
+                        child: _busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: AppLoadingIndicator(strokeWidth: 2),
+                              )
+                            : Text(
+                                connected
+                                    ? S.of(context).reconnect
+                                    : S.of(context).connect,
+                              ),
+                      ),
+                      if (connected) ...[
+                        const SizedBox(height: 8),
+                        OutlinedButton(
+                          onPressed: _busy ? null : _disconnect,
+                          child: Text(S.of(context).disconnect),
                         ),
+                        const SizedBox(height: 16),
+                        Text(
+                          S
+                              .of(context)
+                              .currentConnection(
+                                kind.title,
+                                hostLabel,
+                                username.isEmpty ? null : username,
+                              ),
+                          style: TextStyle(color: muted, fontSize: 12),
+                        ),
+                        if (_isWebDav) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            '${S.of(context).webDavRootPath}: ${nasConfig?.rootPath ?? '/'}'
+                            ' · ${S.of(context).webDavAuthMethod}: '
+                            '${(nasConfig?.authMethod ?? NasAuthMethod.basic) == NasAuthMethod.bearer ? S.of(context).webDavBearerAuth : S.of(context).webDavBasicAuth}',
+                            style: TextStyle(color: muted, fontSize: 12),
+                          ),
+                        ],
+                      ],
+                    ],
+                  ),
                 ),
-                if (connected) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: _busy ? null : _disconnect,
-                    child: Text(S.of(context).disconnect),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    S
-                        .of(context)
-                        .currentConnection(
-                          kind.title,
-                          hostLabel,
-                          username.isEmpty ? null : username,
-                        ),
-                    style: TextStyle(color: muted, fontSize: 12),
-                  ),
-                  if (_isWebDav) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      '${S.of(context).webDavRootPath}: ${nasConfig?.rootPath ?? '/'}'
-                      ' · ${S.of(context).webDavAuthMethod}: '
-                      '${(nasConfig?.authMethod ?? NasAuthMethod.basic) == NasAuthMethod.bearer ? S.of(context).webDavBearerAuth : S.of(context).webDavBasicAuth}',
-                      style: TextStyle(color: muted, fontSize: 12),
-                    ),
-                  ],
-                ],
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),

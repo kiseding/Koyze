@@ -4,18 +4,16 @@ import 'package:koyze/l10n/app_strings.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../../../core/widgets/adaptive_song_list.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/artwork_image.dart';
-import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/fx_icon_button.dart';
-import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../download/presentation/download_provider.dart';
-import '../../settings/presentation/settings_provider.dart';
-import '../../nas/domain/nas_library_groups.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
+import '../../settings/presentation/settings_provider.dart';
+import '../domain/nas_library_groups.dart';
+import 'nas_library_screen.dart';
 
 /// 专辑 / 艺术家 / 文件夹的详情页。三者结构一样，只是标题和来源不同。
 class NasCollectionScreen extends ConsumerWidget {
@@ -48,10 +46,11 @@ class NasCollectionScreen extends ConsumerWidget {
         ],
       ),
       extendBodyBehindAppBar: true,
-      body: KoyzeAppBarBody(
-        child: Column(
-          children: [
-            Padding(
+      body: NasLibraryScrollView(
+        semanticChildCount: songs.length,
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: Row(
                 children: [
@@ -118,52 +117,13 @@ class NasCollectionScreen extends ConsumerWidget {
                 ],
               ),
             ),
-            Expanded(
-              child: AdaptiveSongList.builder(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 32),
-                landscapeItemExtent: 82,
-                itemCount: songs.length,
-                itemBuilder: (context, index) {
-                  final song = songs[index];
-                  return ListTile(
-                    onTap: () => _play(ref, songs, index),
-                    leading: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: song.artwork == null || song.artwork!.isEmpty
-                            ? Icon(Icons.music_note, color: muted)
-                            : ArtworkImage(
-                                song.artwork!,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) =>
-                                    Icon(Icons.music_note, color: muted),
-                              ),
-                      ),
-                    ),
-                    title: Text(
-                      song.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: on, fontSize: 14),
-                    ),
-                    subtitle: Text(
-                      [
-                        if (song.singer.trim().isNotEmpty) song.singer,
-                        if (song.album.trim().isNotEmpty) song.album,
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: muted, fontSize: 12),
-                    ),
-                    trailing: FavoriteButton(song: song),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
+          ),
+          NasSongSliver(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 32),
+            songs: songs,
+            onPlay: (index) => _play(ref, songs, index),
+          ),
+        ],
       ),
     );
   }

@@ -1104,7 +1104,8 @@ class _CardRevealTransitionState extends State<_CardRevealTransition> {
             : !dismissing && widget.sourceSnapshot != null
             ? ((t - 0.8) / 0.2).clamp(0.0, 1.0)
             : 0.0;
-        const radius = 18.0;
+        // 全屏时与根 Tab 一样铺到屏幕四角；只有缩回卡片的途中需要圆角。
+        final radius = 18.0 * t;
         // 收拢页先在自己的画布上完成玻璃采样，再把整个画面淡出。
         // 否则子页面的 BackdropFilter 可能读到下层已绘制的 Tab 栏底缘。
         // 真正落点的快照单独绘制，不进入这张供玻璃采样的画布。
@@ -1132,8 +1133,9 @@ class _CardRevealTransitionState extends State<_CardRevealTransition> {
             Positioned.fromRect(
               rect: currentRect,
               child: ClipRRect(
+                key: const ValueKey('card-reveal-window'),
                 borderRadius: BorderRadius.circular(radius),
-                clipBehavior: Clip.antiAlias,
+                clipBehavior: radius == 0 ? Clip.none : Clip.antiAlias,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [

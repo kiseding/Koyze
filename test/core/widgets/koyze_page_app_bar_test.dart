@@ -220,16 +220,6 @@ void main() {
     }
   });
 
-  group('详情页沿用全屏标题栏布局', () {
-    test('专辑详情页开启 extendBodyBehindAppBar 并让出统一顶部 inset', () {
-      final source = readSourceOrFail(
-        'lib/features/search/presentation/album_detail_screen.dart',
-      );
-      expect(source.contains('extendBodyBehindAppBar: true,'), isTrue);
-      expect(source.contains('body: KoyzeAppBarBody('), isTrue);
-    });
-  });
-
   group('设置子页不再各自实现标题栏', () {
     for (final entry in _pageSources.entries) {
       test('${entry.key} 使用共享标题栏', () {

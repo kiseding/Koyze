@@ -98,14 +98,30 @@ class GlassBackdrop extends StatelessWidget {
     final liquidRadius = radius;
     if (liquidRadius != null && GlassEffectConfig.liquidGlass) {
       // 液态玻璃自带折射，不采样就什么都没有，因此不看 allowBlur。
-      return LiquidGlassBackdrop(
+      final separateFrost = bottomEdgeOnly && allowBlur && sigma > 0;
+      final liquid = LiquidGlassBackdrop(
         radius: liquidRadius,
-        frost: GlassEffectConfig.liquidFrost(sigma),
+        frost: bottomEdgeOnly ? 0 : GlassEffectConfig.liquidFrost(sigma),
         legible: legible,
         opacity: opacity,
         bottomEdgeOnly: bottomEdgeOnly,
         shareBackdrop: shareBackdrop,
         child: child,
+      );
+      if (!separateFrost) return liquid;
+      // Some Impeller backends lose the blur when it is composed inside a
+      // runtime filter. Paint it first so the liquid edge samples the result.
+      return Stack(
+        fit: StackFit.passthrough,
+        children: [
+          Positioned.fill(
+            child: BackdropFilter(
+              filterConfig: _resolveConfig(),
+              child: const SizedBox.expand(),
+            ),
+          ),
+          liquid,
+        ],
       );
     }
 

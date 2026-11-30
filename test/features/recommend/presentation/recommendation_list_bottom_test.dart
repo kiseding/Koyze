@@ -9,16 +9,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/core/theme/app_theme.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/player/presentation/player_provider.dart';
+import 'package:koyze/features/recommend/data/recommendation_tuning_store.dart';
 import 'package:koyze/features/recommend/domain/recommendation_engine.dart';
+import 'package:koyze/features/recommend/domain/recommendation_tuning.dart';
 import 'package:koyze/features/recommend/presentation/recommendation_provider.dart';
 import 'package:koyze/features/recommend/presentation/recommendation_screen.dart';
 import 'package:koyze/l10n/generated/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// iPhone 16 Pro：402×874 逻辑像素，底部手势条 34。
 const Size _screen = Size(402, 874);
+const double _safeTop = 62;
 const double _safeBottom = 34;
 
 List<RecommendedSong> _songs(int count) {
@@ -39,17 +44,35 @@ List<RecommendedSong> _songs(int count) {
   ];
 }
 
-Future<void> _pumpScreen(WidgetTester tester, {int count = 12}) async {
+Future<void> _pumpScreen(
+  WidgetTester tester, {
+  int count = 12,
+  RecommendationTuning tuning = RecommendationTuning.empty,
+}) async {
   tester.view.physicalSize = _screen * 3;
   tester.view.devicePixelRatio = 3.0;
-  tester.view.padding = const FakeViewPadding(bottom: _safeBottom * 3);
-  tester.view.viewPadding = const FakeViewPadding(bottom: _safeBottom * 3);
+  const padding = FakeViewPadding(top: _safeTop * 3, bottom: _safeBottom * 3);
+  tester.view.padding = padding;
+  tester.view.viewPadding = padding;
   addTearDown(tester.view.reset);
+  SharedPreferences.setMockInitialValues({});
+  final storage = StorageService.forTesting(
+    await SharedPreferences.getInstance(),
+  );
+  if (tuning.isNotEmpty) {
+    await storage.setJson(
+      RecommendationTuningStore.storageKey,
+      tuning.toJson(),
+    );
+  }
 
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         currentMusicProvider.overrideWithValue(null),
+        recommendationTuningProvider.overrideWith(
+          () => RecommendationTuningNotifier(storage: () async => storage),
+        ),
         recommendationProvider.overrideWith(
           () => RecommendationNotifier(loader: () async => _songs(count)),
         ),
@@ -80,6 +103,26 @@ void main() {
           'KoyzeAppBarBody 已经让出栏高，列表 padding 又让了一次，'
           '「猜你喜欢」顶部会凭空多空一个工具栏',
     );
+  });
+
+  testWidgets('有 AI 调校条时，列表和刷新指示器都避开完整顶栏', (tester) async {
+    await _pumpScreen(
+      tester,
+      tuning: const RecommendationTuning(focus: '多来点粤语老歌'),
+    );
+
+    expect(find.textContaining('AI 调整过这份推荐'), findsOneWidget);
+    final appBarBottom = tester.getRect(find.byType(AppBar)).bottom;
+    final first = tester.getRect(find.byType(ListTile).first);
+    final refresh = tester.widget<RefreshIndicator>(
+      find.byType(RefreshIndicator),
+    );
+    final viewport = tester.getRect(find.byType(Viewport));
+
+    expect(first.top - appBarBottom, moreOrLessEquals(8, epsilon: 0.5));
+    expect(refresh.edgeOffset, moreOrLessEquals(appBarBottom, epsilon: 0.5));
+    expect(viewport.top, 0);
+    expect(viewport.bottom, _screen.height);
   });
 
   testWidgets('滚动视口从屏幕顶开始，内容能钻到标题栏背后', (tester) async {

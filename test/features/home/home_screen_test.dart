@@ -107,8 +107,13 @@ void main() {
       expect(search, contains('autofocusDelay'));
       expect(search, contains('Timer(delay'));
       // 面板靠下滑关闭，输入行左侧不再挂返回箭头；提交交给右侧的「搜索」胶囊。
+      // 独立整页由标题栏的返回键退出，输入行里改成行内提交，不再出现「取消」。
       expect(controls, isNot(contains('Icons.arrow_back_rounded')));
-      expect(search, contains('onCancel: trailing'));
+      expect(
+        search,
+        contains('onCancel: widget.embedded ? _submitCurrentQuery : null'),
+      );
+      expect(search, contains('inlineSubmit: !widget.embedded'));
       expect(search, contains('_submitCurrentQuery'));
       expect(sheet, contains('liveSearch: true'));
       expect(search, contains('Timer(const Duration(milliseconds: 250)'));

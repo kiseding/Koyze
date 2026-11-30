@@ -4,7 +4,6 @@ import '../motion/motion_tokens.dart';
 import '../performance/low_memory.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
-import '../theme/effect_policy.dart';
 
 /// Koyze 的模态语言：一层压暗 + 一块浮在上面的玻璃面板。
 ///
@@ -62,9 +61,6 @@ Future<T?> showKoyzeDialog<T>({
       return AnimatedBuilder(
         animation: pop,
         builder: (context, _) {
-          // A retained backdrop needs new screen-space bounds on each scale
-          // tick, including the final frame when the transform disappears.
-          GlassScrollActivity.positionChanged();
           final t = pop.value;
           final f = veil.value.clamp(0.0, 1.0);
           return Stack(

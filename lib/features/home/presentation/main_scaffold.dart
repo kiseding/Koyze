@@ -378,9 +378,6 @@ class SwipeBranchContainerState extends State<SwipeBranchContainer>
   void _syncDragProgress() {
     if (_count == 0 || rootBranchDragPosition.value == _position) return;
     rootBranchDragPosition.value = _position;
-    // A retained page layer can move without repainting its children. Refresh
-    // the glass coordinates in the same frame as the new tab offset.
-    GlassScrollActivity.positionChanged();
   }
 
   /// 用弹簧把坐标收向 [end]，[velocity] 是换算成「页/秒」的松手速度。

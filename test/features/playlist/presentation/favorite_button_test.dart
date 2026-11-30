@@ -112,7 +112,7 @@ void main() {
     // 顶栏固定在根壳层里，页面只发布标题和动作——切 tab 时栏不跟着页面走。
     expect(source, contains('RootHeaderPublisher('));
     expect(source, contains('index: 1'));
-    expect(source, contains('title: S.of(context).charts'));
+    expect(source, contains('title: s.charts'));
     expect(source, isNot(contains('FrostedTabHeader(')));
     expect(source, contains('FrostedTabHeader.extent(context)'));
     expect(source, contains('Positioned.fill('));

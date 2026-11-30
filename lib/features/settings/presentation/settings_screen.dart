@@ -19,6 +19,8 @@ import '../../../core/theme/app_themes.dart';
 import '../../../core/theme/cover_palette_provider.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/frosted_tab_header.dart';
+import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 import '../../../core/widgets/sleep_timer_sheet.dart';
@@ -61,9 +63,14 @@ final settingsDeviceIdProvider = FutureProvider<String>((ref) async {
 });
 
 class SettingsScreen extends ConsumerStatefulWidget {
-  const SettingsScreen({super.key, this.initialAction});
+  const SettingsScreen({
+    super.key,
+    this.initialAction,
+    this.standalone = false,
+  });
 
   final String? initialAction;
+  final bool standalone;
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
@@ -141,6 +148,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final isLandscapeShell = RootShellLayout.usesSideNavigationOf(context);
     final sections = _buildSections(context, ref, s);
+    final searchIcon = _searching ? Icons.close_rounded : Icons.search_rounded;
+    final searchLabel = _searching ? s.cancel : s.settingsSearch;
+    void toggleSearch() => setState(() => _searching = !_searching);
 
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
@@ -149,80 +159,100 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         // so its inline search layer can use the reduced viewport.
         resizeToAvoidBottomInset: true,
         backgroundColor: Colors.transparent,
-        body: Stack(
-          children: [
-            ShellContentFrame(
-              // 这里**不要**再给整个 ListView 套 RepaintBoundary：那是把整页
-              // 内容包成一个整屏高的超大图层，滚动时必然撑爆栅格缓存，等于
-              // 每帧全页重画。分层交给下面的卡片（一卡一层）。
-              child: _SettingsScrollList(
-                // 每张分区卡片一层，而不是「每一行一层」。别改回行级边界。
-                //
-                // 这里踩过一次坑：曾经为了避开「整张卡太大、栅格缓存装不下」
-                // 而把边界下沉到每一行（配合 `addRepaintBoundaries: false`
-                // 手工包），结果正好相反——一屏十几行就是十几层，每层都要
-                // 各自分配、缓存、上传一层纹理，合成开销压过了省下的重绘。
-                //
-                // 注意：当初支撑这个判断的「掉帧 47~56%」是**旧指标算错的**
-                // （当时用 build+raster 之和判超预算，而这两条是并行的流水线，
-                // 相加会系统性虚报，见 performance_monitor 里的说明）。排除
-                // 那批数据之后，行级与卡级边界的差异并没有那么悬殊。
-                //
-                // 保留卡级分层是因为它同时满足三件事：图层数量少、单层面积
-                // 有界、卡片底色/圆角/边线/分隔线画在同一层里不会出现拼缝；
-                // 这不是「靠数字证明的最优解」，而是权衡后的稳定选择。
-                //
-                // 首滑那一下的 110ms 单帧不靠改分层解决，见
-                // [_SettingsScrollList] 里的分帧预热。
-                padding: EdgeInsets.only(
-                  top: isLandscapeShell ? 0 : FrostedTabHeader.extent(context),
-                  bottom: RootShellLayout.obscuredBottomOf(context),
-                ),
-                children: [
-                  for (final section in sections)
-                    // 一张卡一层：卡片底色、圆角、边线、分隔线和里面的
-                    // 所有行一起进这一个图层。不要下沉到行级（原因见上）。
-                    RepaintBoundary(
-                      child: SettingsSectionCard(
-                        title: section.title,
-                        children: [
-                          for (final leadIn in section.leadIn) leadIn,
-                          for (final entry in section.entries)
-                            _buildEntry(context, entry),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 40),
+        extendBodyBehindAppBar: widget.standalone,
+        appBar: widget.standalone
+            ? KoyzePageAppBar(
+                title: s.settings,
+                actions: [
+                  IconButton(
+                    icon: Icon(searchIcon),
+                    tooltip: searchLabel,
+                    onPressed: toggleSearch,
+                  ),
                 ],
-              ),
-            ),
-            if (_searching)
-              Positioned.fill(
-                child: SettingsSearchLayer(
-                  sections: sections,
-                  topInset: isLandscapeShell
-                      ? 0
-                      : FrostedTabHeader.extent(context),
-                  bottomInset: RootShellLayout.obscuredBottomOf(context),
-                  keyboardVisible: keyboardVisible,
-                  onClose: () => setState(() => _searching = false),
-                  onActivate: _activateFromSearch,
+              )
+            : null,
+        body: Builder(
+          builder: (bodyContext) {
+            final topInset = widget.standalone
+                ? koyzeAppBarExtent(bodyContext)
+                : (isLandscapeShell ? 0.0 : FrostedTabHeader.extent(context));
+            final bottomInset = widget.standalone
+                ? MediaQuery.paddingOf(bodyContext).bottom
+                : RootShellLayout.obscuredBottomOf(context);
+            return Stack(
+              children: [
+                ShellContentFrame(
+                  // 这里**不要**再给整个 ListView 套 RepaintBoundary：那是把整页
+                  // 内容包成一个整屏高的超大图层，滚动时必然撑爆栅格缓存，等于
+                  // 每帧全页重画。分层交给下面的卡片（一卡一层）。
+                  child: _SettingsScrollList(
+                    // 每张分区卡片一层，而不是「每一行一层」。别改回行级边界。
+                    //
+                    // 这里踩过一次坑：曾经为了避开「整张卡太大、栅格缓存装不下」
+                    // 而把边界下沉到每一行（配合 `addRepaintBoundaries: false`
+                    // 手工包），结果正好相反——一屏十几行就是十几层，每层都要
+                    // 各自分配、缓存、上传一层纹理，合成开销压过了省下的重绘。
+                    //
+                    // 注意：当初支撑这个判断的「掉帧 47~56%」是**旧指标算错的**
+                    // （当时用 build+raster 之和判超预算，而这两条是并行的流水线，
+                    // 相加会系统性虚报，见 performance_monitor 里的说明）。排除
+                    // 那批数据之后，行级与卡级边界的差异并没有那么悬殊。
+                    //
+                    // 保留卡级分层是因为它同时满足三件事：图层数量少、单层面积
+                    // 有界、卡片底色/圆角/边线/分隔线画在同一层里不会出现拼缝；
+                    // 这不是「靠数字证明的最优解」，而是权衡后的稳定选择。
+                    //
+                    // 首滑那一下的 110ms 单帧不靠改分层解决，见
+                    // [_SettingsScrollList] 里的分帧预热。
+                    padding: EdgeInsets.only(
+                      top: topInset,
+                      bottom: bottomInset,
+                    ),
+                    children: [
+                      for (final section in sections)
+                        // 一张卡一层：卡片底色、圆角、边线、分隔线和里面的
+                        // 所有行一起进这一个图层。不要下沉到行级（原因见上）。
+                        RepaintBoundary(
+                          child: SettingsSectionCard(
+                            title: section.title,
+                            children: [
+                              for (final leadIn in section.leadIn) leadIn,
+                              for (final entry in section.entries)
+                                _buildEntry(context, entry),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 40),
+                    ],
+                  ),
                 ),
-              ),
-            // 标题和右上角的搜索入口都交给根壳层：切 tab 时栏原地不动，
-            // 只有文字和按钮换位置。
-            RootHeaderPublisher(
-              index: 3,
-              title: s.settings,
-              actions: [
-                FrostedHeaderButton(
-                  icon: _searching ? Icons.close_rounded : Icons.search_rounded,
-                  semanticLabel: _searching ? s.cancel : s.settingsSearch,
-                  onTap: () => setState(() => _searching = !_searching),
-                ),
+                if (_searching)
+                  Positioned.fill(
+                    child: SettingsSearchLayer(
+                      sections: sections,
+                      topInset: topInset,
+                      bottomInset: bottomInset,
+                      keyboardVisible: keyboardVisible,
+                      onClose: () => setState(() => _searching = false),
+                      onActivate: _activateFromSearch,
+                    ),
+                  ),
+                if (!widget.standalone)
+                  RootHeaderPublisher(
+                    index: 3,
+                    title: s.settings,
+                    actions: [
+                      FrostedHeaderButton(
+                        icon: searchIcon,
+                        semanticLabel: searchLabel,
+                        onTap: toggleSearch,
+                      ),
+                    ],
+                  ),
               ],
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

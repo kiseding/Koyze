@@ -75,7 +75,10 @@ class LeaderboardSettingsSheet extends ConsumerWidget {
 /// 弹窗与独立页面共用这一块，两者只是外壳不同；分成两套实现的话，
 /// 同一个开关在弹窗里和页面里的行为迟早会分叉。
 class LeaderboardSettingsView extends ConsumerStatefulWidget {
-  const LeaderboardSettingsView({super.key});
+  const LeaderboardSettingsView({super.key, this.scrollUnderAppBar = false});
+
+  /// 独立页的滚动视口延伸到标题栏背后，弹窗则只滚动榜单。
+  final bool scrollUnderAppBar;
 
   @override
   ConsumerState<LeaderboardSettingsView> createState() =>
@@ -84,6 +87,9 @@ class LeaderboardSettingsView extends ConsumerStatefulWidget {
 
 class _LeaderboardSettingsViewState
     extends ConsumerState<LeaderboardSettingsView> {
+  static const _panelPadding = EdgeInsets.fromLTRB(16, 0, 16, 16);
+  static const _pageTopGap = 4.0;
+
   /// 当前查看的平台。为空时落到第一个平台——布局数据是异步加载的，
   /// 首帧还拿不到平台列表，不能把默认值写死在初始化里。
   String? _platform;
@@ -119,55 +125,88 @@ class _LeaderboardSettingsViewState
     final data = _LeaderboardSettingsData.from(categories, layout);
 
     if (categories.isEmpty) {
-      if (categoriesAsync.hasError) {
-        return Center(
-          child: Text(
-            S.of(context).loadSongsFailed,
-            style: TextStyle(color: AppColors.mutedText(context)),
-          ),
-        );
-      }
-      if (categoriesAsync.isLoading) {
-        return Center(
-          child: SizedBox(
-            width: 24,
-            height: 24,
-            child: AppLoadingIndicator(
-              strokeWidth: 2,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                AppColors.accentOf(context),
-              ),
+      final Widget status;
+      if (categoriesAsync.isLoading && !categoriesAsync.hasError) {
+        status = SizedBox(
+          width: 24,
+          height: 24,
+          child: AppLoadingIndicator(
+            strokeWidth: 2,
+            valueColor: AlwaysStoppedAnimation<Color>(
+              AppColors.accentOf(context),
             ),
           ),
         );
-      }
-      return Center(
-        child: Text(
-          S.of(context).noChartData,
+      } else {
+        status = Text(
+          categoriesAsync.hasError
+              ? S.of(context).loadSongsFailed
+              : S.of(context).noChartData,
           style: TextStyle(color: AppColors.mutedText(context)),
-        ),
-      );
+        );
+      }
+      final emptyState = Center(child: status);
+      return widget.scrollUnderAppBar
+          ? KoyzeAppBarBody(extra: _pageTopGap, child: emptyState)
+          : emptyState;
     }
 
     final selected = data.platforms.contains(_platform)
         ? _platform!
         : data.platforms.first;
+    final tabs = Padding(
+      padding: EdgeInsets.only(
+        top: 2 + (widget.scrollUnderAppBar ? _pageTopGap : 0),
+        bottom: 10,
+      ),
+      child: _PlatformTabs(
+        data: data,
+        selected: selected,
+        onSelect: (platform) => setState(() => _platform = platform),
+      ),
+    );
+    final panel = _buildPlatformPanel(context, data, selected);
+
+    if (widget.scrollUnderAppBar) {
+      return CustomScrollView(
+        semanticChildCount: panel.estimatedChildCount,
+        slivers: [
+          PinnedHeaderSliver(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 顶栏空间留在滚动视口内，只给平台标签铺底色。
+                SizedBox(height: koyzeAppBarExtent(context)),
+                ColoredBox(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  child: tabs,
+                ),
+              ],
+            ),
+          ),
+          SliverPadding(
+            padding: _panelPadding,
+            sliver: SliverList(delegate: panel),
+          ),
+        ],
+      );
+    }
 
     return Column(
       children: [
-        const SizedBox(height: 2),
-        _PlatformTabs(
-          data: data,
-          selected: selected,
-          onSelect: (platform) => setState(() => _platform = platform),
+        tabs,
+        Expanded(
+          child: ListView.custom(
+            padding: _panelPadding,
+            childrenDelegate: panel,
+            semanticChildCount: panel.estimatedChildCount,
+          ),
         ),
-        const SizedBox(height: 10),
-        Expanded(child: _buildPlatformPanel(context, data, selected)),
       ],
     );
   }
 
-  Widget _buildPlatformPanel(
+  SliverChildListDelegate _buildPlatformPanel(
     BuildContext context,
     _LeaderboardSettingsData data,
     String platform,
@@ -181,155 +220,143 @@ class _LeaderboardSettingsViewState
     final notifier = ref.read(leaderboardLayoutProvider.notifier);
     final muted = AppColors.mutedText(context);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(13, 11, 10, 11),
-          decoration: BoxDecoration(
-            color: AppColors.fill(context),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: AppColors.cardBorder(context),
-              width: 0.6,
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.13),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(_platformIcon(platform), color: color, size: 20),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      S.of(context).platformName(platform),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                        color: AppColors.onScaffold(context),
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      S
-                          .of(context)
-                          .chartVisibilityRatio(visible, charts.length),
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.2,
-                        color: muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              FxSwitch(
-                value: !platformHidden,
-                accent: color,
-                onChanged: (enabled) =>
-                    notifier.setPlatformVisible(platform, enabled),
-              ),
-            ],
-          ),
+    return SliverChildListDelegate([
+      Container(
+        padding: const EdgeInsets.fromLTRB(13, 11, 10, 11),
+        decoration: BoxDecoration(
+          color: AppColors.fill(context),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.cardBorder(context), width: 0.6),
         ),
-        if (platformHidden) ...[
-          const SizedBox(height: 9),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Row(
-              children: [
-                Icon(Icons.visibility_off_rounded, size: 14, color: muted),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    S
-                        .of(context)
-                        .hiddenUntil(S.of(context).platformName(platform)),
-                    style: TextStyle(fontSize: 11.5, color: muted),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 10),
-        // 平台关掉时列表变成只读预览：还能看见里面有哪些榜，但点不动。
-        // 直接整块隐藏会让用户以为榜单被删了。
-        AnimatedOpacity(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          opacity: platformHidden ? 0.4 : 1,
-          child: IgnorePointer(
-            ignoring: platformHidden,
-            child: Container(
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
-                color: AppColors.fill(context),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppColors.cardBorder(context),
-                  width: 0.6,
-                ),
+                color: color.withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(12),
               ),
+              child: Icon(_platformIcon(platform), color: color, size: 20),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
               child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (var index = 0; index < charts.length; index++) ...[
-                    _CategoryVisibilityTile(
-                      category: charts[index],
-                      color: color,
-                      visible: !data.isChartHidden(charts[index].id),
-                      onChanged: (visible) {
-                        if (visible) {
-                          notifier.restoreItem('category:${charts[index].id}');
-                        } else {
-                          notifier.hideCategory(charts[index].id);
-                        }
-                      },
+                  Text(
+                    S.of(context).platformName(platform),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                      color: AppColors.onScaffold(context),
                     ),
-                    if (index < charts.length - 1)
-                      Divider(
-                        height: 1,
-                        indent: 46,
-                        endIndent: 14,
-                        color: AppColors.cardBorder(context),
-                      ),
-                  ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    S.of(context).chartVisibilityRatio(visible, charts.length),
+                    style: TextStyle(fontSize: 11.5, height: 1.2, color: muted),
+                  ),
                 ],
               ),
             ),
-          ),
+            FxSwitch(
+              value: !platformHidden,
+              accent: color,
+              onChanged: (enabled) =>
+                  notifier.setPlatformVisible(platform, enabled),
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
+      ),
+      if (platformHidden) ...[
+        const SizedBox(height: 9),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.info_outline_rounded, size: 14, color: muted),
+              Icon(Icons.visibility_off_rounded, size: 14, color: muted),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  S.of(context).chartSettingsHint,
-                  style: TextStyle(fontSize: 11.5, height: 1.35, color: muted),
+                  S
+                      .of(context)
+                      .hiddenUntil(S.of(context).platformName(platform)),
+                  style: TextStyle(fontSize: 11.5, color: muted),
                 ),
               ),
             ],
           ),
         ),
       ],
-    );
+      const SizedBox(height: 10),
+      // 平台关掉时列表变成只读预览：还能看见里面有哪些榜，但点不动。
+      // 直接整块隐藏会让用户以为榜单被删了。
+      AnimatedOpacity(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        opacity: platformHidden ? 0.4 : 1,
+        child: IgnorePointer(
+          ignoring: platformHidden,
+          child: Container(
+            decoration: BoxDecoration(
+              color: AppColors.fill(context),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: AppColors.cardBorder(context),
+                width: 0.6,
+              ),
+            ),
+            child: Column(
+              children: [
+                for (var index = 0; index < charts.length; index++) ...[
+                  _CategoryVisibilityTile(
+                    category: charts[index],
+                    color: color,
+                    visible: !data.isChartHidden(charts[index].id),
+                    onChanged: (visible) {
+                      if (visible) {
+                        notifier.restoreItem('category:${charts[index].id}');
+                      } else {
+                        notifier.hideCategory(charts[index].id);
+                      }
+                    },
+                  ),
+                  if (index < charts.length - 1)
+                    Divider(
+                      height: 1,
+                      indent: 46,
+                      endIndent: 14,
+                      color: AppColors.cardBorder(context),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.info_outline_rounded, size: 14, color: muted),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                S.of(context).chartSettingsHint,
+                style: TextStyle(fontSize: 11.5, height: 1.35, color: muted),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ]);
   }
 }
 
@@ -626,7 +653,7 @@ class LeaderboardSettingsScreen extends ConsumerWidget {
             ),
           ],
         ),
-        body: KoyzeAppBarBody(extra: 4, child: const LeaderboardSettingsView()),
+        body: const LeaderboardSettingsView(scrollUnderAppBar: true),
       ),
     );
   }

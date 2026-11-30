@@ -102,91 +102,94 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
             ),
             error: (error, _) =>
                 SafeArea(top: false, child: _buildError(context, ref, error)),
-            data: (recommendations) => RefreshIndicator(
-              color: kRecommendColor,
-              // 视口现在从屏幕顶开始（为了让内容能钻到标题栏背后），
-              // 指示器默认也会贴着屏幕顶出现，正好压在状态栏和标题上。
-              // 按栏高往下推，让它落在栏下沿——和视口被压下去时的观感一致。
-              edgeOffset: koyzeAppBarExtent(context),
-              // 手动下拉永远绕过 TTL：用户都已经做出「刷新」这个动作了，
-              // 不该再被缓存挡一次。
-              onRefresh: () =>
-                  ref.read(recommendationProvider.notifier).retry(),
-              child: recommendations.isEmpty
-                  ? _buildEmptyScrollable(context)
-                  : AdaptiveSongList.builder(
-                      padding: _listPadding(context),
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      landscapeItemExtent: 76,
-                      itemCount: recommendations.length,
-                      itemBuilder: (context, index) {
-                        final rec = recommendations[index];
-                        return ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          leading: SizedBox(
-                            width: 28,
-                            child: Consumer(
-                              builder: (context, ref, _) {
-                                final isPlaying = ref.watch(
-                                  currentMusicProvider.select(
-                                    (current) =>
-                                        current?.identityKey ==
-                                        rec.song.identityKey,
-                                  ),
-                                );
-                                if (isPlaying) {
-                                  return Icon(
-                                    Icons.play_arrow,
-                                    size: 22,
-                                    color: AppColors.accentOf(context),
+            // body 内的 MediaQuery 才包含 Scaffold 实际铺开的完整顶栏高度。
+            data: (recommendations) => Builder(
+              builder: (bodyContext) => RefreshIndicator(
+                color: kRecommendColor,
+                // 视口现在从屏幕顶开始（为了让内容能钻到标题栏背后），
+                // 指示器默认也会贴着屏幕顶出现，正好压在状态栏和标题上。
+                // 按完整栏高往下推，让它落在栏下沿。
+                edgeOffset: koyzeAppBarExtent(bodyContext),
+                // 手动下拉永远绕过 TTL：用户都已经做出「刷新」这个动作了，
+                // 不该再被缓存挡一次。
+                onRefresh: () =>
+                    ref.read(recommendationProvider.notifier).retry(),
+                child: recommendations.isEmpty
+                    ? _buildEmptyScrollable(bodyContext)
+                    : AdaptiveSongList.builder(
+                        padding: _listPadding(bodyContext),
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        landscapeItemExtent: 76,
+                        itemCount: recommendations.length,
+                        itemBuilder: (context, index) {
+                          final rec = recommendations[index];
+                          return ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            leading: SizedBox(
+                              width: 28,
+                              child: Consumer(
+                                builder: (context, ref, _) {
+                                  final isPlaying = ref.watch(
+                                    currentMusicProvider.select(
+                                      (current) =>
+                                          current?.identityKey ==
+                                          rec.song.identityKey,
+                                    ),
                                   );
-                                }
-                                return Text(
-                                  '${index + 1}',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
-                                    color: index < 3
-                                        ? kRecommendColor
-                                        : AppColors.mutedText(context),
-                                  ),
-                                );
-                              },
+                                  if (isPlaying) {
+                                    return Icon(
+                                      Icons.play_arrow,
+                                      size: 22,
+                                      color: AppColors.accentOf(context),
+                                    );
+                                  }
+                                  return Text(
+                                    '${index + 1}',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: index < 3
+                                          ? kRecommendColor
+                                          : AppColors.mutedText(context),
+                                    ),
+                                  );
+                                },
+                              ),
                             ),
-                          ),
-                          title: Text(
-                            rec.song.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: AppColors.onScaffold(context),
+                            title: Text(
+                              rec.song.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: AppColors.onScaffold(context),
+                              ),
                             ),
-                          ),
-                          subtitle: Text(
-                            rec.reasons.isEmpty
-                                ? rec.song.singer
-                                : '${rec.song.singer} · ${rec.reasons.join('、')}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.mutedText(context),
+                            subtitle: Text(
+                              rec.reasons.isEmpty
+                                  ? rec.song.singer
+                                  : '${rec.song.singer} · ${rec.reasons.join('、')}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppColors.mutedText(context),
+                              ),
                             ),
-                          ),
-                          trailing: FavoriteButton(song: rec.song),
-                          onTap: () => playProvider.playPlaylist(
-                            recommendations.map((r) => r.song).toList(),
-                            index: index,
-                            manualPlayName: recommendations[index].song.name,
-                          ),
-                        );
-                      },
-                    ),
+                            trailing: FavoriteButton(song: rec.song),
+                            onTap: () => playProvider.playPlaylist(
+                              recommendations.map((r) => r.song).toList(),
+                              index: index,
+                              manualPlayName: recommendations[index].song.name,
+                            ),
+                          );
+                        },
+                      ),
+              ),
             ),
           ),
         ),

@@ -5,24 +5,22 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../../../core/widgets/adaptive_song_list.dart';
-import '../../../core/widgets/gradient_bar_backgrounds.dart';
-import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/artwork_image.dart';
-import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/fx_icon_button.dart';
+import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/loading_widget.dart';
 import '../../local_music/domain/local_music_scraper.dart';
 import '../../local_music/presentation/local_music_provider.dart';
 import '../../local_music/presentation/scrape_provider.dart';
 import '../../nas/domain/nas_kind.dart';
 import '../../nas/domain/nas_library_groups.dart';
 import '../../nas/domain/self_hosted_kind.dart';
+import '../../nas/presentation/nas_library_screen.dart';
 import '../../nas/presentation/nas_provider.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
 import 'subsonic_provider.dart';
-import '../../../core/widgets/loading_widget.dart';
 
 class SubsonicLibraryScreen extends ConsumerStatefulWidget {
   const SubsonicLibraryScreen({super.key});
@@ -176,218 +174,154 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
               : null,
         ),
         extendBodyBehindAppBar: true,
-        body: KoyzeAppBarBody(
-          child: Column(
-            children: [
-              if (_scraping)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: GlassSurface(
-                    style: AppGlassStyle.regular,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.fromBorderSide(
-                      AppGlass.hairline(context, emphasized: false),
-                    ),
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        LinearProgressIndicator(
-                          value: _scrapeTotal == 0
-                              ? null
-                              : _scrapeDone / _scrapeTotal,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          S
-                              .of(context)
-                              .scrapingProgress(_scrapeDone, _scrapeTotal),
-                          style: TextStyle(color: muted, fontSize: 12),
-                        ),
-                      ],
-                    ),
+        body: !connected
+            ? _status(
+                _empty(
+                  context,
+                  icon: Icons.cloud_off_outlined,
+                  title: S.of(context).notConnected(kind.title),
+                  subtitle: kind.intro,
+                  actionLabel: S.of(context).goConnect,
+                  onAction: () =>
+                      context.push('/subsonic-settings', extra: kind),
+                ),
+              )
+            : songsAsync.when(
+                loading: () =>
+                    _status(const Center(child: AppLoadingIndicator())),
+                error: (error, _) => _status(
+                  _empty(
+                    context,
+                    icon: Icons.error_outline,
+                    title: S.of(context).loadSongsFailed,
+                    subtitle: '$error',
+                    actionLabel: S.of(context).retry,
+                    onAction: () => _invalidateSongs(kind),
                   ),
                 ),
-              Expanded(
-                child: !connected
-                    ? _empty(
+                data: (songs) {
+                  if (songs.isEmpty) {
+                    return _status(
+                      _empty(
                         context,
-                        icon: Icons.cloud_off_outlined,
-                        title: S.of(context).notConnected(kind.title),
-                        subtitle: kind.intro,
-                        actionLabel: S.of(context).goConnect,
-                        onAction: () =>
-                            context.push('/subsonic-settings', extra: kind),
-                      )
-                    : songsAsync.when(
-                        loading: () =>
-                            const Center(child: AppLoadingIndicator()),
-                        error: (error, _) => _empty(
-                          context,
-                          icon: Icons.error_outline,
-                          title: S.of(context).loadSongsFailed,
-                          subtitle: '$error',
-                          actionLabel: S.of(context).retry,
-                          onAction: () => _invalidateSongs(kind),
-                        ),
-                        data: (songs) {
-                          if (songs.isEmpty) {
-                            return _empty(
-                              context,
-                              icon: Icons.library_music_outlined,
-                              title: S.of(context).noSongsOnServer,
-                              subtitle: S.of(context).connectedHost(configHost),
-                              actionLabel: S.of(context).refresh,
-                              onAction: () => _refreshSongs(kind),
-                            );
-                          }
-                          if (tabCount == 1) return _songList(songs);
-                          return TabBarView(
-                            children: [
-                              _songList(songs),
-                              _collectionList(
-                                context,
-                                groupNasSongs(
-                                  songs,
-                                  NasGrouping.album,
-                                  unknownAlbum: S.of(context).unknownAlbum,
-                                  unknownArtist: S.of(context).unknownArtist,
-                                ),
-                                icon: Icons.album_outlined,
-                              ),
-                              _collectionList(
-                                context,
-                                groupNasSongs(
-                                  songs,
-                                  NasGrouping.artist,
-                                  unknownAlbum: S.of(context).unknownAlbum,
-                                  unknownArtist: S.of(context).unknownArtist,
-                                ),
-                                icon: Icons.person_outline,
-                              ),
-                              if (showFolders)
-                                _collectionList(
-                                  context,
-                                  groupNasSongs(
-                                    songs,
-                                    NasGrouping.folder,
-                                    unknownAlbum: S.of(context).unknownAlbum,
-                                    unknownArtist: S.of(context).unknownArtist,
-                                  ),
-                                  icon: Icons.folder_outlined,
-                                ),
-                            ],
-                          );
-                        },
+                        icon: Icons.library_music_outlined,
+                        title: S.of(context).noSongsOnServer,
+                        subtitle: S.of(context).connectedHost(configHost),
+                        actionLabel: S.of(context).refresh,
+                        onAction: () => _refreshSongs(kind),
                       ),
+                    );
+                  }
+                  return TabBarView(
+                    children: [
+                      _songList(songs),
+                      _collectionList(context, songs, NasGrouping.album),
+                      _collectionList(context, songs, NasGrouping.artist),
+                      if (showFolders)
+                        _collectionList(context, songs, NasGrouping.folder),
+                    ],
+                  );
+                },
               ),
-            ],
-          ),
-        ),
       ),
     );
   }
 
-  Widget _songList(List<MusicItem> songs) {
-    final on = AppColors.onScaffold(context);
-    final muted = AppColors.mutedText(context);
-    return AdaptiveSongList.builder(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
-      landscapeItemExtent: 82,
-      itemCount: songs.length,
-      itemBuilder: (context, index) {
-        final song = songs[index];
-        return ListTile(
-          onTap: () => _play(songs, index),
-          leading: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: song.artwork == null || song.artwork!.isEmpty
-                  ? Icon(Icons.music_note, color: muted)
-                  : ArtworkImage(
-                      song.artwork!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          Icon(Icons.music_note, color: muted),
-                    ),
-            ),
-          ),
-          title: Text(
-            song.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: on, fontSize: 14),
-          ),
-          subtitle: Text(
-            [
-              if (song.singer.trim().isNotEmpty) song.singer,
-              if (song.album.trim().isNotEmpty) song.album,
-            ].join(' · '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: muted, fontSize: 12),
-          ),
-          trailing: FavoriteButton(song: song),
-        );
-      },
-    );
-  }
+  ({int done, int total})? get _scrapeProgress =>
+      _scraping ? (done: _scrapeDone, total: _scrapeTotal) : null;
+
+  Widget _status(Widget child) => NasLibraryScrollView(
+    scrapeProgress: _scrapeProgress,
+    slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
+  );
+
+  Widget _songList(List<MusicItem> songs) => NasLibraryScrollView(
+    scrapeProgress: _scrapeProgress,
+    semanticChildCount: songs.length,
+    slivers: [
+      NasSongSliver(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
+        songs: songs,
+        onPlay: (index) => _play(songs, index),
+      ),
+    ],
+  );
 
   Widget _collectionList(
     BuildContext context,
-    List<NasCollection> collections, {
-    required IconData icon,
-  }) {
+    List<MusicItem> songs,
+    NasGrouping grouping,
+  ) {
+    final strings = S.of(context);
+    final collections = groupNasSongs(
+      songs,
+      grouping,
+      unknownAlbum: strings.unknownAlbum,
+      unknownArtist: strings.unknownArtist,
+    );
     final on = AppColors.onScaffold(context);
     final muted = AppColors.mutedText(context);
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
-      itemCount: collections.length,
-      itemBuilder: (context, index) {
-        final collection = collections[index];
-        return ListTile(
-          onTap: () => context.push('/subsonic/collection', extra: collection),
-          leading: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: collection.artwork == null
-                  ? ColoredBox(
-                      color: AppGlass.fill(
-                        context,
-                        style: AppGlassStyle.regular,
-                      ),
-                      child: Icon(icon, color: muted, size: 22),
-                    )
-                  : ArtworkImage(
-                      collection.artwork!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          Icon(icon, color: muted, size: 22),
-                    ),
-            ),
+    final icon = switch (grouping) {
+      NasGrouping.album => Icons.album_outlined,
+      NasGrouping.artist => Icons.person_outline,
+      NasGrouping.folder => Icons.folder_outlined,
+    };
+    return NasLibraryScrollView(
+      scrapeProgress: _scrapeProgress,
+      semanticChildCount: collections.length,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
+          sliver: SliverList.builder(
+            itemCount: collections.length,
+            itemBuilder: (context, index) {
+              final collection = collections[index];
+              return ListTile(
+                onTap: () =>
+                    context.push('/subsonic/collection', extra: collection),
+                leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: collection.artwork == null
+                        ? ColoredBox(
+                            color: AppGlass.fill(
+                              context,
+                              style: AppGlassStyle.regular,
+                            ),
+                            child: Icon(icon, color: muted, size: 22),
+                          )
+                        : ArtworkImage(
+                            collection.artwork!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                Icon(icon, color: muted, size: 22),
+                          ),
+                  ),
+                ),
+                title: Text(
+                  collection.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: on, fontSize: 14),
+                ),
+                subtitle: Text(
+                  [
+                    if (collection.subtitle.trim().isNotEmpty)
+                      collection.subtitle,
+                    S.of(context).songCountValue(collection.songs.length),
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+                trailing: const Icon(Icons.chevron_right, size: 18),
+              );
+            },
           ),
-          title: Text(
-            collection.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: on, fontSize: 14),
-          ),
-          subtitle: Text(
-            [
-              if (collection.subtitle.trim().isNotEmpty) collection.subtitle,
-              S.of(context).songCountValue(collection.songs.length),
-            ].join(' · '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: muted, fontSize: 12),
-          ),
-          trailing: const Icon(Icons.chevron_right, size: 18),
-        );
-      },
+        ),
+      ],
     );
   }
 

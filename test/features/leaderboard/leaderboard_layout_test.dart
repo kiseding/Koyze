@@ -37,7 +37,7 @@ void main() {
     expect(source, contains('class _PlatformTabsHeader'));
     // 留白必须由吸顶头自己带：单独一个 Spacer sliver 在前，吸顶头贴的是
     // 视口顶，会被状态栏和标题栏压住。
-    expect(source, contains('topInset: FrostedTabHeader.extent(context)'));
+    expect(source, contains('topInset: topInset'));
   });
 
   test('榜单行自身是 ConsumerWidget，订阅发生在自己的 build 里', () {
