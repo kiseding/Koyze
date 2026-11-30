@@ -54,6 +54,8 @@ PODS:
     - FlutterMacOS
   - live_activities (0.0.1):
     - Flutter
+  - mpv_audio_kit (0.4.9):
+    - Flutter
   - permission_handler_apple (9.4.8):
     - Flutter
   - SDWebImage (5.21.7):
@@ -79,6 +81,7 @@ DEPENDENCIES:
   - home_widget (from `.symlinks/plugins/home_widget/ios`)
   - just_audio (from `.symlinks/plugins/just_audio/darwin`)
   - live_activities (from `.symlinks/plugins/live_activities/ios`)
+  - mpv_audio_kit (from `.symlinks/plugins/mpv_audio_kit/ios`)
   - permission_handler_apple (from `.symlinks/plugins/permission_handler_apple/ios`)
   - shared_preferences_foundation (from `.symlinks/plugins/shared_preferences_foundation/darwin`)
   - sqflite_darwin (from `.symlinks/plugins/sqflite_darwin/darwin`)
@@ -113,6 +116,8 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/just_audio/darwin"
   live_activities:
     :path: ".symlinks/plugins/live_activities/ios"
+  mpv_audio_kit:
+    :path: ".symlinks/plugins/mpv_audio_kit/ios"
   permission_handler_apple:
     :path: ".symlinks/plugins/permission_handler_apple/ios"
   shared_preferences_foundation:
@@ -121,25 +126,26 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/sqflite_darwin/darwin"
 
 SPEC CHECKSUMS:
-  audio_service: aa99a6ba2ae7565996015322b0bb024e1d25c6fd
-  audio_session: 9bb7f6c970f21241b19f5a3658097ae459681ba0
-  connectivity_plus: cb623214f4e1f6ef8fe7403d580fdad517d2f7dd
+  audio_service: cab6c1a0eaf01b5a35b567e11fa67d3cc1956910
+  audio_session: 19e9480dbdd4e5f6c4543826b2e8b0e4ab6145fe
+  connectivity_plus: 2a701ffec2c0ae28a48cf7540e279787e77c447d
   DKImagePickerController: 946cec48c7873164274ecc4624d19e3da4c1ef3c
   DKPhotoGallery: b3834fecb755ee09a593d7c9e389d8b5d6deed60
-  file_picker: a0560bc09d61de87f12d246fc47d2119e6ef37be
-  Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
-  flutter_app_group_directory: 55b5362007d1c0cb45dc1dd1e94f67d615f45a6b
-  flutter_js: 867813c1830e1d9b2c5d547cdb6f61801e2f2145
-  flutter_secure_storage: 1ed9476fba7e7a782b22888f956cce43e2c62f13
-  home_widget: f169fc41fd807b4d46ab6615dc44d62adbf9f64f
-  just_audio: 4e391f57b79cad2b0674030a00453ca5ce817eed
-  live_activities: 4dfa736d0736e1c77866a2f9c056a76513cc9e7b
-  permission_handler_apple: 92d754bbaa7361d436db2d6c3c1c2a0fdcec462e
+  file_picker: b159e0c068aef54932bb15dc9fd1571818edaf49
+  Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
+  flutter_app_group_directory: d2c3337f424828558953172f9378d00df9b7756d
+  flutter_js: 95929d4e146e8ceb1c8e1889d8c2065c5d840076
+  flutter_secure_storage: d33dac7ae2ea08509be337e775f6b59f1ff45f12
+  home_widget: 0434835a4c9a75704264feff6be17ea40e0f0d57
+  just_audio: a42c63806f16995daf5b219ae1d679deb76e6a79
+  live_activities: 5a5313d5bf801bbbbe80d51eab80aed6d6df376b
+  mpv_audio_kit: b6060aa0653c5a86330b050decd24b3b6063ec76
+  permission_handler_apple: ee2fe0fd04551b304eb002714ff067c371c822ed
   SDWebImage: e9fc87c1aab89a8ab1bbd74eba378c6f53be8abf
-  shared_preferences_foundation: 7036424c3d8ec98dfe75ff1667cb0cd531ec82bb
-  sqflite_darwin: 20b2a3a3b70e43edae938624ce550a3cbf66a3d0
+  shared_preferences_foundation: 5086985c1d43c5ba4d5e69a4e8083a389e2909e6
+  sqflite_darwin: 5a7236e3b501866c1c9befc6771dfd73ffb8702d
   SwiftyGif: 706c60cf65fa2bc5ee0313beece843c8eb8194d4
 
-PODFILE CHECKSUM: 7228ec652cfc24abdc90cdc364ad271df8701fcf
+PODFILE CHECKSUM: e89109f2ec69bcd8ef85959e8c4a5069080e9818
 
-COCOAPODS: 1.16.2
+COCOAPODS: 1.17.0

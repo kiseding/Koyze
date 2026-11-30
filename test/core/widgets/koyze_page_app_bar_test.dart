@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/theme/app_theme.dart';
 import 'package:koyze/core/theme/glass_config.dart';
@@ -6,6 +7,10 @@ import 'package:koyze/core/widgets/glass_backdrop.dart';
 import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
 import 'package:koyze/core/widgets/koyze_page_app_bar.dart';
 import 'package:koyze/core/widgets/origo_chrome.dart';
+import 'package:koyze/features/stats/data/play_history_store.dart';
+import 'package:koyze/features/stats/presentation/play_history_provider.dart';
+import 'package:koyze/features/stats/presentation/stats_screen.dart';
+import 'package:koyze/l10n/generated/app_localizations.dart';
 
 import '../../support/source_text.dart';
 
@@ -73,6 +78,49 @@ void main() {
         koyzeToolbarHeight,
         reason: '标题栏不能比 Tab 栏高或矮',
       );
+    });
+
+    testWidgets('听歌统计页玻璃背板从状态栏顶端覆盖到工具栏底部', (tester) async {
+      GlassEffectConfig.setSurfaceBlur(1);
+      final store = PlayHistoryStore(() async => throw StateError('unused'));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [playHistoryStoreProvider.overrideWithValue(store)],
+          child: MaterialApp(
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AppTheme.darkTheme(),
+            home: const MediaQuery(
+              data: MediaQueryData(
+                size: Size(393, 852),
+                padding: EdgeInsets.only(top: 59),
+                viewPadding: EdgeInsets.only(top: 59),
+              ),
+              child: StatsScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final backdrop = find.descendant(
+        of: find.byType(StatsScreen),
+        matching: find.byType(GlassBackdrop),
+      );
+      expect(backdrop, findsOneWidget);
+      expect(
+        tester.getRect(backdrop),
+        const Rect.fromLTWH(0, 0, 800, 59 + koyzeToolbarHeight),
+        reason: '独立页顶栏材质必须像 Tab 栏一样覆盖状态栏',
+      );
+      expect(
+        tester.widget<AppBar>(find.byType(AppBar)).flexibleSpace,
+        isNull,
+        reason: '统计页只能使用位于完整页面图层的那一块玻璃',
+      );
+
+      store.dispose();
     });
 
     testWidgets('标题 18 / w600，且不再自带返回按钮', (tester) async {

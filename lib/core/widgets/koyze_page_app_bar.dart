@@ -25,6 +25,7 @@ class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.actions,
     this.bottom,
     this.leading,
+    this.showGlassBackground = true,
     this.automaticallyImplyLeading = true,
   });
 
@@ -40,6 +41,9 @@ class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// 默认留给 `AppBar` 的自动返回键；只有确实需要自定义时才传。
   final Widget? leading;
+
+  /// 是否在 AppBar 内绘制玻璃。外层壳需要承接状态栏玻璃时可关闭。
+  final bool showGlassBackground;
 
   final bool automaticallyImplyLeading;
 
@@ -91,9 +95,9 @@ class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
-      flexibleSpace: GradientAppBarBackground(
-        background: koyzeAppBarBackground(context),
-      ),
+      flexibleSpace: showGlassBackground
+          ? GradientAppBarBackground(background: koyzeAppBarBackground(context))
+          : null,
       leading: leading,
       automaticallyImplyLeading: automaticallyImplyLeading,
       title: titleWidget,

@@ -43,6 +43,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   @override
   Widget build(BuildContext context) {
     final store = ref.read(playHistoryStoreProvider);
+    final media = MediaQuery.of(context);
+    final topInset = media.padding.top > media.viewPadding.top
+        ? media.padding.top
+        : media.viewPadding.top;
     final summary = store.summary(_range);
     final heatmap = store.dailyPlayCounts(_range);
     final topSongs = store.topSongs(_range);
@@ -55,6 +59,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       backgroundColor: AppColors.scaffold(context),
       appBar: KoyzePageAppBar(
         title: S.of(context).listeningStats,
+        showGlassBackground: false,
         actions: [
           if (store.entries.isNotEmpty)
             IconButton(
@@ -69,25 +74,45 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         ],
       ),
       extendBodyBehindAppBar: true,
-      body: SafeArea(
-        top: false,
-        child: store.entries.isEmpty
-            ? _buildEmpty(context)
-            : ListView(
-                padding: koyzeAppBarContentPadding(context, extra: 16),
-                children: [
-                  _buildRangeSelector(),
-                  const SizedBox(height: 14),
-                  _buildSummaryCards(summary),
-                  const SizedBox(height: 16),
-                  _buildHeatmap(heatmap),
-                  const SizedBox(height: 16),
-                  _buildHourChart(hourlySeconds, favoriteHour),
-                  const SizedBox(height: 16),
-                  _buildTopSection(context, topSongs, topArtists, topAlbums),
-                  const SizedBox(height: 24),
-                ],
+      body: Stack(
+        children: [
+          SafeArea(
+            top: false,
+            child: store.entries.isEmpty
+                ? _buildEmpty(context)
+                : ListView(
+                    padding: koyzeAppBarContentPadding(context, extra: 16),
+                    children: [
+                      _buildRangeSelector(),
+                      const SizedBox(height: 14),
+                      _buildSummaryCards(summary),
+                      const SizedBox(height: 16),
+                      _buildHeatmap(heatmap),
+                      const SizedBox(height: 16),
+                      _buildHourChart(hourlySeconds, favoriteHour),
+                      const SizedBox(height: 16),
+                      _buildTopSection(
+                        context,
+                        topSongs,
+                        topArtists,
+                        topAlbums,
+                      ),
+                      const SizedBox(height: 24),
+                    ],
+                  ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: topInset + koyzeToolbarHeight,
+            child: IgnorePointer(
+              child: GradientAppBarBackground(
+                background: koyzeAppBarBackground(context),
               ),
+            ),
+          ),
+        ],
       ),
     );
   }
