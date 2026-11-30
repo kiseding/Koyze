@@ -15,9 +15,9 @@ import 'liquid_glass_filter.dart';
 ///
 /// 1. **液态玻璃**（[LiquidGlassBackdrop]，见 shaders/liquid_glass.frag）。
 ///    设置里打开液态玻璃、且当前后端编译出了着色器时，背景不再只是被模糊，
-///    而是在边缘按斯涅尔定律弯折、分通道色散、并按法线打高光。此时 [sigma]
-///    只当作着色器前的模糊量（乘 [GlassEffectConfig.liquidFrostScale]）。
-///    这条路径需要 [radius]，没有圆角信息的面仍然是矩形。
+///    而是在边缘按斯涅尔定律弯折、分通道色散、并按法线打高光。普通玻璃面的
+///    [sigma] 经 [GlassEffectConfig.liquidFrostScale] 折算，先模糊背景再折射，
+///    通栏和迷你控制栏共用这条滤镜链。
 ///
 /// 2. **分组采样**（[BackdropFilter.grouped] + [BackdropGroup]）。
 ///    同一个 [BackdropGroup] 下互不重叠的玻璃可以复用背景捕获，减少重复采样。
@@ -48,10 +48,9 @@ class GlassBackdrop extends StatelessWidget {
     this.opacity = 1,
   });
 
-  /// 高斯模糊标准差。小于等于 0 时直接返回 [child]，连图层都不建。
+  /// 高斯模糊标准差。小于等于 0 时跳过磨砂，液态玻璃仍能折射。
   ///
-  /// 液态玻璃下这不是最终 sigma，而是先乘 [GlassEffectConfig.liquidFrostScale]
-  /// 再交给着色器——折射本身已经让画面「不平」了，糊满档反而看不出折射。
+  /// 液态玻璃使用 [GlassEffectConfig.liquidFrostScale] 折算模糊量。
   final double sigma;
 
   /// 是否真的采样背后的内容做模糊。
@@ -75,7 +74,7 @@ class GlassBackdrop extends StatelessWidget {
   /// 背后内容的对比度，否则下面的列表文字会和这块玻璃自己的标题叠在一起。
   final bool legible;
 
-  /// 只让液态玻璃的光学边缘出现在下缘。
+  /// 通栏整面折射，但只有下缘有玻璃收边。
   final bool bottomEdgeOnly;
 
   /// Optical intensity for liquid glass. The global surface alpha controls the
@@ -98,20 +97,15 @@ class GlassBackdrop extends StatelessWidget {
     final liquidRadius = radius;
     if (liquidRadius != null && GlassEffectConfig.liquidGlass) {
       // 液态玻璃自带折射，不采样就什么都没有，因此不看 allowBlur。
-      final separateFrost = bottomEdgeOnly && allowBlur && sigma > 0;
-      final liquid = LiquidGlassBackdrop(
+      return LiquidGlassBackdrop(
         radius: liquidRadius,
-        frost: bottomEdgeOnly ? 0 : GlassEffectConfig.liquidFrost(sigma),
+        frost: GlassEffectConfig.liquidFrost(sigma),
         legible: legible,
         opacity: opacity,
         bottomEdgeOnly: bottomEdgeOnly,
-        frostedEdgeOverlay: separateFrost,
-        shareBackdrop: separateFrost || shareBackdrop,
+        shareBackdrop: shareBackdrop,
         child: child,
       );
-      return separateFrost
-          ? _FrostedLiquidEdge(frost: _resolveConfig(), edge: liquid)
-          : liquid;
     }
 
     if (sigma <= 0 || !allowBlur) return child;
@@ -141,40 +135,6 @@ class GlassBackdrop extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Capture the unfiltered scene once for both passes of a full-width bar.
-/// This key is private to the bar, not shared with overlapping cards or other
-/// bars. The shader composites only the optical edge onto the Gaussian blur.
-class _FrostedLiquidEdge extends StatefulWidget {
-  const _FrostedLiquidEdge({required this.frost, required this.edge});
-
-  final ImageFilterConfig frost;
-  final LiquidGlassBackdrop edge;
-
-  @override
-  State<_FrostedLiquidEdge> createState() => _FrostedLiquidEdgeState();
-}
-
-class _FrostedLiquidEdgeState extends State<_FrostedLiquidEdge> {
-  final _source = BackdropKey();
-
-  @override
-  Widget build(BuildContext context) => BackdropGroup(
-    backdropKey: _source,
-    child: Stack(
-      fit: StackFit.passthrough,
-      children: [
-        Positioned.fill(
-          child: BackdropFilter.grouped(
-            filterConfig: widget.frost,
-            child: const SizedBox.expand(),
-          ),
-        ),
-        widget.edge,
-      ],
-    ),
-  );
 }
 
 /// 把 [BorderRadius] 折算成液态玻璃着色器要的单一圆角。

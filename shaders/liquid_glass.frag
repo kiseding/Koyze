@@ -8,8 +8,8 @@
 //   · 按法线角度计算的高光（左上与右下最亮），在 LCH 空间提高亮度与彩度；
 //   · 「柔和」材质叠加白色色调（模糊由 Dart 端在滤镜链中先行完成）。
 //
-// 与 WebGL 原版的差异只在宿主：输入纹理由 Flutter 背景滤镜提供（模糊已在前一层完成），
-// 坐标为物理像素、y 轴向下，法线用中心差分计算。
+// 输入纹理由 Flutter 背景滤镜提供，坐标为物理像素、y 轴向下。
+// 通栏额外折射整块面，平滑过渡到下缘的弯折与高光。
 
 #version 460 core
 #include <flutter/runtime_effect.glsl>
@@ -30,9 +30,8 @@ uniform float uTint;       // 白色色调强度（清透 0，柔和 0.11）
 uniform float uOpacity;    // 单个玻璃面的光学强度（0–1）
 uniform float uRoundness;  // 圆角指数：2 为正圆弧（与普通圆角矩形一致）
 uniform vec2 uOrigin;      // 玻璃在输入纹理坐标中的左上角，物理像素
-uniform float uBottomEdgeOnly; // 只在底边显示折射与高光
+uniform float uBottomEdgeOnly; // 通栏整面折射，仅底边有玻璃收边
 uniform vec3 uTintColor;   // 色调颜色（浅色模式为白色；深色模式为深灰，使玻璃在深色背景上呈现为一整块面板）
-uniform float uFrostedEdgeOverlay; // A separate pass already blurred the bar.
 
 uniform sampler2D uTexture;
 
@@ -136,11 +135,13 @@ void main() {
     coverage *= smoothstep(0.0, 2.5, depth);
   }
   float tintAmount = uTint * uOpacity * 0.8;
-  vec4 tintOverlay = vec4(uTintColor, 1.0) * tintAmount;
-  bool frostedEdge = bottomEdge && uFrostedEdgeOverlay > 0.5;
-  if (frostedEdge && depth >= thickness) {
-    fragColor = tintOverlay * coverage;
-    return;
+  if (bottomEdge) {
+    float rimBlend = 1.0 - smoothstep(thickness * 0.3, thickness, depth);
+    // 连续的纵向折射场铺满通栏，不用顶边或侧边的法线。采样位移从
+    // 屏幕顶端缓慢增加，在底部平滑交给原有的玻璃收边。
+    float fromTop = max((p.y + uShape.y * 0.5) / uDpr, 0.0);
+    float faceBend = 11.0 * fromTop / (fromTop + 16.0);
+    uv.y -= faceBend * (1.0 - rimBlend) * uRefraction * uOpacity * uDpr / uSize.y;
   }
   vec4 bg = sampleBg(uv);
   vec3 white = vec3(1.0);
@@ -193,10 +194,5 @@ void main() {
     outColor = mix(outColor, vec4(clamp(lchToSrgb(glareLch), 0.0, 1.0), 1.0), glareFactor * glareGeo * bg.a);
   }
 
-  if (frostedEdge) {
-    // Fade into the underlying frost so sharp details do not stop at a seam.
-    float weight = 1.0 - smoothstep(thickness * 0.55, thickness, depth);
-    outColor = mix(tintOverlay, outColor, weight);
-  }
   fragColor = outColor * coverage;
 }

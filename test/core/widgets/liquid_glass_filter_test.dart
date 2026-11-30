@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/storage/storage_service.dart';
-import 'package:koyze/core/theme/app_tokens.dart';
 import 'package:koyze/core/theme/effect_policy.dart';
 import 'package:koyze/core/theme/glass_config.dart';
 import 'package:koyze/core/widgets/glass_backdrop.dart';
+import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
 import 'package:koyze/core/widgets/koyze_modal.dart';
 import 'package:koyze/core/widgets/koyze_sheet.dart';
 import 'package:koyze/core/widgets/liquid_glass.dart';
@@ -278,32 +278,16 @@ void main() {
         of: find.byType(GradientFrost),
         matching: find.byType(LiquidGlassBackdrop),
       );
-      expect(tester.widget<LiquidGlassBackdrop>(toolbar).frost, 0);
-      final barFrost = find.descendant(
-        of: find.byType(GradientFrost),
-        matching: find.byType(BackdropFilter),
+      final barFrost = tester.widget<LiquidGlassBackdrop>(toolbar).frost;
+      expect(barFrost, closeTo(13.2 * blur, 0.001));
+      expect(
+        find.descendant(
+          of: find.byType(GradientFrost),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsNothing,
+        reason: '独立磨砂层会被较锐利的折射结果盖住',
       );
-      expect(barFrost, blur > 0 ? findsOneWidget : findsNothing);
-      if (blur > 0) {
-        final filter = tester
-            .widget<BackdropFilter>(barFrost)
-            .filterConfig!
-            .resolve(const ImageFilterContext(bounds: Rect.zero));
-        final sigma = GlassEffectConfig.scaleSurfaceBlur(16);
-        expect(
-          filter,
-          ui.ImageFilter.compose(
-            outer: ui.ImageFilter.blur(
-              sigmaX: sigma,
-              sigmaY: sigma,
-              tileMode: TileMode.mirror,
-            ),
-            inner: ui.ColorFilter.matrix(
-              glassSaturationMatrix(AppGlass.saturate),
-            ),
-          ),
-        );
-      }
       final mini = find.descendant(
         of: find.byType(LiquidGlassSurface),
         matching: find.byType(LiquidGlassBackdrop),
@@ -319,12 +303,11 @@ void main() {
     }
   }, skip: !ui.ImageFilter.isShaderFilterSupported);
 
-  testWidgets('Impeller 顶栏满档虚化时下缘仍能折射清晰的颜色', (tester) async {
+  testWidgets('Impeller 顶栏和迷你控制栏的虚化与不透明度一致', (tester) async {
     await tester.runAsync(LiquidGlassShader.init);
     expect(LiquidGlassShader.available, isTrue);
-    const frame = ValueKey('frosted-toolbar-frame');
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(240, 220);
+    tester.view.physicalSize = const Size(384, 160);
     addTearDown(tester.view.reset);
     addTearDown(() {
       GlassEffectConfig.setSurfaceBlur(GlassEffectConfig.defaultSurfaceBlur);
@@ -332,39 +315,57 @@ void main() {
         GlassEffectConfig.defaultSurfaceOpacity,
       );
     });
-    GlassEffectConfig.setSurfaceBlur(1);
+    GlassEffectConfig.setLiquidGlass(true);
+    GlassEffectConfig.setSurfaceBlur(0);
     GlassEffectConfig.setSurfaceOpacity(0);
-    GlassEffectConfig.setLiquidGlass(false);
+
+    const frame = ValueKey('matched-glass-frame');
+    const barLeft = 18.0;
+    const miniLeft = 204.0;
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData.dark(),
-        home: const RepaintBoundary(
+        home: RepaintBoundary(
           key: frame,
           child: Stack(
             children: [
-              Positioned.fill(child: ColoredBox(color: Color(0xFF202020))),
+              const Positioned.fill(
+                child: ColoredBox(color: Color(0xFF202020)),
+              ),
+              // For a vertical stripe, the bar's vertical face refraction
+              // does not affect these readings. Only frost and tint should.
+              for (final left in [barLeft, miniLeft])
+                Positioned(
+                  top: 0,
+                  bottom: 0,
+                  left: left + 64,
+                  width: 18,
+                  child: const ColoredBox(color: Color(0xFFE0E0E0)),
+                ),
               Positioned(
-                top: 20,
-                left: 0,
-                right: 0,
-                height: 20,
-                child: ColoredBox(color: Color(0xFF00FF00)),
+                top: 40,
+                left: barLeft,
+                width: 162,
+                height: 80,
+                child: Builder(
+                  builder: (context) => GradientAppBarBackground(
+                    background: koyzeAppBarBackground(context),
+                  ),
+                ),
               ),
               Positioned(
-                top: 77,
-                left: 0,
-                right: 0,
-                height: 10,
-                child: ColoredBox(color: Color(0xFF00FF00)),
-              ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 100,
-                child: GradientFrost(
-                  shareBackdrop: false,
-                  child: SizedBox.expand(),
+                top: 40,
+                left: miniLeft,
+                width: 162,
+                height: 80,
+                child: LiquidGlassSurface(
+                  borderRadius: BorderRadius.circular(20),
+                  blur: GlassEffectConfig.controlBarBlur,
+                  saturation: GlassEffectConfig.controlBarSaturation,
+                  keepBlurWhileScrolling: true,
+                  sheen: false,
+                  borderColor: Colors.transparent,
+                  child: const SizedBox.expand(),
                 ),
               ),
             ],
@@ -372,12 +373,17 @@ void main() {
         ),
       ),
     );
-
-    Future<ByteData> pixels() async {
-      final boundary = tester.renderObject<RenderRepaintBoundary>(
-        find.byKey(frame),
-      );
-      return (await tester.runAsync(() async {
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(frame),
+    );
+    Future<(int, int)> materialSamples({
+      required double blur,
+      required double opacity,
+    }) async {
+      GlassEffectConfig.setSurfaceBlur(blur);
+      GlassEffectConfig.setSurfaceOpacity(opacity);
+      await tester.pump();
+      final data = (await tester.runAsync(() async {
         final image = await boundary.toImage();
         try {
           return (await image.toByteData())!;
@@ -385,38 +391,290 @@ void main() {
           image.dispose();
         }
       }))!;
+      int red(double left, int x) =>
+          data.getUint8((68 * 384 + left.toInt() + x) * 4);
+      for (final x in [52, 68, 73, 80, 86, 93]) {
+        expect(
+          red(barLeft, x),
+          closeTo(red(miniLeft, x), 3),
+          reason: 'x=$x, blur=$blur, opacity=$opacity',
+        );
+      }
+      // Sample the stripe's center and immediately outside its edge, where
+      // the blur both reduces the peak and spreads the highlight outward.
+      return (red(barLeft, 73), red(barLeft, 86));
     }
 
-    int greenContrast(ByteData image, int y) {
-      final i = (y * 240 + 120) * 4;
-      return image.getUint8(i + 1) - image.getUint8(i);
-    }
+    final (clearStripe, clearBg) = await materialSamples(blur: 0, opacity: 0);
+    final (softStripe, softBg) = await materialSamples(blur: 0.5, opacity: 0);
+    final (frostedStripe, frostedBg) = await materialSamples(
+      blur: 1,
+      opacity: 0,
+    );
+    expect(clearStripe - clearBg, greaterThan(softStripe - softBg + 20));
+    expect(softStripe - softBg, greaterThan(frostedStripe - frostedBg + 20));
+    expect(frostedStripe, greaterThan(frostedBg + 10));
 
-    final frosted = await pixels();
+    const tintRed = 0x14;
+    final (halfStripe, halfBg) = await materialSamples(blur: 1, opacity: 0.5);
+    expect(halfStripe, closeTo((frostedStripe + tintRed) / 2, 2));
+    expect(halfBg, closeTo((frostedBg + tintRed) / 2, 2));
+    final (solidStripe, solidBg) = await materialSamples(blur: 1, opacity: 1);
+    expect(solidStripe, tintRed);
+    expect(solidBg, tintRed);
+  }, skip: !ui.ImageFilter.isShaderFilterSupported);
+
+  testWidgets(
+    'Impeller 顶栏满档虚化时状态栏、导航区和下缘都有折射',
+    (tester) async {
+      await tester.runAsync(LiquidGlassShader.init);
+      expect(LiquidGlassShader.available, isTrue);
+      const frame = ValueKey('frosted-toolbar-frame');
+      const bandWidth = 120.0;
+      const width = 360;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(width * 1.0, 220);
+      addTearDown(tester.view.reset);
+      addTearDown(() {
+        GlassEffectConfig.setSurfaceBlur(GlassEffectConfig.defaultSurfaceBlur);
+        GlassEffectConfig.setSurfaceOpacity(
+          GlassEffectConfig.defaultSurfaceOpacity,
+        );
+      });
+      GlassEffectConfig.setSurfaceBlur(1);
+      GlassEffectConfig.setSurfaceOpacity(0);
+      GlassEffectConfig.setLiquidGlass(true);
+      Widget toolbarScene({required bool refracted}) => MaterialApp(
+        theme: ThemeData.dark(),
+        home: RepaintBoundary(
+          key: frame,
+          child: Stack(
+            children: [
+              const Positioned.fill(
+                child: ColoredBox(color: Color(0xFF202020)),
+              ),
+              const Positioned(
+                top: 18,
+                left: 0,
+                width: bandWidth,
+                height: 16,
+                child: ColoredBox(color: Color(0xFF00FF00)),
+              ),
+              const Positioned(
+                top: 60,
+                left: bandWidth,
+                width: bandWidth,
+                height: 14,
+                child: ColoredBox(color: Color(0xFF00FF00)),
+              ),
+              const Positioned(
+                top: 87,
+                left: bandWidth * 2,
+                width: bandWidth,
+                height: 16,
+                child: ColoredBox(color: Color(0xFF00FF00)),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 120,
+                child: refracted
+                    ? const GradientFrost(
+                        shareBackdrop: false,
+                        child: SizedBox.expand(),
+                      )
+                    : LiquidGlassBackdrop(
+                        radius: 0,
+                        frost: GlassEffectConfig.liquidFrost(
+                          GlassEffectConfig.scaleSurfaceBlur(
+                            GlassEffectConfig.controlBarBlur,
+                          ),
+                        ),
+                        opacity: 0,
+                        bottomEdgeOnly: true,
+                        shareBackdrop: false,
+                        child: const SizedBox.expand(),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      Future<ByteData> pixels() async {
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(frame),
+        );
+        return (await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          try {
+            return (await image.toByteData())!;
+          } finally {
+            image.dispose();
+          }
+        }))!;
+      }
+
+      int greenContrast(ByteData image, int x, int y) {
+        final i = (y * width + x) * 4;
+        return image.getUint8(i + 1) - image.getUint8(i);
+      }
+
+      // Keep the input blur identical in both frames. Switching to frosted
+      // glass would also change the blur radius and saturation.
+      await tester.pumpWidget(toolbarScene(refracted: false));
+      final frosted = await pixels();
+      await tester.pumpWidget(toolbarScene(refracted: true));
+      final liquid = await pixels();
+      // Separate the source bands so their blur halos cannot overlap, then
+      // probe equally far above and below each band for a directional shift.
+      const probes = [
+        (60, 15, 36, 30, '状态栏'),
+        (180, 56, 77, 30, '导航区'),
+        (300, 73, 116, 55, '下缘'),
+      ];
+      int downwardBias(ByteData image, int x, int above, int below) =>
+          greenContrast(image, x, below) - greenContrast(image, x, above);
+      for (final (x, above, below, gain, region) in probes) {
+        // Measure the shift independently of the legibility tint, which
+        // lowers the peak contrast but cannot shift the band down.
+        expect(
+          downwardBias(liquid, x, above, below) -
+              downwardBias(frosted, x, above, below),
+          greaterThan(gain),
+          reason: '$region 应有定向折射',
+        );
+        expect(
+          greenContrast(liquid, x, below),
+          greaterThan(60),
+          reason: '$region 满档虚化后仍能看见下移的绿条',
+        );
+      }
+      expect(
+        greenContrast(liquid, 60, 25),
+        lessThan(150),
+        reason: '状态栏仍须柔化背后的高对比度内容',
+      );
+      expect(
+        (greenContrast(liquid, 300, 99) - greenContrast(liquid, 300, 100))
+            .abs(),
+        lessThan(18),
+        reason: '整面折射过渡到玻璃底缘时保持平滑',
+      );
+
+      GlassEffectConfig.setSurfaceBlur(0);
+      await tester.pump();
+      final clearLiquid = await pixels();
+      for (final (x, _, below, _, region) in probes) {
+        expect(
+          greenContrast(clearLiquid, x, below),
+          greaterThan(150),
+          reason: region,
+        );
+      }
+    },
+    skip: !ui.ImageFilter.isShaderFilterSupported,
+  );
+
+  testWidgets('Impeller 设置面板里的预览顶栏仍有整面折射', (tester) async {
+    await tester.runAsync(LiquidGlassShader.init);
+    expect(LiquidGlassShader.available, isTrue);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(340, 440);
+    addTearDown(tester.view.reset);
     GlassEffectConfig.setLiquidGlass(true);
-    await tester.pump();
-    final liquid = await pixels();
-    expect(
-      greenContrast(liquid, 92),
-      greaterThan(greenContrast(frosted, 92) + 60),
-      reason: '下缘应读到折射后的绿条，而不是对已经糊掉的纹理只描一条高光',
+    GlassEffectConfig.setSurfaceBlur(0.5);
+    GlassEffectConfig.setSurfaceOpacity(0);
+    addTearDown(() {
+      GlassEffectConfig.setSurfaceBlur(GlassEffectConfig.defaultSurfaceBlur);
+      GlassEffectConfig.setSurfaceOpacity(
+        GlassEffectConfig.defaultSurfaceOpacity,
+      );
+    });
+    const frame = ValueKey('preview-frame');
+    const bar = ValueKey('preview-bar');
+    const open = ValueKey('open-preview');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        builder: (context, child) => RepaintBoundary(key: frame, child: child),
+        home: Scaffold(
+          backgroundColor: const Color(0xFF202020),
+          body: Builder(
+            builder: (context) => TextButton(
+              key: open,
+              onPressed: () => showKoyzeSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                separateGlassBackdrop: true,
+                builder: (_) => const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: SizedBox(
+                    height: 150,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.all(Radius.circular(16)),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: ColoredBox(color: Color(0xFF202020)),
+                          ),
+                          Positioned(
+                            top: 10,
+                            left: 0,
+                            right: 0,
+                            height: 16,
+                            child: ColoredBox(color: Color(0xFF00FF00)),
+                          ),
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            height: 60,
+                            child: GradientFrost(
+                              key: bar,
+                              shareBackdrop: false,
+                              child: SizedBox.expand(),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
     );
-    expect(
-      greenContrast(liquid, 30),
-      inInclusiveRange(10, 100),
-      reason: '状态栏区域仍然虚化，不能直接透出原始色条',
+    await tester.tap(find.byKey(open));
+    await tester.pumpAndSettle();
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(frame),
     );
-    expect(
-      (greenContrast(liquid, 80) - greenContrast(liquid, 81)).abs(),
-      lessThan(15),
-      reason: '折射带淡入虚化层，不应形成另一条清晰的边界',
-    );
+    Future<int> contrastBelowBand() async {
+      final bounds = tester.getRect(find.byKey(bar));
+      return (await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final data = (await image.toByteData())!;
+          final x = bounds.center.dx.floor();
+          final y = (bounds.top + 29).floor();
+          final i = (y * image.width + x) * 4;
+          return data.getUint8(i + 1) - data.getUint8(i);
+        } finally {
+          image.dispose();
+        }
+      }))!;
+    }
 
-    GlassEffectConfig.setSurfaceBlur(0);
+    final liquid = await contrastBelowBand();
+    GlassEffectConfig.setLiquidGlass(false);
     await tester.pump();
-    final clearLiquid = await pixels();
-    expect(greenContrast(clearLiquid, 92), greaterThan(100));
-    expect(greenContrast(clearLiquid, 30), greaterThan(150));
+    final frosted = await contrastBelowBand();
+    expect(liquid, greaterThan(frosted + 24), reason: '预览栏面应折射出下移的绿条');
   }, skip: !ui.ImageFilter.isShaderFilterSupported);
 
   for (final sheet in [false, true]) {
@@ -514,9 +772,9 @@ void main() {
       );
       final shader = program.fragmentShader();
 
-      // 0、1 为输入纹理尺寸；2..19 由 RenderLiquidGlass 写入。
+      // 0、1 为输入纹理尺寸；2..18 由 RenderLiquidGlass 写入。
       addTearDown(shader.dispose);
-      for (var index = 0; index < 20; index++) {
+      for (var index = 0; index < 19; index++) {
         expect(
           () => shader.setFloat(index, 1),
           returnsNormally,
@@ -524,10 +782,10 @@ void main() {
         );
       }
       // 防止着色器新增参数却没有同步 Dart 写入端。
-      expect(() => shader.setFloat(20, 1), throwsRangeError);
+      expect(() => shader.setFloat(19, 1), throwsRangeError);
     });
 
-    test('栏底与卡片直边的折射一致，栏顶和两侧保持原背景', () async {
+    test('通栏整面折射，只有下缘有玻璃收边', () async {
       const width = 120;
       const height = 60;
       const rect = Rect.fromLTWH(0, 0, 120, 60);
@@ -545,7 +803,7 @@ void main() {
 
       final background = await rasterize(
         Paint()
-          ..shader = ui.Gradient.linear(Offset.zero, rect.bottomRight, [
+          ..shader = ui.Gradient.linear(Offset.zero, rect.bottomLeft, [
             const Color(0xFF181818),
             const Color(0xFFE8E8E8),
           ]),
@@ -571,7 +829,6 @@ void main() {
           0, 0, // uOrigin: the shape starts at the texture origin.
           bottomEdgeOnly ? 1 : 0,
           1, 1, 1, // uTintColor
-          0, // uFrostedEdgeOverlay
         ];
         for (var i = 0; i < uniforms.length; i++) {
           shader.setFloat(i, uniforms[i]);
@@ -587,20 +844,37 @@ void main() {
       int pixel(ByteData data, int x, int y) =>
           data.getUint32((y * width + x) * 4);
 
-      for (var y = height - 20; y < height - 2; y++) {
+      int red(ByteData data, int y) => data.getUint8((y * width + 60) * 4);
+      for (final y in [12, 30]) {
         expect(
-          pixel(bar, width ~/ 2, y),
-          pixel(card, width ~/ 2, y),
-          reason: '栏底第 ${height - y} 行应与卡片直边相同',
+          red(bar, y),
+          lessThan(red(source, y) - 8),
+          reason: '栏面向上采样，应折射出渐变中更深的颜色',
         );
       }
-      // 越过旧的 12 像素边界也还有折射，避免两者只是同时没有画出来。
-      expect(pixel(bar, 60, 46), isNot(pixel(source, 60, 46)));
-      for (final (x, y) in [(60, 2), (2, 30), (117, 30)]) {
-        expect(pixel(bar, x, y), pixel(source, x, y));
+      expect(red(bar, 2), lessThanOrEqualTo(red(source, 2)));
+      for (final y in [2, 12, 30, 46, 55]) {
+        for (final x in [2, 117]) {
+          for (var channel = 0; channel < 4; channel++) {
+            // Allow for gradient dithering amplified by the lower rim's glare.
+            expect(
+              bar.getUint8((y * width + x) * 4 + channel),
+              closeTo(bar.getUint8((y * width + 60) * 4 + channel), 4),
+              reason: '同一行的折射不随左右边缘变化 (x=$x, y=$y)',
+            );
+          }
+        }
+      }
+      for (var y = height - 6; y < height - 2; y++) {
+        expect(
+          pixel(bar, 60, y),
+          pixel(card, 60, y),
+          reason: '通栏底缘的强折射与卡片底边一致',
+        );
       }
       int alpha(ByteData data, int x, int y) =>
           data.getUint8((y * width + x) * 4 + 3);
+      expect(alpha(bar, 60, 0), 255);
       expect(alpha(bar, 60, 57), 255);
       expect(alpha(bar, 60, 58), lessThan(255));
       expect(alpha(bar, 60, 59), lessThan(alpha(bar, 60, 58)));

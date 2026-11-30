@@ -23,6 +23,7 @@ Future<void> showGlassEffectSheet(BuildContext context) {
   return showKoyzeSheet<void>(
     context: context,
     isScrollControlled: true,
+    separateGlassBackdrop: true,
     builder: (_) => const GlassEffectSheet(),
   );
 }

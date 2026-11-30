@@ -14,6 +14,8 @@ import 'sheet_scroll_behavior.dart';
 /// 传 [backgroundColor] = [Colors.transparent] 并设 [frosted] = false。
 ///
 /// 高度上限避开状态栏 / 灵动岛：顶边至少留出 [padding.top] + [_topGap]。
+/// [separateGlassBackdrop] 将面板玻璃画在内容后面的独立层，供内容里的玻璃预览
+/// 从父渲染通道采样，避免拿到面板局部纹理后与屏幕坐标错位。
 Future<T?> showKoyzeSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -22,6 +24,7 @@ Future<T?> showKoyzeSheet<T>({
   bool enableDrag = true,
   bool frosted = true,
   bool useRootNavigator = true,
+  bool separateGlassBackdrop = false,
 }) {
   final useGlass = frosted && backgroundColor != Colors.transparent;
   // 必须用调用方 context：sheet 内部会 removeTop，padding.top 会变成 0。
@@ -111,21 +114,29 @@ Future<T?> showKoyzeSheet<T>({
           child: content,
         ),
       );
-      final panel = useGlass
-          ? GlassSurface(
-              // Sheet uses a transparent iOS material: the backdrop is the
-              // visual fill, while this layer only lifts contrast slightly.
-              style: AppGlassStyle.sheet,
-              borderRadius: BorderRadius.circular(koyzeSheetRadius),
-              color: backgroundColor,
-              emphasized: true,
-              boxShadow: const <BoxShadow>[],
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(koyzeSheetRadius),
-                child: themed,
-              ),
-            )
-          : themed;
+      Widget panel = themed;
+      if (useGlass) {
+        final radius = BorderRadius.circular(koyzeSheetRadius);
+        final foreground = ClipRRect(borderRadius: radius, child: themed);
+        final surface = GlassSurface(
+          // Sheet uses a transparent iOS material: the backdrop is the
+          // visual fill, while this layer only lifts contrast slightly.
+          style: AppGlassStyle.sheet,
+          borderRadius: radius,
+          color: backgroundColor,
+          emphasized: true,
+          boxShadow: const <BoxShadow>[],
+          child: separateGlassBackdrop ? const SizedBox.expand() : foreground,
+        );
+        panel = separateGlassBackdrop
+            ? Stack(
+                children: [
+                  Positioned.fill(child: surface),
+                  foreground,
+                ],
+              )
+            : surface;
+      }
       // 底部也留 10pt：只缩左右会让面板像被两条边夹住，底部贴边反而不像
       // 悬浮层。留出这一条后四角都是圆的，与搜索面板同一套「浮层」语言。
       return Padding(

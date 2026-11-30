@@ -66,7 +66,6 @@ class LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
     this.tint,
     this.opacity = 1,
     this.bottomEdgeOnly = false,
-    this.frostedEdgeOverlay = false,
     this.shareBackdrop = true,
     super.child,
   });
@@ -90,11 +89,8 @@ class LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
   /// Multiplier for refraction, tint, and edge highlights.
   final double opacity;
 
-  /// 只让液态玻璃的光学边缘出现在下缘。
+  /// 整块通栏有折射，只有下缘有边缘弯折和高光。
   final bool bottomEdgeOnly;
-
-  /// Blend the optical edge over a separate full-height frost pass.
-  final bool frostedEdgeOverlay;
 
   /// Whether this surface can share an ancestor's backdrop capture.
   final bool shareBackdrop;
@@ -110,7 +106,6 @@ class LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
       tint,
       opacity,
       bottomEdgeOnly,
-      frostedEdgeOverlay,
     )..dark = Theme.of(context).brightness == Brightness.dark;
   }
 
@@ -130,7 +125,6 @@ class LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
       ..tint = tint
       ..opacity = opacity
       ..bottomEdgeOnly = bottomEdgeOnly
-      ..frostedEdgeOverlay = frostedEdgeOverlay
       ..dark = Theme.of(context).brightness == Brightness.dark;
   }
 }
@@ -147,7 +141,6 @@ class RenderLiquidGlass extends RenderProxyBox {
     this._tint,
     this._opacity,
     this._bottomEdgeOnly,
-    this._frostedEdgeOverlay,
   );
 
   /// 裁剪区域每边多出的逻辑像素：折射会把玻璃外侧一两像素的背景弯进来，
@@ -162,7 +155,6 @@ class RenderLiquidGlass extends RenderProxyBox {
   double? _tint;
   double _opacity;
   bool _bottomEdgeOnly;
-  bool _frostedEdgeOverlay;
 
   bool _dark = false;
 
@@ -219,12 +211,6 @@ class RenderLiquidGlass extends RenderProxyBox {
   set bottomEdgeOnly(bool value) {
     if (value == _bottomEdgeOnly) return;
     _bottomEdgeOnly = value;
-    markNeedsPaint();
-  }
-
-  set frostedEdgeOverlay(bool value) {
-    if (value == _frostedEdgeOverlay) return;
-    _frostedEdgeOverlay = value;
     markNeedsPaint();
   }
 
@@ -308,8 +294,6 @@ class RenderLiquidGlass extends RenderProxyBox {
       f(1);
       f(1);
     }
-    f(_frostedEdgeOverlay ? 1 : 0);
-
     final glass = ui.ImageFilter.shader(shader);
     if (_frost <= 0) return glass;
     return ui.ImageFilter.compose(

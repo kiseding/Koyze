@@ -224,7 +224,7 @@ class GradientFrost extends StatelessWidget {
   const GradientFrost({
     super.key,
     required this.child,
-    this.sigma = 16,
+    this.sigma = GlassEffectConfig.controlBarBlur,
     this.base,
     this.fadeOutFrom,
     this.shareBackdrop = true,
@@ -253,7 +253,7 @@ class GradientFrost extends StatelessWidget {
   /// 转场期间保持标题栏玻璃连续绘制，避免材质闪变。
   final bool keepGlassDuringRouteTransition;
 
-  /// Full-width navigation chrome has one optical edge, at the bottom.
+  /// 为通栏启用整面折射，玻璃只在底边收边。
   final bool liquidBottomEdge;
 
   @override
@@ -317,7 +317,9 @@ class GradientFrost extends StatelessWidget {
     final backdrop = ClipRect(
       child: GlassBackdrop(
         sigma: GlassEffectConfig.scaleSurfaceBlur(sigma),
-        saturation: AppGlass.saturate,
+        saturation: liquidBottomEdge
+            ? GlassEffectConfig.controlBarSaturation
+            : AppGlass.saturate,
         allowBlur: true,
         shareBackdrop: shareBackdrop,
         radius: liquidBottomEdge ? 0 : null,

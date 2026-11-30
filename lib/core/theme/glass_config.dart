@@ -16,6 +16,11 @@ abstract final class GlassEffectConfig {
   static const double _chromeBlurBase = 15.0;
   static const double _lightCardBlurBase = 8.0; // 轻量级容器（图标背景等）
   static const double _modalBlurBase = 25.0; // 底部弹出菜单
+
+  /// 顶栏和迷你控制栏共用的虚化基线与毛玻璃饱和度。
+  static const double controlBarBlur = 22;
+  static const double controlBarSaturation = 1.55;
+
   // 全屏播放页背景：整块屏幕都糊，档位必须比面板高一档，否则封面上的字还
   // 能认出来，看着是「没模糊干净」而不是「设计」。
   static const double _playerBackdropBlurBase = 60.0;
@@ -174,9 +179,8 @@ abstract final class GlassEffectConfig {
 
   /// 液态玻璃下把毛玻璃的 sigma 折算成着色器前的模糊量。
   ///
-  /// 着色器负责折射与高光，模糊只用来压住背后的细节，不需要毛玻璃那么重：
-  /// 顶栏基线的 12.75 折算后约 3.8，正好是参考实现里「柔和」材质的档位；
-  /// 再往上就该糊成普通毛玻璃、折射被糊没了。
+  /// 顶栏和迷你控制栏在 50% 和 100% 虚化时分别用 6.6 和 13.2 的 sigma；
+  /// 整个玻璃面（包括光学边缘）都从同一张预模糊的背景采样。
   static const double liquidFrostScale = 0.3;
 
   static double liquidFrost(double sigma) => sigma * liquidFrostScale;
