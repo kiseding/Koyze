@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
+import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/playlist/presentation/playlist_provider.dart';
 import 'package:koyze/core/music_source/platform/tx_source.dart';
@@ -335,5 +337,64 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(searchedSources, ['tx', 'all']);
+  });
+
+  // 「新增的平台」指的是从文件或链接导入的平台：它们只有运行期配置，没有
+  // 编译期名单，所以搜索页的来源胶囊必须跟注册表走，能选中也能按它搜索。
+  testWidgets('导入的平台在搜索页有胶囊，选中后按该平台搜索', (tester) async {
+    ImportedPlatformRegistry.clearForTesting();
+    addTearDown(ImportedPlatformRegistry.clearForTesting);
+    ImportedPlatformRegistry.upsert(
+      ImportedPlatform(
+        api: parsePlatformApiMap({
+          'platform': 'migu',
+          'name': '咪咕音乐',
+          'shortName': '咪咕',
+          'baseUrl': 'https://api.example.com',
+          'calls': [
+            {
+              'id': 'search',
+              'label': '搜索',
+              'method': 'GET',
+              'url': 'https://api.example.com/search',
+              'query': {'q': '{keyword}'},
+              'response': {
+                'listPath': 'data.songs',
+                'fields': {'id': 'id', 'name': 'name'},
+              },
+            },
+          ],
+        }),
+        importedAt: DateTime(2026, 1, 1),
+      ),
+    );
+
+    final searchedSources = <String>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchStateProvider.overrideWith(
+            () => SearchNotifier((query, sourceId, page) async {
+              searchedSources.add(sourceId);
+              return const [];
+            }),
+          ),
+          hotSearchProvider.overrideWith((ref) async => const []),
+          searchHistoryProvider.overrideWith(SearchHistoryNotifier.new),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SearchScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('咪咕'), findsOneWidget);
+
+    await tester.tap(find.text('咪咕'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '周杰伦');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    expect(searchedSources, ['migu']);
   });
 }
