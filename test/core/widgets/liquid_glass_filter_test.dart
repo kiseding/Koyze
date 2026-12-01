@@ -865,19 +865,19 @@ void main() {
           }
         }
       }
-      for (var y = height - 6; y < height - 2; y++) {
+      // 通栏的下缘与卡片（迷你控制栏）逐像素一致：同一套 SDF 切断加菲涅尔
+      // 收边，不再为「横贯整屏」单独压淡或摊宽。
+      int alpha(ByteData data, int x, int y) =>
+          data.getUint8((y * width + x) * 4 + 3);
+      for (var y = height - 6; y < height; y++) {
         expect(
           pixel(bar, 60, y),
           pixel(card, 60, y),
-          reason: '通栏底缘的强折射与卡片底边一致',
+          reason: '通栏底缘的折射与透明度都和卡片底边一致',
         );
+        expect(alpha(bar, 60, y), alpha(card, 60, y));
       }
-      int alpha(ByteData data, int x, int y) =>
-          data.getUint8((y * width + x) * 4 + 3);
       expect(alpha(bar, 60, 0), 255);
-      expect(alpha(bar, 60, 57), 255);
-      expect(alpha(bar, 60, 58), lessThan(255));
-      expect(alpha(bar, 60, 59), lessThan(alpha(bar, 60, 58)));
     });
   });
 

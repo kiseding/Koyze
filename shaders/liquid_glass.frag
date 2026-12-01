@@ -130,10 +130,10 @@ void main() {
     vec2 grad = vec2(shapeSDF(p + e.xy) - shapeSDF(p - e.xy), shapeSDF(p + e.yx) - shapeSDF(p - e.yx));
     normal = length(grad) > 0.0 ? normalize(grad) : vec2(0.0);
   }
+  // 通栏的下缘不再单独调参：它和卡片、迷你控制栏走同一套收边——形状之外
+  // 由 SDF 切断，形状之内靠菲涅尔提亮。曾经在这里按 depth 额外淡出，玻璃
+  // 在最后几像素先变透、亮边却没有一起收，反而比卡片更像一道切痕。
   float coverage = 1.0 - smoothstep(-0.5, 0.5, sd);
-  if (bottomEdge) {
-    coverage *= smoothstep(0.0, 2.5, depth);
-  }
   float tintAmount = uTint * uOpacity * 0.8;
   if (bottomEdge) {
     float rimBlend = 1.0 - smoothstep(thickness * 0.3, thickness, depth);
