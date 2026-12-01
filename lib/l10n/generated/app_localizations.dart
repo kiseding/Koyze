@@ -6764,6 +6764,42 @@ abstract class AppLocalizations {
   /// **'Replaced {name}\'s requests'**
   String platformApiImportReplaced(Object name);
 
+  /// No description provided for @platformApiReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Swap API'**
+  String get platformApiReplace;
+
+  /// No description provided for @platformApiReplaceAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get platformApiReplaceAction;
+
+  /// No description provided for @platformApiReplaceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace {name}\'s API'**
+  String platformApiReplaceTitle(String name);
+
+  /// No description provided for @platformApiReplaceFromFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace from file'**
+  String get platformApiReplaceFromFile;
+
+  /// No description provided for @platformApiReplaceFromLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace from link'**
+  String get platformApiReplaceFromLink;
+
+  /// No description provided for @platformApiReplaceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The config\'s platform must be {name}; importing replaces its requests'**
+  String platformApiReplaceHint(String name);
+
   /// No description provided for @platformApiImportFailed.
   ///
   /// In en, this message translates to:

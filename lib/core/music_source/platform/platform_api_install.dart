@@ -42,15 +42,25 @@ class PlatformApiInstallResult {
 }
 
 /// 解析并安装一份配置。解析失败抛 [PlatformApiImportException]。
+///
+/// [expectedPlatformId] 用于「替换这个平台的 API」入口：给定了就要求配置里
+/// 的 `platform` 与它一致，否则在酷狗页选了一份 QQ 的文件会悄悄把 QQ 换掉。
 Future<PlatformApiInstallResult> installPlatformApiJson(
   String rawJson, {
   required ImportedPlatformStore importedStore,
   required PlatformApiOverrideStore overrideStore,
   required String source,
   String origin = '',
+  String? expectedPlatformId,
   DateTime? now,
 }) async {
   final id = peekPlatformApiId(rawJson);
+  if (expectedPlatformId != null && id != expectedPlatformId) {
+    throw PlatformApiImportException(
+      '这份配置是「${_platformLabelOf(id)}」，'
+      '与「${_platformLabelOf(expectedPlatformId)}」不一致。',
+    );
+  }
   if (id != null && isEditableBuiltInPlatform(id)) {
     final api = parsePlatformApiJson(
       rawJson,
@@ -86,4 +96,10 @@ Future<PlatformApiInstallResult> installPlatformApiJson(
     replaced: outcome.replaced,
     imported: outcome.platform,
   );
+}
+
+/// 提示里展示的平台名：内置平台用短名，导入平台与未知 id 用 id 本身。
+String _platformLabelOf(String? id) {
+  if (id == null || id.isEmpty) return '无法识别的配置';
+  return platformApiFor(id)?.shortName ?? id;
 }

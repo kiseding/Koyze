@@ -1947,7 +1947,7 @@
   "platformApiImportFileHint": "Pick a JSON exported from this page; a built-in platform id replaces that platform's requests",
   "platformApiImportLinkHint": "Paste an HTTPS link that returns the platform JSON; a built-in platform id replaces that platform's requests",
   "platformApiImportLinkInvalid": "The link must be an HTTPS address",
-  "platformApiImportOk": "Imported {name}",
+  "platformApiImportOk": "Imported {name} — now in search sources",
   "@platformApiImportOk": {
     "placeholders": {
       "name": {
@@ -1957,6 +1957,26 @@
   },
   "platformApiImportUpdated": "Updated {name}",
   "platformApiImportReplaced": "Replaced {name}'s requests",
+  "platformApiReplace": "Swap API",
+  "platformApiReplaceAction": "Replace",
+  "platformApiReplaceTitle": "Replace {name}'s API",
+  "platformApiReplaceFromFile": "Replace from file",
+  "platformApiReplaceFromLink": "Replace from link",
+  "platformApiReplaceHint": "The config's platform must be {name}; importing replaces its requests",
+  "@platformApiReplaceTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@platformApiReplaceHint": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "@platformApiImportUpdated": {
     "placeholders": {
       "name": {

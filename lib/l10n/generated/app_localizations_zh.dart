@@ -3631,7 +3631,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String platformApiImportOk(String name) {
-    return '已导入「$name」';
+    return '已导入「$name」，已加入搜索来源';
   }
 
   @override
@@ -3642,6 +3642,28 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String platformApiImportReplaced(Object name) {
     return '已替换「$name」的接口配置';
+  }
+
+  @override
+  String get platformApiReplace => '换 API';
+
+  @override
+  String get platformApiReplaceAction => '替换';
+
+  @override
+  String platformApiReplaceTitle(String name) {
+    return '替换「$name」的 API';
+  }
+
+  @override
+  String get platformApiReplaceFromFile => '从文件替换';
+
+  @override
+  String get platformApiReplaceFromLink => '从链接替换';
+
+  @override
+  String platformApiReplaceHint(String name) {
+    return '配置里的 platform 必须是「$name」，导入后整份替换请求';
   }
 
   @override

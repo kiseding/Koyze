@@ -1303,6 +1303,14 @@ class S {
       _l10n.platformApiImportUpdated(name);
   String platformApiImportReplaced(String name) =>
       _l10n.platformApiImportReplaced(name);
+  String get platformApiReplace => _l10n.platformApiReplace;
+  String get platformApiReplaceAction => _l10n.platformApiReplaceAction;
+  String platformApiReplaceTitle(String name) =>
+      _l10n.platformApiReplaceTitle(name);
+  String get platformApiReplaceFromFile => _l10n.platformApiReplaceFromFile;
+  String get platformApiReplaceFromLink => _l10n.platformApiReplaceFromLink;
+  String platformApiReplaceHint(String name) =>
+      _l10n.platformApiReplaceHint(name);
   String platformApiImportFailed(String reason) =>
       _l10n.platformApiImportFailed(reason);
   String get platformApiImported => _l10n.platformApiImported;

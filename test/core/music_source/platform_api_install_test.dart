@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
+import 'package:koyze/core/music_source/platform/platform_api_catalog.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 import 'package:koyze/core/music_source/platform/platform_api_install.dart';
 import 'package:koyze/core/music_source/platform/platform_api_override_store.dart';
@@ -117,6 +118,60 @@ void main() {
     expect(ImportedPlatformRegistry.contains('migu'), isTrue);
     expect(PlatformApiOverrideRegistry.contains('migu'), isFalse);
     expect(storage.getString(PlatformApiOverrideStore.storageKey), isNull);
+  });
+
+  test('四家内置平台导出的配置都能整份替换回来', () async {
+    for (final api in builtInPlatformApis) {
+      PlatformApiOverrideRegistry.clearForTesting();
+      final result = await installPlatformApiJson(
+        jsonEncode(api.toJson()),
+        importedStore: importedStore,
+        overrideStore: overrideStore,
+        source: 'file',
+        origin: '${api.platformId}.json',
+      );
+
+      expect(result.replacedBuiltIn, isTrue, reason: api.platformId);
+      expect(result.platformId, api.platformId);
+      expect(builtInPlatformIsReplaced(api.platformId), isTrue);
+      expect(
+        effectiveBuiltInPlatformApi(api.platformId).calls.length,
+        api.calls.length,
+        reason: api.platformId,
+      );
+      expect(ImportedPlatformRegistry.contains(api.platformId), isFalse);
+    }
+  });
+
+  test('指定平台时，只接受这个平台的配置', () async {
+    await expectLater(
+      installPlatformApiJson(
+        miguJson(),
+        importedStore: importedStore,
+        overrideStore: overrideStore,
+        source: 'file',
+        expectedPlatformId: 'kg',
+      ),
+      throwsA(
+        isA<PlatformApiImportException>().having(
+          (error) => error.message,
+          'message',
+          allOf(contains('migu'), contains('酷狗')),
+        ),
+      ),
+    );
+    expect(PlatformApiOverrideRegistry.contains('kg'), isFalse);
+    expect(ImportedPlatformRegistry.contains('migu'), isFalse);
+
+    final result = await installPlatformApiJson(
+      kgJson(),
+      importedStore: importedStore,
+      overrideStore: overrideStore,
+      source: 'link',
+      expectedPlatformId: 'kg',
+    );
+    expect(result.replacedBuiltIn, isTrue);
+    expect(effectiveBuiltInPlatformApi('kg').name, '酷狗（新）');
   });
 
   test('链接读到的配置同样整份替换，带 BOM 也不影响', () async {

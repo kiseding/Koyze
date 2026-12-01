@@ -3724,7 +3724,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String platformApiImportOk(String name) {
-    return 'Imported $name';
+    return 'Imported $name — now in search sources';
   }
 
   @override
@@ -3735,6 +3735,28 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String platformApiImportReplaced(Object name) {
     return 'Replaced $name\'s requests';
+  }
+
+  @override
+  String get platformApiReplace => 'Swap API';
+
+  @override
+  String get platformApiReplaceAction => 'Replace';
+
+  @override
+  String platformApiReplaceTitle(String name) {
+    return 'Replace $name\'s API';
+  }
+
+  @override
+  String get platformApiReplaceFromFile => 'Replace from file';
+
+  @override
+  String get platformApiReplaceFromLink => 'Replace from link';
+
+  @override
+  String platformApiReplaceHint(String name) {
+    return 'The config\'s platform must be $name; importing replaces its requests';
   }
 
   @override

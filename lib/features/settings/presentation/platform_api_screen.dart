@@ -89,11 +89,12 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     );
   }
 
-  /// 内置 id 的文件整份替换请求配置，其它 id 走导入平台。
+  /// 内置 id 的配置整份替换请求配置，其它 id 走导入平台。
   Future<PlatformApiInstallResult> _install(
     String json, {
     required String source,
     String origin = '',
+    String? expectedPlatformId,
   }) {
     return installPlatformApiJson(
       json,
@@ -101,6 +102,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
       overrideStore: ref.read(platformApiOverrideStoreProvider),
       source: source,
       origin: origin,
+      expectedPlatformId: expectedPlatformId,
     );
   }
 
@@ -193,6 +195,8 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
               imported: importedEntry,
               modified: PlatformApiOverrideRegistry.contains(api.platformId),
               replaced: builtInPlatformIsReplaced(api.platformId),
+              // 四个内置平台都能用文件或链接整份换掉自己的接口。
+              onReplace: editable ? () => _showImportSheet(target: api) : null,
             ),
             const SizedBox(height: 8),
             for (final call in api.calls)
@@ -216,8 +220,11 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
   // 导入与删除
   // ---------------------------------------------------------------------------
 
-  void _showImportSheet() {
+  /// [target] 非空时是「换掉这个内置平台的 API」：入口文案、标题与校验都
+  /// 收窄到这个平台，选到别的平台的配置会直接拒绝。
+  void _showImportSheet({PlatformApi? target}) {
     final s = S.of(context);
+    final scoped = target != null;
     showKoyzeSheet<void>(
       context: context,
       builder: (sheetContext) {
@@ -231,7 +238,9 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
                   child: Text(
-                    s.platformApiImport,
+                    scoped
+                        ? s.platformApiReplaceTitle(target.name)
+                        : s.platformApiImport,
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -241,21 +250,35 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
                 ),
                 _ImportOption(
                   icon: Icons.file_open_rounded,
-                  title: s.platformApiImportFile,
-                  subtitle: s.platformApiImportFileHint,
+                  title: scoped
+                      ? s.platformApiReplaceFromFile
+                      : s.platformApiImportFile,
+                  subtitle: scoped
+                      ? s.platformApiReplaceHint(target.shortName)
+                      : s.platformApiImportFileHint,
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    _pickFile();
+                    _pickFile(expectedPlatformId: target?.platformId);
                   },
                 ),
                 const SizedBox(height: 8),
                 _ImportOption(
                   icon: Icons.link_rounded,
-                  title: s.platformApiImportLink,
-                  subtitle: s.platformApiImportLinkHint,
+                  title: scoped
+                      ? s.platformApiReplaceFromLink
+                      : s.platformApiImportLink,
+                  subtitle: scoped
+                      ? s.platformApiReplaceHint(target.shortName)
+                      : s.platformApiImportLinkHint,
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    _showLinkDialog();
+                    _showLinkDialog(
+                      expectedPlatformId: target?.platformId,
+                      title: scoped ? s.platformApiReplaceFromLink : null,
+                      hint: scoped
+                          ? s.platformApiReplaceHint(target.shortName)
+                          : null,
+                    );
                   },
                 ),
               ],
@@ -266,7 +289,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     );
   }
 
-  Future<void> _pickFile() async {
+  Future<void> _pickFile({String? expectedPlatformId}) async {
     final s = S.of(context);
     try {
       final result = await FilePicker.pickFiles(
@@ -277,7 +300,12 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
       if (result == null || result.files.isEmpty) return;
       final file = result.files.single;
       final json = await _readJsonFile(file);
-      final outcome = await _install(json, source: 'file', origin: file.name);
+      final outcome = await _install(
+        json,
+        source: 'file',
+        origin: file.name,
+        expectedPlatformId: expectedPlatformId,
+      );
       if (!mounted) return;
       _afterInstall(outcome);
     } catch (error) {
@@ -311,7 +339,11 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     return utf8.decode(bytes.sublist(start), allowMalformed: false);
   }
 
-  void _showLinkDialog() {
+  void _showLinkDialog({
+    String? expectedPlatformId,
+    String? title,
+    String? hint,
+  }) {
     final s = S.of(context);
     final controller = TextEditingController();
     var loading = false;
@@ -347,6 +379,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
                   json,
                   source: 'link',
                   origin: uri.host,
+                  expectedPlatformId: expectedPlatformId,
                 );
                 if (!dialogContext.mounted || !mounted) return;
                 if (ModalRoute.of(dialogContext)?.isCurrent != true) return;
@@ -366,7 +399,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
             return KoyzeDialog(
               backgroundColor: AppColors.dialogBg(dialogContext),
               title: Text(
-                s.platformApiImportLink,
+                title ?? s.platformApiImportLink,
                 style: TextStyle(color: AppColors.onScaffold(dialogContext)),
               ),
               content: Column(
@@ -374,7 +407,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    s.platformApiImportLinkHint,
+                    hint ?? s.platformApiImportLinkHint,
                     style: TextStyle(
                       color: AppColors.mutedText(dialogContext),
                       fontSize: 12,
@@ -464,7 +497,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
                 TextButton(
                   onPressed: loading ? null : submit,
                   child: Text(
-                    s.importAction,
+                    title == null ? s.importAction : s.platformApiReplaceAction,
                     style: TextStyle(color: AppColors.accentOf(dialogContext)),
                   ),
                 ),
@@ -669,12 +702,16 @@ class _PlatformSummary extends StatelessWidget {
     this.imported,
     this.modified = false,
     this.replaced = false,
+    this.onReplace,
   });
 
   final PlatformApi api;
   final ImportedPlatform? imported;
   final bool modified;
   final bool replaced;
+
+  /// 内置平台才有：用文件或链接整份换掉这个平台的接口。
+  final VoidCallback? onReplace;
 
   @override
   Widget build(BuildContext context) {
@@ -719,6 +756,16 @@ class _PlatformSummary extends StatelessWidget {
               color: AppColors.mutedText(context),
             ),
           ),
+          if (onReplace != null) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _ReplaceButton(
+                label: s.platformApiReplace,
+                onPressed: onReplace!,
+              ),
+            ),
+          ],
           if (origin.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(
@@ -760,6 +807,32 @@ class _ImportedBadge extends StatelessWidget {
           fontWeight: FontWeight.w600,
           color: accent,
         ),
+      ),
+    );
+  }
+}
+
+class _ReplaceButton extends StatelessWidget {
+  const _ReplaceButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    return TextButton.icon(
+      onPressed: onPressed,
+      icon: const Icon(Icons.swap_horiz_rounded, size: 15),
+      label: Text(label),
+      style: TextButton.styleFrom(
+        foregroundColor: accent,
+        backgroundColor: accent.withValues(alpha: 0.08),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     );
   }
