@@ -6749,7 +6749,7 @@ abstract class AppLocalizations {
   /// No description provided for @platformApiImportOk.
   ///
   /// In en, this message translates to:
-  /// **'Imported {name}'**
+  /// **'Imported {name} — now in search sources'**
   String platformApiImportOk(String name);
 
   /// No description provided for @platformApiImportUpdated.
