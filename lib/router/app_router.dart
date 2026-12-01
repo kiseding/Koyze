@@ -17,6 +17,7 @@ import '../features/player/domain/music_item.dart';
 import '../features/playlist/presentation/playlist_screen.dart';
 import '../features/playlist/presentation/playlist_detail_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
+import '../features/settings/presentation/platform_api_screen.dart';
 import '../features/settings/presentation/terms_screen.dart';
 import '../features/download/presentation/download_screen.dart';
 import '../features/download/presentation/download_folder_screen.dart';
@@ -374,6 +375,13 @@ final appRouter = GoRouter(
       parentNavigatorKey: rootNavigatorKey,
       pageBuilder: (context, state) =>
           expandablePage(state.pageKey, const CustomSourceScreen()),
+    ),
+    GoRoute(
+      // 只读接口一览：四个内置平台的地址、参数与响应字段。
+      path: '/platform-apis',
+      parentNavigatorKey: rootNavigatorKey,
+      pageBuilder: (context, state) =>
+          expandablePage(state.pageKey, const PlatformApiScreen()),
     ),
     GoRoute(
       path: '/ai-assistant',

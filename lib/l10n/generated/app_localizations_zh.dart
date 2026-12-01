@@ -3556,4 +3556,63 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get matchingTrack => '正在匹配音源…';
+
+  @override
+  String get platformApis => '平台接口';
+
+  @override
+  String get platformApisSubtitle => '四家平台的请求与响应字段';
+
+  @override
+  String get platformApiIntro =>
+      '这里列的是四个内置平台实际发出的请求。地址、参数、请求头与响应字段来自同一份接口配置，改接口只需要改一处。';
+
+  @override
+  String get platformApiReadOnly => '内置平台的接口由应用固定使用，暂不支持在这里修改。';
+
+  @override
+  String get platformApiCopyAll => '复制全部';
+
+  @override
+  String get platformApiCopyCall => '复制此接口';
+
+  @override
+  String get platformApiCopied => '已复制到剪贴板';
+
+  @override
+  String get platformApiParams => '参数';
+
+  @override
+  String get platformApiHeaders => '请求头';
+
+  @override
+  String get platformApiResponse => '响应映射';
+
+  @override
+  String get platformApiNotes => '备注';
+
+  @override
+  String get platformApiNoParams => '无参数';
+
+  @override
+  String get platformApiEncoding => '请求体';
+
+  @override
+  String get platformApiSample => '示例';
+
+  @override
+  String get platformApiListPath => '列表路径';
+
+  @override
+  String get platformApiField => '字段';
+
+  @override
+  String platformApiTimeout(int seconds) {
+    return '超时 $seconds 秒';
+  }
+
+  @override
+  String platformApiCallsCount(int count) {
+    return '$count 个接口';
+  }
 }

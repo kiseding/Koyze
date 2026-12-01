@@ -7,11 +7,10 @@ import '../../../features/lyric/domain/lyric.dart';
 import '../../../features/song_info/domain/song_comment.dart';
 import '../../../features/player/domain/music_item.dart';
 import 'music_platform.dart';
+import 'platform_api_catalog.dart';
+import 'platform_api_config.dart';
+import 'platform_api_http.dart';
 import 'source_utils.dart';
-
-const neteaseSearchEndpoint = 'https://interface.music.163.com/eapi/batch';
-const neteaseLyricEndpoint =
-    'https://interface.music.163.com/eapi/song/lyric/v1';
 
 const _eapiKey = 'e82ckenh8dichen8';
 const _presetKey = '0CoJUm6Qyw8W8jud';
@@ -24,26 +23,21 @@ const _rsaModulusHex =
 const _rsaExponentHex = '010001';
 
 class WySource extends MusicPlatform {
-  @override
-  String get id => 'wy';
+  WySource({Dio? dio, PlatformApi? api}) : api = api ?? neteaseApi {
+    _dio = dio ?? createDio();
+    _dio.options.headers.addAll(this.api.defaultHeaders);
+  }
+
+  /// 这个平台用到的接口配置。默认是 [neteaseApi]。
+  final PlatformApi api;
 
   @override
-  String get name => '网易云音乐';
+  String get id => api.platformId;
+
+  @override
+  String get name => api.name;
 
   late final Dio _dio;
-
-  WySource({Dio? dio}) {
-    _dio = dio ?? createDio();
-    _dio.options.headers.addAll({
-      'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-      'Origin': 'https://music.163.com',
-      'Referer': 'https://music.163.com/',
-      'Accept': '*/*',
-      'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-      'Connection': 'keep-alive',
-    });
-  }
 
   // ==================== 加密方法 ====================
 
@@ -132,24 +126,15 @@ class WySource extends MusicPlatform {
     int limit = 20,
   }) async {
     try {
-      final data = {
+      final request = api.resolve('search', {
         'keyword': keyword,
-        'needCorrect': '1',
-        'channel': 'typing',
         'offset': limit * (page - 1),
-        'scene': 'normal',
-        'total': page == 1,
+        'firstPage': page == 1,
         'limit': limit,
-      };
-      final eapiParams = eapi('/api/search/song/list/page', data);
+      });
+      final eapiParams = eapi(request.signPath!, request.body);
 
-      final response = await _dio
-          .post(
-            neteaseSearchEndpoint,
-            data: eapiParams,
-            options: Options(contentType: 'application/x-www-form-urlencoded'),
-          )
-          .timeout(const Duration(seconds: 10));
+      final response = await _dio.sendPlatformApi(request, data: eapiParams);
 
       final respBody = response.data;
       if (respBody is! Map) return [];
@@ -172,17 +157,9 @@ class WySource extends MusicPlatform {
     final id = albumId.trim();
     if (id.isEmpty) return const [];
     try {
-      final params = weapi({'csrf_token': '', 'id': id});
-      final response = await _dio
-          .post(
-            'https://music.163.com/weapi/v1/album/$id',
-            data: params,
-            options: Options(
-              contentType: Headers.formUrlEncodedContentType,
-              responseType: ResponseType.plain,
-            ),
-          )
-          .timeout(const Duration(seconds: 12));
+      final request = api.resolve('album', {'albumId': id});
+      final params = weapi(request.body);
+      final response = await _dio.sendPlatformApi(request, data: params);
 
       final body = response.data;
       Map<String, dynamic> map;
@@ -316,30 +293,11 @@ class WySource extends MusicPlatform {
       final id = music.songmid ?? music.id;
       if (id.isEmpty) return null;
 
-      final data = {
-        'id': id,
-        'cp': false,
-        'tv': 0,
-        'lv': 0,
-        'rv': 0,
-        'kv': 0,
-        'yv': 0,
-        'ytv': 0,
-        'yrv': 0,
-      };
-      final eapiParams = eapi('/api/song/lyric/v1', data);
+      final request = api.resolve('lyric', {'songId': id});
+      final eapiParams = eapi(request.signPath!, request.body);
 
-      final lyricDio = createDioForService(
-        headers: {
-          'User-Agent':
-              'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
-          'Origin': 'https://music.163.com',
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-      );
-
-      final response = await lyricDio.post(
-        neteaseLyricEndpoint,
+      final response = await _dio.sendPlatformApi(
+        request,
         data: 'params=${eapiParams['params']}',
       );
 
@@ -389,23 +347,15 @@ class WySource extends MusicPlatform {
     int offset = 0,
   }) async {
     try {
-      final dio = createDioForService(
-        headers: {
-          'User-Agent':
-              'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
-          'Origin': 'https://music.163.com',
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-      );
-      final path = '/api/v1/resource/comments/R_SO_4_$songId';
-      final params = eapi(path, {
-        'rid': songId,
+      final request = api.resolve('comments', {
+        'songId': songId,
         'offset': offset,
-        'total': offset == 0,
+        'firstPage': offset == 0,
         'limit': limit,
       });
-      final response = await dio.post(
-        'https://interface.music.163.com/eapi/v1/resource/comments/R_SO_4_$songId',
+      final params = eapi(request.signPath!, request.body);
+      final response = await _dio.sendPlatformApi(
+        request,
         data: 'params=${params['params']}',
       );
       final raw = response.data;
@@ -470,21 +420,13 @@ class WySource extends MusicPlatform {
     int limit = 20,
   }) async {
     try {
-      final dio = createDioForService(
-        headers: {
-          'User-Agent':
-              'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
-          'Origin': 'https://music.163.com',
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-      );
-      final params = eapi('/api/discovery/simiSong', {
-        'songid': songId,
+      final request = api.resolve('similar', {
+        'songId': songId,
         'limit': limit,
-        'offset': 0,
       });
-      final response = await dio.post(
-        'https://interface.music.163.com/eapi/discovery/simiSong',
+      final params = eapi(request.signPath!, request.body);
+      final response = await _dio.sendPlatformApi(
+        request,
         data: 'params=${params['params']}',
       );
       final raw = response.data;
@@ -649,22 +591,16 @@ class WySource extends MusicPlatform {
       // 封面路径 limit:1 只需首曲；完整榜单按 limit 截断，避免一次性拉全榜
       // （原 n:100000 会把整榜（数百首）trackIds 与详情一次拉回）。
       final trackCount = limit > 0 ? limit : 100;
-      final playlistParams = weapi({
-        'id': int.parse(id),
-        'n': trackCount,
-        'p': page,
+      final playlistRequest = api.resolve('rankPlaylist', {
+        'rankId': int.parse(id),
+        'limit': trackCount,
+        'page': page,
       });
+      final playlistParams = weapi(playlistRequest.body);
 
-      final playlistResponse = await _dio.post(
-        'https://music.163.com/weapi/v3/playlist/detail',
-        data: {
-          'params': playlistParams['params'],
-          'encSecKey': playlistParams['encSecKey'],
-        },
-        options: Options(
-          contentType: Headers.formUrlEncodedContentType,
-          responseType: ResponseType.plain,
-        ),
+      final playlistResponse = await _dio.sendPlatformApi(
+        playlistRequest,
+        data: playlistParams,
       );
 
       final playlistBody = playlistResponse.data;
@@ -702,21 +638,15 @@ class WySource extends MusicPlatform {
       final ids = trackIds.map((t) => (t as Map)['id']).toList();
 
       // 桌面版: weapi /weapi/v3/song/detail
-      final detailParams = weapi({
-        'c': '[${ids.map((id) => '{"id":$id}').join(',')}]',
-        'ids': '[${ids.join(',')}]',
+      final detailRequest = api.resolve('rankDetail', {
+        'songIdList': ids.join(','),
+        'songRefs': ids.map((id) => '{"id":$id}').join(','),
       });
+      final detailParams = weapi(detailRequest.body);
 
-      final detailResponse = await _dio.post(
-        'https://music.163.com/weapi/v3/song/detail',
-        data: {
-          'params': detailParams['params'],
-          'encSecKey': detailParams['encSecKey'],
-        },
-        options: Options(
-          contentType: Headers.formUrlEncodedContentType,
-          responseType: ResponseType.plain,
-        ),
+      final detailResponse = await _dio.sendPlatformApi(
+        detailRequest,
+        data: detailParams,
       );
 
       final detailBody = detailResponse.data;

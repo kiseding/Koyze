@@ -3,31 +3,27 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../../features/player/domain/music_item.dart';
 import 'music_platform.dart';
+import 'platform_api_catalog.dart';
+import 'platform_api_config.dart';
+import 'platform_api_http.dart';
 import 'source_utils.dart';
 import 'wbd_crypto.dart';
 
-const kuwoSearchBaseUrl = 'https://search.kuwo.cn';
-const kuwoArtworkEndpoint = 'https://artistpicserver.kuwo.cn/pic.web';
-const kuwoLyricEndpoint = 'https://newlyric.kuwo.cn/newlyric.lrc';
-const kuwoPlaylistEndpoint = 'https://nplserver.kuwo.cn/pl.svc';
-
 class KwSource extends MusicPlatform {
-  @override
-  String get id => 'kw';
+  KwSource({PlatformApi? api}) : api = api ?? kuwoApi {
+    _dio = createDio();
+  }
+
+  /// 这个平台用到的接口配置。默认是 [kuwoApi]。
+  final PlatformApi api;
 
   @override
-  String get name => '酷我音乐';
+  String get id => api.platformId;
+
+  @override
+  String get name => api.name;
 
   late final Dio _dio;
-
-  KwSource() {
-    _dio = createDio();
-    _dio.options.baseUrl = kuwoSearchBaseUrl;
-    _dio.options.headers.addAll({
-      'Referer': 'https://www.kuwo.cn/',
-      'Cookie': 'kw_token=',
-    });
-  }
 
   @override
   Future<List<MusicItem>> search(
@@ -36,30 +32,13 @@ class KwSource extends MusicPlatform {
     int limit = 20,
   }) async {
     try {
-      final response = await _dio
-          .get(
-            '/r.s',
-            queryParameters: {
-              'client': 'kt',
-              'all': keyword,
-              'pn': (page - 1).toString(),
-              'rn': limit.toString(),
-              'uid': '794762570',
-              'ver': 'kwplayer_ar_9.2.2.1',
-              'vipver': '1',
-              'show_copyright_off': '1',
-              'newver': '1',
-              'ft': 'music',
-              'cluster': '0',
-              'strategy': '2012',
-              'encoding': 'utf8',
-              'rformat': 'json',
-              'vermerge': '1',
-              'mobi': '1',
-              'issubtitle': '1',
-            },
-          )
-          .timeout(const Duration(seconds: 10));
+      final response = await _dio.sendPlatformApi(
+        api.resolve('search', {
+          'keyword': keyword,
+          'pageIndex': page - 1,
+          'limit': limit,
+        }),
+      );
 
       final data = response.data;
       if (data == null) return [];
@@ -91,24 +70,9 @@ class KwSource extends MusicPlatform {
     final songs = <MusicItem>[];
     try {
       for (var page = 0; songs.length < limit; page++) {
-        final response = await _dio
-            .get(
-              '/r.s',
-              queryParameters: {
-                'st': 'albuminfo',
-                'albumid': id,
-                'encoding': 'utf8',
-                'rformat': 'json',
-                'client': 'kt',
-                'pn': '$page',
-                'rn': '$pageSize',
-                'vipver': '1',
-                'mobi': '1',
-                'show_copyright_off': '1',
-                'newver': '1',
-              },
-            )
-            .timeout(const Duration(seconds: 10));
+        final response = await _dio.sendPlatformApi(
+          api.resolve('album', {'albumId': id, 'pageIndex': page}),
+        );
 
         final raw = response.data;
         final body = raw is Map<String, dynamic>
@@ -217,18 +181,9 @@ class KwSource extends MusicPlatform {
     if (rid.isEmpty) return null;
 
     try {
-      final response = await _dio
-          .get(
-            kuwoArtworkEndpoint,
-            queryParameters: {
-              'corp': 'kuwo',
-              'type': 'rid_pic',
-              'pictype': '500',
-              'size': '500',
-              'rid': rid,
-            },
-          )
-          .timeout(const Duration(seconds: 5));
+      final response = await _dio.sendPlatformApi(
+        api.resolve('artwork', {'songId': rid}),
+      );
 
       final url = response.data?.toString().trim() ?? '';
       if (url.startsWith('http')) {
@@ -252,15 +207,8 @@ class KwSource extends MusicPlatform {
 
       debugPrint('[KW] getLyric: songmid=$songmid');
       final params = kwBuildParams(songmid, true);
-      final lyricDio = createDioForService(
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36',
-          'Referer': 'https://www.kuwo.cn/',
-        },
-      );
-      final response = await lyricDio.get(
-        '$kuwoLyricEndpoint?$params',
-        options: Options(responseType: ResponseType.bytes),
+      final response = await _dio.sendPlatformApi(
+        api.resolve('lyric', {'lyricParams': params}),
       );
 
       final data = response.data;
@@ -291,24 +239,13 @@ class KwSource extends MusicPlatform {
     int limit = 20,
   }) async {
     try {
-      final response = await _dio
-          .get(
-            '/r.s',
-            queryParameters: {
-              'client': 'kt',
-              'all': keyword,
-              'pn': (page - 1).toString(),
-              'rn': limit.toString(),
-              'ft': 'songlist',
-              'cluster': '0',
-              'strategy': '2012',
-              'encoding': 'utf8',
-              'rformat': 'json',
-              'vermerge': '1',
-              'mobi': '1',
-            },
-          )
-          .timeout(const Duration(seconds: 10));
+      final response = await _dio.sendPlatformApi(
+        api.resolve('songListSearch', {
+          'keyword': keyword,
+          'pageIndex': page - 1,
+          'limit': limit,
+        }),
+      );
 
       final data = response.data;
       if (data == null) return [];
@@ -349,27 +286,13 @@ class KwSource extends MusicPlatform {
     int limit = 50,
   }) async {
     try {
-      final dio = createDioForService(
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36',
-          'Referer': 'https://www.kuwo.cn/',
-        },
+      final response = await _dio.sendPlatformApi(
+        api.resolve('songListDetail', {
+          'songListId': songListId,
+          'pageIndex': page - 1,
+          'limit': limit,
+        }),
       );
-      final response = await dio
-          .get(
-            kuwoPlaylistEndpoint,
-            queryParameters: {
-              'op': 'getlistinfo',
-              'pid': songListId,
-              'pn': (page - 1).toString(),
-              'rn': limit.toString(),
-              'encode': 'utf8',
-              'keyset': 'pl2012',
-              'identity': 'kuwo',
-              'pcjson': '1',
-            },
-          )
-          .timeout(const Duration(seconds: 10));
 
       final data = response.data;
       if (data == null) return [];
@@ -456,32 +379,26 @@ class KwSource extends MusicPlatform {
 
       debugPrint('[KW] getLeaderboardSongs: bangid=$bangid, page=$page');
 
-      // 桌面版使用的 API: https://wbd.kuwo.cn/api/bd/bang/bang_info
-      final requestBody = {
-        'uid': '',
-        'devId': '',
-        'sFrom': 'kuwo_sdk',
-        'user_type': 'AP',
-        'carSource': 'kwplayercar_ar_6.0.1.0_apk_keluze.apk',
-        'id': bangid,
-        'pn': page - 1,
-        'rn': limit,
+      final bodyValues = <String, Object?>{
+        'rankId': bangid,
+        'pageIndex': page - 1,
+        'limit': limit,
       };
-
-      final url =
-          'https://wbd.kuwo.cn/api/bd/bang/bang_info?${WbdCrypto.buildParam(requestBody)}';
-      debugPrint('[KW] Request completed');
-
-      final response = await _dio
-          .get(url, options: Options(responseType: ResponseType.plain))
-          .timeout(const Duration(seconds: 10));
+      // 签名依赖请求体，而请求体又要先渲染占位符——先在本地渲染出 body，
+      // 再把签名结果作为 URL 占位符传给 resolve。
+      final rankCall = api.call('rankSongs')!;
+      final signed = WbdCrypto.buildParam(
+        Map<String, dynamic>.from(
+          renderPlatformApiMap(rankCall.body, bodyValues),
+        ),
+      );
+      final response = await _dio.sendPlatformApi(
+        api.resolve('rankSongs', {...bodyValues, 'signedParams': signed}),
+      );
 
       final data = response.data;
       debugPrint('[KW] Response status: ${response.statusCode}');
       debugPrint('[KW] Response type: ${data.runtimeType}');
-      debugPrint(
-        '[KW] Response data (first 500 chars): ${data.toString().substring(0, data.toString().length > 500 ? 500 : data.toString().length)}',
-      );
 
       // API 返回 base64 编码的加密数据（text/plain），Dio 返回 String
       String base64Result;
@@ -499,12 +416,7 @@ class KwSource extends MusicPlatform {
         return [];
       }
 
-      debugPrint('[KW] Decoding base64 data...');
       final decrypted = WbdCrypto.decodeData(base64Result);
-      debugPrint(
-        '[KW] Decrypted data (first 500 chars): ${decrypted.substring(0, decrypted.length > 500 ? 500 : decrypted.length)}',
-      );
-
       final bodyMap = jsonDecode(decrypted) as Map<String, dynamic>;
       debugPrint('[KW] Parsed JSON code: ${bodyMap['code']}');
 
@@ -516,14 +428,10 @@ class KwSource extends MusicPlatform {
       final musiclist = bodyMap['data']?['musiclist'] as List<dynamic>?;
       if (musiclist == null) {
         debugPrint('[KW] getLeaderboardSongs: no musiclist');
-        debugPrint('[KW] data keys: ${bodyMap['data']?.keys}');
         return [];
       }
 
       debugPrint('[KW] getLeaderboardSongs: ${musiclist.length} songs');
-      if (musiclist.isNotEmpty) {
-        debugPrint('[KW] First song: ${musiclist[0]}');
-      }
 
       return musiclist
           .map((item) => _staticParseItem(item as Map<String, dynamic>))

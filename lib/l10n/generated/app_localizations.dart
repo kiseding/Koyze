@@ -6613,6 +6613,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Matching a source…'**
   String get matchingTrack;
+
+  /// No description provided for @platformApis.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform APIs'**
+  String get platformApis;
+
+  /// No description provided for @platformApisSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Requests and response fields of all four'**
+  String get platformApisSubtitle;
+
+  /// No description provided for @platformApiIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'These are the requests the four built-in platforms actually send. URLs, parameters, headers and response fields come from one shared configuration, so an endpoint change lives in one place.'**
+  String get platformApiIntro;
+
+  /// No description provided for @platformApiReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Built-in endpoints are fixed. Editing them here is not supported yet.'**
+  String get platformApiReadOnly;
+
+  /// No description provided for @platformApiCopyAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy all'**
+  String get platformApiCopyAll;
+
+  /// No description provided for @platformApiCopyCall.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy endpoint'**
+  String get platformApiCopyCall;
+
+  /// No description provided for @platformApiCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard'**
+  String get platformApiCopied;
+
+  /// No description provided for @platformApiParams.
+  ///
+  /// In en, this message translates to:
+  /// **'Parameters'**
+  String get platformApiParams;
+
+  /// No description provided for @platformApiHeaders.
+  ///
+  /// In en, this message translates to:
+  /// **'Headers'**
+  String get platformApiHeaders;
+
+  /// No description provided for @platformApiResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'Response mapping'**
+  String get platformApiResponse;
+
+  /// No description provided for @platformApiNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes'**
+  String get platformApiNotes;
+
+  /// No description provided for @platformApiNoParams.
+  ///
+  /// In en, this message translates to:
+  /// **'No parameters'**
+  String get platformApiNoParams;
+
+  /// No description provided for @platformApiEncoding.
+  ///
+  /// In en, this message translates to:
+  /// **'Body'**
+  String get platformApiEncoding;
+
+  /// No description provided for @platformApiSample.
+  ///
+  /// In en, this message translates to:
+  /// **'Example'**
+  String get platformApiSample;
+
+  /// No description provided for @platformApiListPath.
+  ///
+  /// In en, this message translates to:
+  /// **'List path'**
+  String get platformApiListPath;
+
+  /// No description provided for @platformApiField.
+  ///
+  /// In en, this message translates to:
+  /// **'Field'**
+  String get platformApiField;
+
+  /// No description provided for @platformApiTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeout {seconds}s'**
+  String platformApiTimeout(int seconds);
+
+  /// No description provided for @platformApiCallsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} endpoints'**
+  String platformApiCallsCount(int count);
 }
 
 class _AppLocalizationsDelegate

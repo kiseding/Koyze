@@ -3647,4 +3647,64 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get matchingTrack => 'Matching a source…';
+
+  @override
+  String get platformApis => 'Platform APIs';
+
+  @override
+  String get platformApisSubtitle => 'Requests and response fields of all four';
+
+  @override
+  String get platformApiIntro =>
+      'These are the requests the four built-in platforms actually send. URLs, parameters, headers and response fields come from one shared configuration, so an endpoint change lives in one place.';
+
+  @override
+  String get platformApiReadOnly =>
+      'Built-in endpoints are fixed. Editing them here is not supported yet.';
+
+  @override
+  String get platformApiCopyAll => 'Copy all';
+
+  @override
+  String get platformApiCopyCall => 'Copy endpoint';
+
+  @override
+  String get platformApiCopied => 'Copied to clipboard';
+
+  @override
+  String get platformApiParams => 'Parameters';
+
+  @override
+  String get platformApiHeaders => 'Headers';
+
+  @override
+  String get platformApiResponse => 'Response mapping';
+
+  @override
+  String get platformApiNotes => 'Notes';
+
+  @override
+  String get platformApiNoParams => 'No parameters';
+
+  @override
+  String get platformApiEncoding => 'Body';
+
+  @override
+  String get platformApiSample => 'Example';
+
+  @override
+  String get platformApiListPath => 'List path';
+
+  @override
+  String get platformApiField => 'Field';
+
+  @override
+  String platformApiTimeout(int seconds) {
+    return 'Timeout ${seconds}s';
+  }
+
+  @override
+  String platformApiCallsCount(int count) {
+    return '$count endpoints';
+  }
 }

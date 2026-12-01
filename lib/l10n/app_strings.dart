@@ -1270,6 +1270,26 @@ class S {
   String get importM3uEmpty => _l10n.importM3uEmpty;
   String importM3uResult(int imported, int skipped) =>
       _l10n.importM3uResult(imported, skipped);
+
+  // ---- 平台接口 ----
+  String get platformApis => _l10n.platformApis;
+  String get platformApisSubtitle => _l10n.platformApisSubtitle;
+  String get platformApiIntro => _l10n.platformApiIntro;
+  String get platformApiReadOnly => _l10n.platformApiReadOnly;
+  String get platformApiCopyAll => _l10n.platformApiCopyAll;
+  String get platformApiCopyCall => _l10n.platformApiCopyCall;
+  String get platformApiCopied => _l10n.platformApiCopied;
+  String get platformApiParams => _l10n.platformApiParams;
+  String get platformApiHeaders => _l10n.platformApiHeaders;
+  String get platformApiResponse => _l10n.platformApiResponse;
+  String get platformApiNotes => _l10n.platformApiNotes;
+  String get platformApiNoParams => _l10n.platformApiNoParams;
+  String get platformApiEncoding => _l10n.platformApiEncoding;
+  String get platformApiSample => _l10n.platformApiSample;
+  String get platformApiListPath => _l10n.platformApiListPath;
+  String get platformApiField => _l10n.platformApiField;
+  String platformApiTimeout(int seconds) => _l10n.platformApiTimeout(seconds);
+  String platformApiCallsCount(int count) => _l10n.platformApiCallsCount(count);
 }
 
 /// Maps a runtime message produced by the audio layer (currently Chinese,

@@ -5,20 +5,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../../features/player/domain/music_item.dart';
 import 'music_platform.dart';
-
-/// 酷狗音乐匿名接口。全部走 HTTPS：`mobilecdn.kugou.com` 的证书不覆盖该
-/// 域名，`mobiles.kugou.com` 是同一套 v3 接口的可用 HTTPS 入口。
-const kugouSearchUrl = 'https://songsearch.kugou.com/song_search_v2';
-const kugouLyricSearchUrl = 'https://lyrics.kugou.com/search';
-const kugouLyricDownloadUrl = 'https://lyrics.kugou.com/download';
-const kugouMobileApiBase = 'https://mobiles.kugou.com/api/v3';
-
-const kugouWebUserAgent =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-    '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-const kugouMobileUserAgent =
-    'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 '
-    '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+import 'platform_api_catalog.dart';
+import 'platform_api_config.dart';
+import 'platform_api_http.dart';
 
 /// 酷狗图片 URL 用 `{size}` 占位，换成实际尺寸即可。
 /// 同时把 http 升级到 https，避免 iOS ATS 与 Android 明文策略拦截。
@@ -43,30 +32,21 @@ class _KgHashes {
 }
 
 class KgSource extends MusicPlatform {
-  @override
-  String get id => 'kg';
-
-  @override
-  String get name => '酷狗音乐';
-
-  late final Dio _dio;
-
-  KgSource() {
+  KgSource({PlatformApi? api}) : api = api ?? kugouApi {
     _dio = createDio();
-    _dio.options.headers.addAll({
-      'Referer': 'https://www.kugou.com/',
-      'User-Agent': kugouWebUserAgent,
-    });
   }
 
-  Dio _mobileDio() => createDioForService(
-    connectTimeout: const Duration(seconds: 8),
-    receiveTimeout: const Duration(seconds: 12),
-    headers: {
-      'User-Agent': kugouMobileUserAgent,
-      'Referer': 'https://www.kugou.com/',
-    },
-  );
+  /// 这个平台用到的接口配置。默认是 [kugouApi]；测试可注入改过的配置，
+  /// 确认请求地址与参数确实从配置来。
+  final PlatformApi api;
+
+  @override
+  String get id => api.platformId;
+
+  @override
+  String get name => api.name;
+
+  late final Dio _dio;
 
   // ---------------------------------------------------------------------------
   // 搜索
@@ -79,23 +59,12 @@ class KgSource extends MusicPlatform {
     int limit = 20,
   }) async {
     try {
-      final response = await _dio
-          .get(
-            kugouSearchUrl,
-            queryParameters: {
-              'keyword': keyword,
-              'page': page.toString(),
-              'pagesize': limit.toString(),
-              'userid': '0',
-              'clientver': '',
-              'platform': 'WebFilter',
-              'filter': '2',
-              'iscorrection': '1',
-              'privilege_filter': '0',
-              'area_code': '1',
-            },
-          )
-          .timeout(const Duration(seconds: 10));
+      final request = api.resolve('search', {
+        'keyword': keyword,
+        'page': page,
+        'limit': limit,
+      });
+      final response = await _dio.sendPlatformApi(request);
       final body = _asMap(response.data);
       if (body == null) return [];
       clearFailure();
@@ -120,17 +89,8 @@ class KgSource extends MusicPlatform {
     final id = albumId.trim();
     if (id.isEmpty) return const [];
     try {
-      final response = await _mobileDio()
-          .get(
-            '$kugouMobileApiBase/album/song',
-            queryParameters: {
-              'albumid': id,
-              'page': '1',
-              'pagesize': '$limit',
-              'version': '9108',
-            },
-          )
-          .timeout(const Duration(seconds: 12));
+      final request = api.resolve('album', {'albumId': id, 'limit': limit});
+      final response = await _dio.sendPlatformApi(request);
 
       final body = _asMap(response.data);
       if (body == null) return const [];
@@ -329,28 +289,14 @@ class KgSource extends MusicPlatform {
     final hash = music.hash ?? music.songmid ?? music.id;
     if (hash.isEmpty) return null;
     try {
-      final dio = createDioForService(
-        headers: {
-          'KG-RC': '1',
-          'KG-THash': 'expand_search_manager.cpp:852736169:451',
-          'User-Agent': 'KuGou2012-9020-ExpandSearchManager',
-          'Referer': 'https://www.kugou.com/',
-        },
-      );
       final keyword = '${music.name} ${music.singer}'.trim();
-      final search = await dio
-          .get(
-            kugouLyricSearchUrl,
-            queryParameters: {
-              'ver': '1',
-              'man': 'yes',
-              'client': 'pc',
-              'keyword': keyword,
-              'hash': hash,
-              'timelength': music.duration.inMilliseconds.toString(),
-            },
-          )
-          .timeout(const Duration(seconds: 10));
+      final search = await _dio.sendPlatformApi(
+        api.resolve('lyricSearch', {
+          'keyword': keyword,
+          'hash': hash,
+          'durationMs': music.duration.inMilliseconds,
+        }),
+      );
       final searchBody = _asMap(search.data);
       final candidates = searchBody?['candidates'];
       if (candidates is! List || candidates.isEmpty) return null;
@@ -361,19 +307,9 @@ class KgSource extends MusicPlatform {
       final accessKey = first['accesskey']?.toString() ?? '';
       if (id.isEmpty || accessKey.isEmpty) return null;
 
-      final download = await dio
-          .get(
-            kugouLyricDownloadUrl,
-            queryParameters: {
-              'ver': '1',
-              'client': 'pc',
-              'id': id,
-              'accesskey': accessKey,
-              'fmt': 'lrc',
-              'charset': 'utf8',
-            },
-          )
-          .timeout(const Duration(seconds: 10));
+      final download = await _dio.sendPlatformApi(
+        api.resolve('lyricDownload', {'lyricId': id, 'accessKey': accessKey}),
+      );
       final downloadBody = _asMap(download.data);
       final content = downloadBody?['content']?.toString() ?? '';
       if (content.isEmpty) return null;
@@ -409,16 +345,9 @@ class KgSource extends MusicPlatform {
   @override
   Future<List<LeaderboardCategory>> getLeaderboardCategories() async {
     try {
-      final response = await _mobileDio()
-          .get(
-            '$kugouMobileApiBase/rank/list',
-            queryParameters: {
-              'parentid': '0',
-              'withsong': '0',
-              'with_res_tag': '0',
-            },
-          )
-          .timeout(const Duration(seconds: 10));
+      final response = await _dio.sendPlatformApi(
+        api.resolve('rankCategories', const {}),
+      );
       final body = _asMap(response.data);
       final data = body?['data'];
       final info = data is Map ? data['info'] : null;
@@ -455,22 +384,13 @@ class KgSource extends MusicPlatform {
     try {
       final parts = leaderboardId.split(':');
       final rankId = parts.length == 2 ? parts[1] : leaderboardId;
-      final response = await _mobileDio()
-          .get(
-            '$kugouMobileApiBase/rank/song',
-            queryParameters: {
-              'version': '9108',
-              'ranktype': '1',
-              'plat': '0',
-              'pagesize': limit.toString(),
-              'area_code': '1',
-              'page': page.toString(),
-              'rankid': rankId,
-              'with_res_tag': '0',
-              'show_portrait_mv': '1',
-            },
-          )
-          .timeout(const Duration(seconds: 12));
+      final response = await _dio.sendPlatformApi(
+        api.resolve('rankSongs', {
+          'rankId': rankId,
+          'page': page,
+          'limit': limit,
+        }),
+      );
       final body = _asMap(response.data);
       if (body == null || body['errcode'] != 0) return [];
       final data = body['data'];
@@ -499,17 +419,13 @@ class KgSource extends MusicPlatform {
     int limit = 20,
   }) async {
     try {
-      final response = await _mobileDio()
-          .get(
-            '$kugouMobileApiBase/search/special',
-            queryParameters: {
-              'keyword': keyword,
-              'page': page.toString(),
-              'pagesize': limit.toString(),
-              'version': '9108',
-            },
-          )
-          .timeout(const Duration(seconds: 10));
+      final response = await _dio.sendPlatformApi(
+        api.resolve('songListSearch', {
+          'keyword': keyword,
+          'page': page,
+          'limit': limit,
+        }),
+      );
       final body = _asMap(response.data);
       if (body == null || body['errcode'] != 0) return [];
       final data = body['data'];
@@ -547,19 +463,13 @@ class KgSource extends MusicPlatform {
   }) async {
     try {
       final id = songListId.split(':').last;
-      final response = await _mobileDio()
-          .get(
-            '$kugouMobileApiBase/special/song',
-            queryParameters: {
-              'specialid': id,
-              'page': page.toString(),
-              'pagesize': limit.toString(),
-              'version': '9108',
-              'plat': '0',
-              'area_code': '1',
-            },
-          )
-          .timeout(const Duration(seconds: 12));
+      final response = await _dio.sendPlatformApi(
+        api.resolve('songListDetail', {
+          'songListId': id,
+          'page': page,
+          'limit': limit,
+        }),
+      );
       final body = _asMap(response.data);
       if (body == null || body['errcode'] != 0) return [];
       final data = body['data'];

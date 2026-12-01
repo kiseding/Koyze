@@ -3,6 +3,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../../features/player/domain/music_item.dart';
 import 'music_platform.dart';
+import 'platform_api_catalog.dart';
+import 'platform_api_config.dart';
+import 'platform_api_http.dart';
 import 'qrc_decoder.dart';
 
 class SearchSuggestion {
@@ -20,35 +23,27 @@ class SearchSuggestion {
 }
 
 class TxSource extends MusicPlatform {
-  @override
-  String get id => 'tx';
+  TxSource({Dio? dio, PlatformApi? api}) : api = api ?? qqApi {
+    _dio = dio ?? createDio();
+    _dio.options.baseUrl = 'https://u.y.qq.com';
+  }
+
+  /// 这个平台用到的接口配置。默认是 [qqApi]。
+  final PlatformApi api;
 
   @override
-  String get name => 'QQ音乐';
+  String get id => api.platformId;
+
+  @override
+  String get name => api.name;
 
   late final Dio _dio;
 
-  TxSource({Dio? dio}) {
-    _dio = dio ?? createDio();
-    _dio.options.baseUrl = 'https://u.y.qq.com';
-    _dio.options.headers.addAll({'User-Agent': 'QQMusic 14090508(android 12)'});
-  }
-
   Future<List<SearchSuggestion>> searchSuggestions(String keyword) async {
     try {
-      final response = await _dio
-          .get(
-            'https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg',
-            queryParameters: {
-              'is_xml': '0',
-              'key': keyword,
-              'format': 'json',
-              'platform': 'yqq',
-              'needNewCode': '0',
-            },
-            options: Options(headers: {'Referer': 'https://y.qq.com/'}),
-          )
-          .timeout(const Duration(seconds: 5));
+      final response = await _dio.sendPlatformApi(
+        api.resolve('suggestions', {'keyword': keyword}),
+      );
       final suggestions = await compute(parseSearchSuggestions, response.data);
       clearFailure();
       return suggestions;
@@ -93,23 +88,13 @@ class TxSource extends MusicPlatform {
     int limit = 20,
   }) async {
     try {
-      final response = await _dio
-          .get(
-            'https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp',
-            options: Options(headers: {'Referer': 'https://y.qq.com/'}),
-            queryParameters: {
-              'w': keyword,
-              'format': 'json',
-              'p': page.toString(),
-              'n': limit.toString(),
-              'cr': '1',
-              'aggr': '1',
-              'lossless': '1',
-              'platform': 'h5',
-              'g_tk': '5381',
-            },
-          )
-          .timeout(const Duration(seconds: 10));
+      final response = await _dio.sendPlatformApi(
+        api.resolve('search', {
+          'keyword': keyword,
+          'page': page,
+          'limit': limit,
+        }),
+      );
 
       final data = response.data;
       if (data == null) return [];
@@ -132,17 +117,9 @@ class TxSource extends MusicPlatform {
     final mid = albumId.trim();
     if (mid.isEmpty) return const [];
     try {
-      final response = await _dio
-          .get(
-            'https://c.y.qq.com/v8/fcg-bin/fcg_v8_album_info_cp.fcg',
-            options: Options(headers: {'Referer': 'https://y.qq.com/'}),
-            queryParameters: {
-              'albummid': mid,
-              'format': 'json',
-              'platform': 'h5',
-            },
-          )
-          .timeout(const Duration(seconds: 10));
+      final response = await _dio.sendPlatformApi(
+        api.resolve('album', {'albumId': mid}),
+      );
 
       final raw = response.data;
       final data = raw is String ? jsonDecode(raw) : raw;
@@ -241,6 +218,29 @@ class TxSource extends MusicPlatform {
     return _staticHandleResult(rawList);
   }
 
+  static Map<String, dynamic>? _asMap(dynamic data) {
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) {
+      return data.map((key, value) => MapEntry(key.toString(), value));
+    }
+    if (data is String) {
+      try {
+        var text = data;
+        final callback = text.indexOf('(');
+        if (callback != -1 && text.endsWith(')')) {
+          text = text.substring(callback + 1, text.length - 1);
+        }
+        final decoded = jsonDecode(text);
+        return decoded is Map
+            ? decoded.map((key, value) => MapEntry(key.toString(), value))
+            : null;
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
+  }
+
   @override
   Future<String?> getLyric(MusicItem music) async {
     try {
@@ -259,40 +259,12 @@ class TxSource extends MusicPlatform {
     final songId = await _getSongId(songmid);
     if (songId == null) return null;
 
-    final lyricDio = createDioForService(
-      headers: {'Referer': 'https://y.qq.com'},
-    );
-    final resp = await lyricDio.post(
-      'https://u.y.qq.com/cgi-bin/musicu.fcg',
-      data: {
-        'comm': {'ct': '19', 'cv': '1859', 'uin': '0'},
-        'req': {
-          'method': 'GetPlayLyricInfo',
-          'module': 'music.musichallSong.PlayLyricInfo',
-          'param': {
-            'format': 'json',
-            'crypt': 1,
-            'ct': 19,
-            'cv': 1873,
-            'interval': 0,
-            'lrc_t': 0,
-            'qrc': 1,
-            'qrc_t': 0,
-            'roma': 1,
-            'roma_t': 0,
-            'songID': songId,
-            'trans': 1,
-            'trans_t': 0,
-            'type': -1,
-          },
-        },
-      },
+    final response = await _dio.sendPlatformApi(
+      api.resolve('lyricQrc', {'songId': songId}),
     );
 
-    final rawData = resp.data;
-    final body = rawData is String ? jsonDecode(rawData) : rawData;
-    if (body is! Map) return null;
-    if (body['code'] != 0) return null;
+    final body = _asMap(response.data);
+    if (body == null || body['code'] != 0) return null;
 
     final req = body['req'];
     if (req is! Map || req['code'] != 0) return null;
@@ -305,28 +277,11 @@ class TxSource extends MusicPlatform {
   }
 
   Future<int?> _getSongId(String songmid) async {
-    final dio = createDioForService(
-      headers: {
-        'User-Agent':
-            'Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; WOW64; Trident/5.0)',
-      },
+    final response = await _dio.sendPlatformApi(
+      api.resolve('songDetail', {'songmid': songmid}),
     );
-    final resp = await dio.post(
-      'https://u.y.qq.com/cgi-bin/musicu.fcg',
-      data: {
-        'comm': {'ct': '19', 'cv': '1859', 'uin': '0'},
-        'req': {
-          'module': 'music.pf_song_detail_svr',
-          'method': 'get_song_detail_yqq',
-          'param': {'song_type': 0, 'song_mid': songmid},
-        },
-      },
-    );
-
-    final rawData = resp.data;
-    final body = rawData is String ? jsonDecode(rawData) : rawData;
-    if (body is! Map) return null;
-    final trackInfo = body['req']?['data']?['track_info'];
+    final body = _asMap(response.data);
+    final trackInfo = body?['req']?['data']?['track_info'];
     if (trackInfo is! Map) return null;
     final id = trackInfo['id'];
     if (id is int) return id;
@@ -338,22 +293,12 @@ class TxSource extends MusicPlatform {
       final songmid = music.songmid ?? music.id;
       if (songmid.isEmpty) return null;
 
-      final lyricDio = createDioForService(
-        headers: {'Referer': 'https://y.qq.com/'},
+      final response = await _dio.sendPlatformApi(
+        api.resolve('lyricLegacy', {'songmid': songmid}),
       );
 
-      final resp = await lyricDio.get(
-        'https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg',
-        queryParameters: {
-          'songmid': songmid,
-          'format': 'json',
-          'platform': 'h5',
-        },
-      );
-
-      final rawData = resp.data;
-      final body = rawData is String ? jsonDecode(rawData) : rawData;
-      if (body is! Map) return null;
+      final body = _asMap(response.data);
+      if (body == null) return null;
 
       final lyricBase64 = body['lyric'] as String?;
       if (lyricBase64 == null || lyricBase64.isEmpty) return null;
@@ -402,53 +347,15 @@ class TxSource extends MusicPlatform {
 
       debugPrint('[TX] getLeaderboardSongs: topid=$topid');
 
-      // 桌面版使用 POST + JSON body
-      final response = await _dio.post(
-        'https://u.y.qq.com/cgi-bin/musicu.fcg',
-        data: {
-          'toplist': {
-            'module': 'musicToplist.ToplistInfoServer',
-            'method': 'GetDetail',
-            'param': {'topid': topid, 'num': limit, 'period': ''},
-          },
-          'comm': {'uin': 0, 'format': 'json', 'ct': 20, 'cv': 1859},
-        },
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'User-Agent':
-                'Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; WOW64; Trident/5.0)',
-          },
-        ),
+      final response = await _dio.sendPlatformApi(
+        api.resolve('rankSongs', {'rankId': topid, 'limit': limit}),
       );
 
       final body = response.data;
       debugPrint('[TX] getLeaderboardSongs response: ${body.runtimeType}');
 
-      Map<String, dynamic> bodyMap;
-      if (body is Map) {
-        bodyMap = body.map((k, v) => MapEntry(k.toString(), v));
-      } else if (body is String) {
-        try {
-          var jsonStr = body;
-          final callbackIdx = jsonStr.indexOf('(');
-          if (callbackIdx != -1 && jsonStr.endsWith(')')) {
-            jsonStr = jsonStr.substring(callbackIdx + 1, jsonStr.length - 1);
-          }
-          bodyMap = (jsonDecode(jsonStr) as Map).map(
-            (k, v) => MapEntry(k.toString(), v),
-          );
-        } catch (e) {
-          debugPrint('[TX] getLeaderboardSongs: jsonDecode failed: $e');
-          debugPrint(
-            '[TX] response preview: ${body.toString().substring(0, body.toString().length > 300 ? 300 : body.toString().length)}',
-          );
-          return [];
-        }
-      } else {
-        debugPrint('[TX] getLeaderboardSongs: unexpected type');
-        return [];
-      }
+      final bodyMap = _asMap(body);
+      if (bodyMap == null) return [];
 
       if (bodyMap['code'] != 0) {
         debugPrint('[TX] getLeaderboardSongs: code=${bodyMap['code']}');
@@ -459,7 +366,6 @@ class TxSource extends MusicPlatform {
           bodyMap['toplist']?['data']?['songInfoList'] as List<dynamic>?;
       if (songList == null) {
         debugPrint('[TX] getLeaderboardSongs: no songInfoList');
-        debugPrint('[TX] toplist keys: ${bodyMap['toplist']?.keys}');
         return [];
       }
 

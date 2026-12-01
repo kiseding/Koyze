@@ -472,6 +472,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onTap: () => context.push('/smart-playlists'),
             captureExpandOrigin: true,
           ),
+          SettingsEntry(
+            title: s.platformApis,
+            // 这一项是给「想接第五家平台」和排查接口的人看的：不改任何设置，
+            // 只把四家实际在调的请求摊开，并能复制成 JSON。挂在音乐库末尾，
+            // 是因为它和本地目录、扫描规则一样在描述「这个库由什么组成」，
+            // 而不是一个可以切换的音源开关。
+            subtitle: s.platformApisSubtitle,
+            keywords: const [
+              '接口',
+              'api',
+              '平台',
+              'platform',
+              'endpoint',
+              '请求',
+              'request',
+              '响应',
+              'response',
+            ],
+            onTap: () => context.push('/platform-apis'),
+            captureExpandOrigin: true,
+          ),
         ],
       ),
       SettingsSectionSpec(
