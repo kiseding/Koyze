@@ -336,6 +336,30 @@ class PlatformApiCall {
   };
 }
 
+/// 配置里直接声明的一个榜单。
+///
+/// 有些平台（例如汽水）没有公开的「榜单目录」接口，但每个榜单的地址是公开
+/// 且稳定的。让配置自带目录，导入后榜单页就能列出它们，不必再套一层 HTTP
+/// 中转。列表歌曲由 `rankSongs` 接口按这里的 id 拉取。
+class PlatformApiLeaderboard {
+  const PlatformApiLeaderboard({
+    required this.id,
+    required this.name,
+    this.coverUrl = '',
+  });
+
+  /// 平台内的榜单 id；展示时会加上 `<platform>:` 前缀。
+  final String id;
+  final String name;
+  final String coverUrl;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    if (coverUrl.isNotEmpty) 'coverUrl': coverUrl,
+  };
+}
+
 /// 一份平台接口配置。
 class PlatformApi {
   const PlatformApi({
@@ -348,6 +372,7 @@ class PlatformApi {
     required this.calls,
     this.headers = const {},
     this.notes = const [],
+    this.leaderboards = const [],
   });
 
   /// 与 `MusicPlatform.id` 一致：`tx` / `kg` / `kw` / `wy`。
@@ -367,6 +392,9 @@ class PlatformApi {
   final Map<String, String> headers;
 
   final List<PlatformApiCall> calls;
+
+  /// 静态榜单目录。为空时走 `rankCategories` 接口；非空时优先用这里的值。
+  final List<PlatformApiLeaderboard> leaderboards;
 
   /// 平台级注意事项，例如"全部接口免登录"。
   final List<String> notes;
@@ -435,6 +463,10 @@ class PlatformApi {
     'referer': referer,
     if (headers.isNotEmpty) 'headers': headers,
     if (notes.isNotEmpty) 'notes': notes,
+    if (leaderboards.isNotEmpty)
+      'leaderboards': leaderboards
+          .map((board) => board.toJson())
+          .toList(growable: false),
     'calls': calls.map((call) => call.toJson()).toList(growable: false),
   };
 

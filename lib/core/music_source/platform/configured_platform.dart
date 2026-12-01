@@ -133,8 +133,32 @@ class ConfiguredPlatform extends MusicPlatform {
   // 榜单
   // ---------------------------------------------------------------------------
 
+  /// 榜单页按 `<platform>:<id>` 索引分类，歌曲接口只需要平台内的裸 id。
+  String _qualifiedLeaderboardId(String raw) {
+    final prefix = '${api.platformId}:';
+    return raw.startsWith(prefix) ? raw : '$prefix$raw';
+  }
+
+  String _bareLeaderboardId(String raw) {
+    final prefix = '${api.platformId}:';
+    return raw.startsWith(prefix) ? raw.substring(prefix.length) : raw;
+  }
+
   @override
   Future<List<LeaderboardCategory>> getLeaderboardCategories() async {
+    // 配置自带目录时不必再发一次请求：这类平台往往只有固定几个公开榜单，
+    // 没有可供列举的目录接口。
+    if (api.leaderboards.isNotEmpty) {
+      return [
+        for (final board in api.leaderboards)
+          LeaderboardCategory(
+            id: _qualifiedLeaderboardId(board.id),
+            name: board.name,
+            platform: api.platformId,
+            coverUrl: normalizePlatformArtworkUrl(board.coverUrl),
+          ),
+      ];
+    }
     final head = api.call('rankCategories');
     if (head == null) return const [];
     try {
@@ -154,7 +178,7 @@ class ConfiguredPlatform extends MusicPlatform {
             : _mapped(raw, map, 'cover');
         categories.add(
           LeaderboardCategory(
-            id: id,
+            id: _qualifiedLeaderboardId(id),
             name: name,
             platform: api.platformId,
             coverUrl: normalizePlatformArtworkUrl(cover),
@@ -177,10 +201,12 @@ class ConfiguredPlatform extends MusicPlatform {
   }) async {
     final id = leaderboardId.trim();
     if (id.isEmpty) return const [];
+    final bare = _bareLeaderboardId(id);
     return _fetchItemsSafely('rankSongs', {
-      'rankId': id,
-      'bangid': id,
-      'id': id,
+      'rankId': bare,
+      'bangid': bare,
+      'id': bare,
+      'categoryId': id,
       'page': page,
       'pageIndex': page - 1,
       'offset': (page - 1) * limit,

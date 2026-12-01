@@ -38,10 +38,18 @@ class LeaderboardCategoriesNotifier
   Ref? _ref;
   bool _refreshing = false;
   bool _initStarted = false;
+  Object? _lastSourceService;
 
   @override
   AsyncValue<List<LeaderboardCategory>> build() {
     _ref = ref;
+    // 导入 / 删除平台（或修改内置配置）会重建音源服务。榜单分类也要跟着
+    // 重取，否则用户在设置里导入汽水后回到榜单页仍只有原来四家，得重启。
+    final service = ref.watch(musicSourceServiceProvider);
+    if (_initStarted && !identical(service, _lastSourceService)) {
+      unawaited(_refresh());
+    }
+    _lastSourceService = service;
     _startInit();
     return super.build();
   }

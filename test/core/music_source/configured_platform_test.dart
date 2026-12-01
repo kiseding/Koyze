@@ -163,10 +163,86 @@ void main() {
     final categories = await _platform(adapter).getLeaderboardCategories();
 
     expect(categories, hasLength(1));
-    expect(categories.single.id, '1');
+    // 榜单页按 <platform>:<id> 索引，歌曲接口再剥掉这层前缀。
+    expect(categories.single.id, 'migu:1');
     expect(categories.single.name, '飙升榜');
     expect(categories.single.platform, 'migu');
     expect(categories.single.coverUrl, 'https://img.example.com/rank.jpg');
+  });
+
+  test('导入平台自带榜单目录时无需请求分类接口', () async {
+    final adapter = _QueueAdapter([]);
+    final api = parsePlatformApiMap({
+      'platform': 'demo3',
+      'name': '示例平台',
+      'shortName': '示例',
+      'baseUrl': 'https://api.example.com',
+      'leaderboards': [
+        {'id': '100', 'name': '热歌榜'},
+        {
+          'id': 'demo3:200',
+          'name': '新歌榜',
+          'coverUrl': 'https://img.example.com/new.jpg',
+        },
+      ],
+      'calls': [
+        _minimalSearchCall(),
+        {
+          'id': 'rankSongs',
+          'method': 'GET',
+          'url': '/rank',
+          'query': {'id': '{id}'},
+          'response': {
+            'listPath': 'data.songs',
+            'fields': {'id': 'id', 'name': 'name'},
+          },
+        },
+      ],
+    });
+    final categories = await _platformWith(
+      api,
+      adapter,
+    ).getLeaderboardCategories();
+
+    expect(categories.map((e) => e.id), ['demo3:100', 'demo3:200']);
+    expect(categories.last.coverUrl, 'https://img.example.com/new.jpg');
+    expect(adapter.requests, isEmpty);
+  });
+
+  test('榜单歌曲请求只带平台内的裸 id', () async {
+    final adapter = _QueueAdapter([
+      _FakeResponse('{"data":{"songs":[{"id":"1","name":"晴天"}]}}'),
+    ]);
+    final api = parsePlatformApiMap({
+      'platform': 'demo3',
+      'name': '示例平台',
+      'shortName': '示例',
+      'baseUrl': 'https://api.example.com',
+      'calls': [
+        _minimalSearchCall(),
+        {
+          'id': 'rankSongs',
+          'method': 'GET',
+          'url': '/rank',
+          'query': {'id': '{id}', 'categoryId': '{categoryId}'},
+          'response': {
+            'listPath': 'data.songs',
+            'fields': {'id': 'id', 'name': 'name'},
+          },
+        },
+      ],
+    });
+    final items = await _platformWith(
+      api,
+      adapter,
+    ).getLeaderboardSongs('demo3:100');
+
+    expect(items.single.name, '晴天');
+    expect(adapter.requests.last.uri.queryParameters['id'], '100');
+    expect(
+      adapter.requests.last.uri.queryParameters['categoryId'],
+      'demo3:100',
+    );
   });
 
   test('配置里没有的接口降级为空，而不是抛错', () async {

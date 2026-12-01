@@ -76,6 +76,9 @@ const String defaultImportedUserAgent =
     'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 '
     '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 
+/// 一份配置最多声明多少个静态榜单。
+const int maxImportedPlatformLeaderboards = 100;
+
 /// 响应映射里认识的逻辑字段。写错键名时直接报错，而不是安静地少一列。
 const Set<String> _knownFieldKeys = {
   'id',
@@ -106,6 +109,7 @@ final RegExp _callIdPattern = RegExp(r'^[a-z][A-Za-z0-9_]{0,31}$');
 final RegExp _variablePattern = RegExp(r'^[A-Za-z_][A-Za-z0-9_]{0,31}$');
 final RegExp _headerNamePattern = RegExp(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]+$");
 final RegExp _placeholderPattern = RegExp(r'\{[A-Za-z_][A-Za-z0-9_]*\}');
+final RegExp _leaderboardIdPattern = RegExp(r'^[A-Za-z0-9_.:-]{1,64}$');
 
 class PlatformApiImportException implements Exception {
   const PlatformApiImportException(this.message);
@@ -282,7 +286,48 @@ PlatformApi parsePlatformApiMap(
     headers: headers,
     notes: notes,
     calls: calls,
+    leaderboards: _parseLeaderboards(root['leaderboards']),
   );
+}
+
+/// 静态榜单目录：没有榜单列表接口时，让配置直接列出榜单 id 与名称。
+List<PlatformApiLeaderboard> _parseLeaderboards(Object? raw) {
+  if (raw == null) return const [];
+  if (raw is! List) {
+    throw const PlatformApiImportException('leaderboards 必须是数组。');
+  }
+  if (raw.length > maxImportedPlatformLeaderboards) {
+    throw PlatformApiImportException(
+      'leaderboards 最多 $maxImportedPlatformLeaderboards 个。',
+    );
+  }
+  final boards = <PlatformApiLeaderboard>[];
+  final seen = <String>{};
+  for (var index = 0; index < raw.length; index++) {
+    final entry = raw[index];
+    final path = 'leaderboards[$index]';
+    if (entry is! Map) {
+      throw PlatformApiImportException('$path 必须是对象。');
+    }
+    final item = entry.cast<String, dynamic>();
+    final id = _optionalString(item, 'id')?.trim() ?? '';
+    if (!_leaderboardIdPattern.hasMatch(id)) {
+      throw PlatformApiImportException(
+        '$path.id 只能是 1–64 位字母、数字、下划线、点、冒号或连字符。',
+      );
+    }
+    final name = _optionalString(item, 'name')?.trim() ?? '';
+    if (name.isEmpty || name.length > 40) {
+      throw PlatformApiImportException('$path.name 必须是 1–40 个字符。');
+    }
+    final cover = _optionalString(item, 'coverUrl')?.trim() ?? '';
+    if (cover.isNotEmpty) _checkHttps(cover, '$path.coverUrl');
+    if (!seen.add(id)) {
+      throw PlatformApiImportException('榜单 id「$id」重复了。');
+    }
+    boards.add(PlatformApiLeaderboard(id: id, name: name, coverUrl: cover));
+  }
+  return boards;
 }
 
 PlatformApiCall _parseCall(
