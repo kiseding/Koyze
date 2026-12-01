@@ -1,4 +1,5 @@
 import '../../subsonic/domain/subsonic_url.dart';
+import '../../../core/music_source/platform/imported_platform_store.dart';
 import 'nas_kind.dart';
 
 const nasKindIds = {'emby', 'jellyfin', 'plex', 'audiostation', 'webdav'};
@@ -15,12 +16,18 @@ const allowedSearchPlatforms = {
   ...nasSourceIds,
 };
 
+/// 搜索里可选的来源。内置平台与 NAS 之外，用户在「平台接口」里导入的平台
+/// 也算——它们只在运行期存在，所以单独查一次注册表。
+bool isAllowedSearchPlatform(String id) =>
+    allowedSearchPlatforms.contains(id) ||
+    ImportedPlatformRegistry.contains(id);
+
 /// 对外搜索入口只有一条 NAS。旧备份 / 设置里的 emby 等 id 都归一到 `subsonic`。
 String canonicalSearchPlatform(String? value) {
   final id = value?.trim() ?? '';
   if (id.isEmpty) return 'tx';
   if (nasSourceIds.contains(id)) return 'subsonic';
-  return allowedSearchPlatforms.contains(id) ? id : 'tx';
+  return isAllowedSearchPlatform(id) ? id : 'tx';
 }
 
 String validateNasServiceUrl(String value) => validateSubsonicServiceUrl(value);

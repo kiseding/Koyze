@@ -1912,9 +1912,9 @@
   "albumTracksEmpty": "No tracks available for this album yet",
   "matchingTrack": "Matching a source…",
   "platformApis": "Platform APIs",
-  "platformApisSubtitle": "Requests and response fields of all four",
-  "platformApiIntro": "These are the requests the four built-in platforms actually send. URLs, parameters, headers and response fields come from one shared configuration, so an endpoint change lives in one place.",
-  "platformApiReadOnly": "Built-in endpoints are fixed. Editing them here is not supported yet.",
+  "platformApisSubtitle": "Built-in requests, plus platforms you import",
+  "platformApiIntro": "These are the platform requests the app actually sends. URLs, parameters, headers and response fields come from one shared configuration. Any platform can be copied as JSON, and a new platform can be imported from a file or link.",
+  "platformApiReadOnly": "Built-in endpoints are fixed. Imported platforms can be viewed and removed; to change one, import it again. Only plain HTTPS requests work — encrypted endpoints cannot be imported.",
   "platformApiCopyAll": "Copy all",
   "platformApiCopyCall": "Copy endpoint",
   "platformApiCopied": "Copied to clipboard",
@@ -1940,6 +1940,70 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "platformApiImport": "Import platform",
+  "platformApiImportFile": "Import from file",
+  "platformApiImportLink": "Import from link",
+  "platformApiImportFileHint": "Choose a platform JSON exported from this page",
+  "platformApiImportLinkHint": "Paste an HTTPS link that returns the platform JSON",
+  "platformApiImportLinkInvalid": "The link must be an HTTPS address",
+  "platformApiImportOk": "Imported {name}",
+  "@platformApiImportOk": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "platformApiImportUpdated": "Updated {name}",
+  "@platformApiImportUpdated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "platformApiImportFailed": "Import failed: {reason}",
+  "@platformApiImportFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "platformApiImported": "Imported",
+  "platformApiImportedFrom": "From {origin}",
+  "@platformApiImportedFrom": {
+    "placeholders": {
+      "origin": {
+        "type": "String"
+      }
+    }
+  },
+  "platformApiDelete": "Remove imported platform",
+  "platformApiDeleteConfirm": "Removing {name} takes it out of search sources and deletes its local configuration.",
+  "@platformApiDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "platformApiDeleteDone": "Removed {name}",
+  "@platformApiDeleteDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "platformApiDeleteFailed": "Remove failed: {reason}",
+  "@platformApiDeleteFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
       }
     }
   }

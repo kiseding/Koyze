@@ -1,5 +1,6 @@
 import '../../../features/lyric/domain/lyric.dart';
 import '../../../features/player/domain/music_item.dart';
+import 'configured_platform.dart';
 import 'music_platform.dart';
 import 'kg_source.dart';
 import 'kw_source.dart';
@@ -9,9 +10,16 @@ import 'wy_source.dart';
 class BuiltInSourceManager {
   final Map<String, MusicPlatform> _platforms = {};
 
+  /// 四家内置平台。搜索服务在构造时会在这个列表后面接上导入的平台。
+  static List<MusicPlatform> builtInPlatforms() => [
+    KwSource(),
+    TxSource(),
+    WySource(),
+    KgSource(),
+  ];
+
   BuiltInSourceManager({List<MusicPlatform>? platforms}) {
-    for (final platform
-        in platforms ?? [KwSource(), TxSource(), WySource(), KgSource()]) {
+    for (final platform in platforms ?? builtInPlatforms()) {
       _register(platform);
     }
   }
@@ -136,6 +144,7 @@ class BuiltInSourceManager {
       if (platform is TxSource) platform.dispose();
       if (platform is WySource) platform.dispose();
       if (platform is KgSource) platform.dispose();
+      if (platform is ConfiguredPlatform) platform.dispose();
     }
   }
 }

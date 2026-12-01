@@ -1,16 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
+import 'package:koyze/core/music_source/platform/platform_api_import.dart';
+import 'package:koyze/core/storage/storage_service.dart';
+import 'package:koyze/features/settings/presentation/imported_platform_provider.dart';
 import 'package:koyze/features/settings/presentation/platform_api_screen.dart';
 import 'package:koyze/l10n/generated/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(ImportedPlatformRegistry.clearForTesting);
+
   testWidgets('平台接口页按平台切换并展开接口详情', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('zh'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: const PlatformApiScreen(),
+      ProviderScope(
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const PlatformApiScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -37,5 +47,77 @@ void main() {
     expect(find.text('all'), findsOneWidget);
     expect(find.text('搜索、专辑、歌单搜索共用一个 /r.s 接口，靠 st / ft 参数区分。'), findsOneWidget);
     expect(find.text('rn 有隐藏上限：传 100 及以上反而只返回 10 首。'), findsOneWidget);
+
+    // 导入入口：文件与链接两种来源。
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('从文件导入'), findsOneWidget);
+    expect(find.text('从链接导入'), findsOneWidget);
+  });
+
+  testWidgets('导入的平台会出现在列表里，并可以删除', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
+    ImportedPlatformRegistry.upsert(
+      ImportedPlatform(
+        api: parsePlatformApiMap({
+          'platform': 'migu',
+          'name': '咪咕音乐',
+          'shortName': '咪咕',
+          'baseUrl': 'https://api.example.com',
+          'calls': [
+            {
+              'id': 'search',
+              'label': '搜索',
+              'method': 'GET',
+              'url': 'https://api.example.com/search',
+              'query': {'q': '{keyword}'},
+              'response': {
+                'listPath': 'data.songs',
+                'fields': {'id': 'id', 'name': 'name'},
+              },
+            },
+          ],
+        }),
+        importedAt: DateTime(2026, 1, 1),
+        source: 'file',
+        origin: 'migu.json',
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          importedPlatformStoreProvider.overrideWithValue(
+            ImportedPlatformStore(storage: () async => storage),
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const PlatformApiScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('咪咕'), findsOneWidget);
+    await tester.tap(find.text('咪咕'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('咪咕音乐'), findsOneWidget);
+    expect(find.text('导入'), findsOneWidget);
+    expect(find.text('来源：migu.json'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+
+    expect(ImportedPlatformRegistry.contains('migu'), isFalse);
+    expect(find.text('咪咕'), findsNothing);
   });
 }

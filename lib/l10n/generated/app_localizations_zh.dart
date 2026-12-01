@@ -3561,14 +3561,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get platformApis => '平台接口';
 
   @override
-  String get platformApisSubtitle => '四家平台的请求与响应字段';
+  String get platformApisSubtitle => '内置平台的请求，也能导入新的';
 
   @override
   String get platformApiIntro =>
-      '这里列的是四个内置平台实际发出的请求。地址、参数、请求头与响应字段来自同一份接口配置，改接口只需要改一处。';
+      '这里列的是内置平台与导入平台实际发出的请求。地址、参数、请求头与响应字段来自同一份接口配置；整份配置可以复制成 JSON，也能从文件或链接导入新平台。';
 
   @override
-  String get platformApiReadOnly => '内置平台的接口由应用固定使用，暂不支持在这里修改。';
+  String get platformApiReadOnly =>
+      '内置接口由应用固定使用。导入的平台可以查看、删除，修改请重新导入；只支持明文 HTTPS 请求，加密接口无法导入。';
 
   @override
   String get platformApiCopyAll => '复制全部';
@@ -3614,5 +3615,64 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String platformApiCallsCount(int count) {
     return '$count 个接口';
+  }
+
+  @override
+  String get platformApiImport => '导入平台';
+
+  @override
+  String get platformApiImportFile => '从文件导入';
+
+  @override
+  String get platformApiImportLink => '从链接导入';
+
+  @override
+  String get platformApiImportFileHint => '选择一份本页导出的平台 JSON';
+
+  @override
+  String get platformApiImportLinkHint => '填入返回平台 JSON 的 HTTPS 链接';
+
+  @override
+  String get platformApiImportLinkInvalid => '链接必须是 HTTPS 地址';
+
+  @override
+  String platformApiImportOk(String name) {
+    return '已导入「$name」';
+  }
+
+  @override
+  String platformApiImportUpdated(String name) {
+    return '已更新「$name」';
+  }
+
+  @override
+  String platformApiImportFailed(String reason) {
+    return '导入失败：$reason';
+  }
+
+  @override
+  String get platformApiImported => '导入';
+
+  @override
+  String platformApiImportedFrom(String origin) {
+    return '来源：$origin';
+  }
+
+  @override
+  String get platformApiDelete => '删除导入的平台';
+
+  @override
+  String platformApiDeleteConfirm(String name) {
+    return '删除后「$name」会从搜索来源里消失，本地配置不再保留。';
+  }
+
+  @override
+  String platformApiDeleteDone(String name) {
+    return '已删除「$name」';
+  }
+
+  @override
+  String platformApiDeleteFailed(String reason) {
+    return '删除失败：$reason';
   }
 }

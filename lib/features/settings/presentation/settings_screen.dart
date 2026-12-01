@@ -55,6 +55,7 @@ import 'settings_entry.dart';
 import 'settings_search_layer.dart';
 import 'settings_section_card.dart';
 import 'package:koyze/core/widgets/koyze_modal.dart';
+import '../../../core/music_source/platform/imported_platform_store.dart';
 
 const double settingsOptionMaxWidth = 340;
 
@@ -2271,7 +2272,8 @@ String platformDisplayName(String id, {Locale? locale}) {
     case 'subsonic':
       return en ? 'NAS library' : 'NAS 乐库';
     default:
-      return id;
+      // 导入的平台不在编译期名单里，名字来自它自己的配置。
+      return ImportedPlatformRegistry.fullName(id) ?? id;
   }
 }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../core/music_source/platform/imported_platform_store.dart';
 import '../features/settings/domain/terms_section.dart';
 import '../features/settings/presentation/settings_provider.dart';
 import 'generated/app_localizations.dart';
@@ -909,7 +910,7 @@ class S {
     'kw' => en ? 'Kuwo' : '酷我音乐',
     'wy' => en ? 'NetEase' : '网易云',
     'kg' => en ? 'Kugou' : '酷狗音乐',
-    _ => otherPlatform,
+    _ => ImportedPlatformRegistry.displayName(id) ?? otherPlatform,
   };
 
   String platformText(String p) => switch (p) {
@@ -920,7 +921,9 @@ class S {
     'mg' => en ? 'Migu' : '咪咕音乐',
     'local' => localMusic,
     'subsonic' || 'emby' || 'jellyfin' || 'plex' || 'audiostation' => 'NAS',
-    _ => p.isEmpty ? (en ? 'Unknown' : '未知') : p,
+    _ =>
+      ImportedPlatformRegistry.displayName(p) ??
+          (p.isEmpty ? (en ? 'Unknown' : '未知') : p),
   };
 
   String playlistMeta(int count, String? description) => en
@@ -1290,6 +1293,27 @@ class S {
   String get platformApiField => _l10n.platformApiField;
   String platformApiTimeout(int seconds) => _l10n.platformApiTimeout(seconds);
   String platformApiCallsCount(int count) => _l10n.platformApiCallsCount(count);
+  String get platformApiImport => _l10n.platformApiImport;
+  String get platformApiImportFile => _l10n.platformApiImportFile;
+  String get platformApiImportLink => _l10n.platformApiImportLink;
+  String get platformApiImportFileHint => _l10n.platformApiImportFileHint;
+  String get platformApiImportLinkHint => _l10n.platformApiImportLinkHint;
+  String get platformApiImportLinkInvalid => _l10n.platformApiImportLinkInvalid;
+  String platformApiImportOk(String name) => _l10n.platformApiImportOk(name);
+  String platformApiImportUpdated(String name) =>
+      _l10n.platformApiImportUpdated(name);
+  String platformApiImportFailed(String reason) =>
+      _l10n.platformApiImportFailed(reason);
+  String get platformApiImported => _l10n.platformApiImported;
+  String platformApiImportedFrom(String origin) =>
+      _l10n.platformApiImportedFrom(origin);
+  String get platformApiDelete => _l10n.platformApiDelete;
+  String platformApiDeleteConfirm(String name) =>
+      _l10n.platformApiDeleteConfirm(name);
+  String platformApiDeleteDone(String name) =>
+      _l10n.platformApiDeleteDone(name);
+  String platformApiDeleteFailed(String reason) =>
+      _l10n.platformApiDeleteFailed(reason);
 }
 
 /// Maps a runtime message produced by the audio layer (currently Chinese,

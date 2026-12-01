@@ -1,16 +1,29 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/music_source/platform/platform_api_catalog.dart';
 import '../../../core/music_source/platform/platform_api_config.dart';
+import '../../../core/music_source/platform/platform_api_import.dart';
+import '../../../core/music_source/platform/platform_api_import_source.dart';
 import '../../../core/platform/app_clipboard.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/platform_colors.dart';
 import '../../../core/widgets/app_notification.dart';
+import '../../../core/widgets/auto_text_input.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_modal.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/koyze_sheet.dart';
+import '../../../core/widgets/loading_widget.dart';
 import '../../../l10n/app_strings.dart';
+import '../../search/presentation/search_provider.dart';
+import 'imported_platform_provider.dart';
+import 'settings_provider.dart';
 
 /// 平台接口一览。
 ///
@@ -19,23 +32,45 @@ import '../../../l10n/app_strings.dart';
 /// 配置直接摊开：按平台切换，逐条展开看请求、示例、参数、请求头、响应字段
 /// 与实现备注，并能把单条接口或整份配置复制成 JSON。
 ///
-/// 只读。配置是编译期常量，页面不提供编辑——改接口仍然要改代码里的
-/// `platform_api_catalog.dart`，这样接口变更一定会走代码审查和测试。
-class PlatformApiScreen extends StatefulWidget {
-  const PlatformApiScreen({super.key, this.apis = builtInPlatformApis});
+/// 内置配置是编译期常量，页面不提供逐字段编辑——改内置接口仍然要改代码里的
+/// `platform_api_catalog.dart`，这样接口变更一定会走代码审查和测试。导入的
+/// 平台是另一回事：它本来就是数据，可以整份删除，也可以重新导入来更新。
+class PlatformApiScreen extends ConsumerStatefulWidget {
+  const PlatformApiScreen({super.key, this.apis});
 
-  /// 默认是四个内置平台；测试可传入更小的集合。
-  final List<PlatformApi> apis;
+  /// 测试可以传入固定集合；正常运行时为 null，页面同时展示内置与导入平台。
+  final List<PlatformApi>? apis;
 
   @override
-  State<PlatformApiScreen> createState() => _PlatformApiScreenState();
+  ConsumerState<PlatformApiScreen> createState() => _PlatformApiScreenState();
 }
 
-class _PlatformApiScreenState extends State<PlatformApiScreen> {
-  int _platformIndex = 0;
+class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
+  String? _selectedId;
   final Set<String> _expanded = <String>{};
 
-  PlatformApi get _api => widget.apis[_platformIndex];
+  List<PlatformApi> _apisOf(List<ImportedPlatform> imported) {
+    final injected = widget.apis;
+    if (injected != null) return injected;
+    return [...builtInPlatformApis, for (final item in imported) item.api];
+  }
+
+  PlatformApi _currentOf(List<PlatformApi> apis) {
+    for (final api in apis) {
+      if (api.platformId == _selectedId) return api;
+    }
+    return apis.first;
+  }
+
+  static ImportedPlatform? _importedOf(
+    List<ImportedPlatform> imported,
+    String platformId,
+  ) {
+    for (final item in imported) {
+      if (item.id == platformId) return item;
+    }
+    return null;
+  }
 
   Future<void> _copy(String text) async {
     await setClipboardText(text);
@@ -49,7 +84,12 @@ class _PlatformApiScreenState extends State<PlatformApiScreen> {
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
-    final api = _api;
+    final imported = widget.apis == null
+        ? ref.watch(importedPlatformsProvider)
+        : const <ImportedPlatform>[];
+    final apis = _apisOf(imported);
+    final api = _currentOf(apis);
+    final importedEntry = _importedOf(imported, api.platformId);
     return Scaffold(
       backgroundColor: AppColors.scaffold(context),
       appBar: KoyzePageAppBar(
@@ -60,6 +100,18 @@ class _PlatformApiScreenState extends State<PlatformApiScreen> {
             tooltip: s.platformApiCopyAll,
             onPressed: () => _copy(api.toPrettyJson()),
           ),
+          if (widget.apis == null)
+            IconButton(
+              icon: const Icon(Icons.add_rounded),
+              tooltip: s.platformApiImport,
+              onPressed: _showImportSheet,
+            ),
+          if (importedEntry != null)
+            IconButton(
+              icon: const Icon(Icons.delete_outline_rounded),
+              tooltip: s.platformApiDelete,
+              onPressed: () => _confirmDelete(importedEntry),
+            ),
         ],
       ),
       extendBodyBehindAppBar: true,
@@ -79,15 +131,15 @@ class _PlatformApiScreenState extends State<PlatformApiScreen> {
             ),
             const SizedBox(height: 16),
             _PlatformChips(
-              apis: widget.apis,
-              selected: _platformIndex,
+              apis: apis,
+              selected: apis.indexOf(api),
               onSelected: (index) => setState(() {
-                _platformIndex = index;
+                _selectedId = apis[index].platformId;
                 _expanded.clear();
               }),
             ),
             const SizedBox(height: 14),
-            _PlatformSummary(api: api),
+            _PlatformSummary(api: api, imported: importedEntry),
             const SizedBox(height: 8),
             for (final call in api.calls)
               _ApiCallCard(
@@ -104,6 +156,349 @@ class _PlatformApiScreenState extends State<PlatformApiScreen> {
         ),
       ),
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 导入与删除
+  // ---------------------------------------------------------------------------
+
+  void _showImportSheet() {
+    final s = S.of(context);
+    showKoyzeSheet<void>(
+      context: context,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
+                  child: Text(
+                    s.platformApiImport,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.onScaffold(sheetContext),
+                    ),
+                  ),
+                ),
+                _ImportOption(
+                  icon: Icons.file_open_rounded,
+                  title: s.platformApiImportFile,
+                  subtitle: s.platformApiImportFileHint,
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickFile();
+                  },
+                ),
+                const SizedBox(height: 8),
+                _ImportOption(
+                  icon: Icons.link_rounded,
+                  title: s.platformApiImportLink,
+                  subtitle: s.platformApiImportLinkHint,
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _showLinkDialog();
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pickFile() async {
+    final s = S.of(context);
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      final json = await _readJsonFile(file);
+      final outcome = await ref
+          .read(importedPlatformsProvider.notifier)
+          .importJson(json, source: 'file', origin: file.name);
+      if (!mounted) return;
+      setState(() {
+        _selectedId = outcome.platform.id;
+        _expanded.clear();
+      });
+      final name = outcome.platform.api.shortName;
+      showAppNotification(
+        outcome.replaced
+            ? s.platformApiImportUpdated(name)
+            : s.platformApiImportOk(name),
+        type: AppNotificationType.success,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showAppNotification(
+        s.platformApiImportFailed(_reasonOf(error)),
+        type: AppNotificationType.error,
+      );
+    }
+  }
+
+  static Future<String> _readJsonFile(PlatformFile file) async {
+    var bytes = file.bytes;
+    if (bytes == null && file.path != null && file.path!.isNotEmpty) {
+      bytes = await File(file.path!).readAsBytes();
+    }
+    if (bytes == null) {
+      throw const PlatformApiImportException('读不到文件内容。');
+    }
+    if (bytes.length > maxPlatformImportBytes) {
+      throw const PlatformApiImportException('文件超过 512 KiB，拒绝导入。');
+    }
+    // 去掉 UTF-8 BOM：带 BOM 的 JSON 在某些解码器上会连第一个键都读不出来。
+    final start =
+        bytes.length >= 3 &&
+            bytes[0] == 0xEF &&
+            bytes[1] == 0xBB &&
+            bytes[2] == 0xBF
+        ? 3
+        : 0;
+    return utf8.decode(bytes.sublist(start), allowMalformed: false);
+  }
+
+  void _showLinkDialog() {
+    final s = S.of(context);
+    final controller = TextEditingController();
+    var loading = false;
+    var keyboardRequested = false;
+    final focus = FocusNode();
+
+    showKoyzeDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        if (!keyboardRequested) {
+          keyboardRequested = true;
+          requestTextInput(focus);
+        }
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            Future<void> submit() async {
+              final url = controller.text.trim();
+              final uri = Uri.tryParse(url);
+              if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+                showAppNotification(
+                  s.platformApiImportLinkInvalid,
+                  type: AppNotificationType.error,
+                );
+                return;
+              }
+              setDialogState(() => loading = true);
+              try {
+                final outcome = await ref
+                    .read(importedPlatformsProvider.notifier)
+                    .importFromLink(url);
+                if (!dialogContext.mounted || !mounted) return;
+                if (ModalRoute.of(dialogContext)?.isCurrent != true) return;
+                focus.unfocus();
+                Navigator.pop(dialogContext);
+                setState(() {
+                  _selectedId = outcome.platform.id;
+                  _expanded.clear();
+                });
+                final name = outcome.platform.api.shortName;
+                showAppNotification(
+                  outcome.replaced
+                      ? s.platformApiImportUpdated(name)
+                      : s.platformApiImportOk(name),
+                  type: AppNotificationType.success,
+                );
+              } catch (error) {
+                if (!dialogContext.mounted) return;
+                setDialogState(() => loading = false);
+                showAppNotification(
+                  s.platformApiImportFailed(_reasonOf(error)),
+                  type: AppNotificationType.error,
+                );
+              }
+            }
+
+            return KoyzeDialog(
+              backgroundColor: AppColors.dialogBg(dialogContext),
+              title: Text(
+                s.platformApiImportLink,
+                style: TextStyle(color: AppColors.onScaffold(dialogContext)),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.platformApiImportLinkHint,
+                    style: TextStyle(
+                      color: AppColors.mutedText(dialogContext),
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    focusNode: focus,
+                    keyboardType: desktopSafeKeyboardType(TextInputType.url),
+                    textInputAction: TextInputAction.done,
+                    autocorrect: false,
+                    onSubmitted: (_) => loading ? null : submit(),
+                    style: TextStyle(
+                      color: AppColors.onScaffold(dialogContext),
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'https://...',
+                      hintStyle: TextStyle(
+                        color: AppColors.mutedText(dialogContext),
+                      ),
+                      filled: true,
+                      fillColor: AppColors.fill2(dialogContext),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide.none,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                    ),
+                  ),
+                  if (loading) ...[
+                    const SizedBox(height: 16),
+                    Center(
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: AppLoadingIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.accentOf(dialogContext),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: loading
+                      ? null
+                      : () => Navigator.pop(dialogContext),
+                  child: Text(
+                    s.cancel,
+                    style: TextStyle(color: AppColors.mutedText(dialogContext)),
+                  ),
+                ),
+                TextButton(
+                  onPressed: loading
+                      ? null
+                      : () async {
+                          final clipboard = await readClipboard();
+                          if (!dialogContext.mounted) return;
+                          if (clipboard.status == ClipboardReadStatus.denied) {
+                            showAppNotification(
+                              s.clipboardPermissionDenied,
+                              type: AppNotificationType.error,
+                            );
+                            return;
+                          }
+                          final url = clipboard.text?.trim() ?? '';
+                          if (url.isEmpty) {
+                            showAppNotification(
+                              s.clipboardEmpty,
+                              type: AppNotificationType.error,
+                            );
+                            return;
+                          }
+                          controller.text = url;
+                        },
+                  child: Text(
+                    s.clipboard,
+                    style: TextStyle(color: AppColors.accentOf(dialogContext)),
+                  ),
+                ),
+                TextButton(
+                  onPressed: loading ? null : submit,
+                  child: Text(
+                    s.importAction,
+                    style: TextStyle(color: AppColors.accentOf(dialogContext)),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmDelete(ImportedPlatform entry) async {
+    final s = S.of(context);
+    final confirmed = await showKoyzeDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(s.platformApiDelete),
+        content: Text(s.platformApiDeleteConfirm(entry.api.name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(s.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(
+              s.delete,
+              style: TextStyle(
+                color: Theme.of(dialogContext).colorScheme.error,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref.read(importedPlatformsProvider.notifier).remove(entry.id);
+      if (!mounted) return;
+      // 被删掉的平台可能正占着「默认搜索平台」或当前搜索来源。留着这个 id
+      // 会让下次搜索打到一个不存在的源，这里一并退回全网/QQ。
+      if (ref.read(defaultSearchPlatformProvider) == entry.id) {
+        await ref
+            .read(defaultSearchPlatformProvider.notifier)
+            .setPlatform('tx');
+      }
+      if (ref.read(selectedSourceIdProvider) == entry.id) {
+        ref.read(selectedSourceIdProvider.notifier).state = 'all';
+      }
+      if (!mounted) return;
+      setState(() {
+        _selectedId = null;
+        _expanded.clear();
+      });
+      showAppNotification(
+        s.platformApiDeleteDone(entry.api.name),
+        type: AppNotificationType.success,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showAppNotification(
+        s.platformApiDeleteFailed(_reasonOf(error)),
+        type: AppNotificationType.error,
+      );
+    }
+  }
+
+  static String _reasonOf(Object error) {
+    if (error is PlatformApiImportException) return error.message;
+    if (error is PlatformApiRemoteImportException) return error.message;
+    if (error is FormatException) return '文件不是有效的 UTF-8 文本。';
+    return '$error';
   }
 
   static String _callPayload(PlatformApi api, PlatformApiCall call) {
@@ -270,25 +665,37 @@ class _PlatformChip extends StatelessWidget {
 }
 
 class _PlatformSummary extends StatelessWidget {
-  const _PlatformSummary({required this.api});
+  const _PlatformSummary({required this.api, this.imported});
 
   final PlatformApi api;
+  final ImportedPlatform? imported;
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
+    final origin = imported?.origin.trim() ?? '';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            api.name,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: AppColors.onScaffold(context),
-            ),
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  api.name,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.onScaffold(context),
+                  ),
+                ),
+              ),
+              if (imported != null) ...[
+                const SizedBox(width: 8),
+                _ImportedBadge(label: s.platformApiImported),
+              ],
+            ],
           ),
           const SizedBox(height: 2),
           Text(
@@ -299,11 +706,105 @@ class _PlatformSummary extends StatelessWidget {
               color: AppColors.mutedText(context),
             ),
           ),
+          if (origin.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              s.platformApiImportedFrom(origin),
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppColors.mutedText(context),
+              ),
+            ),
+          ],
           if (api.notes.isNotEmpty) ...[
             const SizedBox(height: 8),
             for (final note in api.notes) _BulletLine(note),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _ImportedBadge extends StatelessWidget {
+  const _ImportedBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          color: accent,
+        ),
+      ),
+    );
+  }
+}
+
+class _ImportOption extends StatelessWidget {
+  const _ImportOption({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.card(context),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: AppColors.accentOf(context)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.onScaffold(context),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.mutedText(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

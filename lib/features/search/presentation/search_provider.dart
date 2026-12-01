@@ -8,6 +8,7 @@ import '../../player/domain/music_item.dart';
 import '../../custom_source/presentation/custom_source_provider.dart';
 import '../../local_music/presentation/local_music_provider.dart';
 import '../../local_music/presentation/scrape_provider.dart';
+import '../../settings/presentation/imported_platform_provider.dart';
 import '../../settings/presentation/settings_provider.dart';
 import '../../playlist/presentation/playlist_provider.dart';
 import '../../nas/domain/nas_kind.dart';
@@ -17,11 +18,16 @@ import '../../source_check/presentation/source_check_provider.dart';
 import '../../subsonic/presentation/subsonic_provider.dart';
 import '../domain/local_song_search.dart';
 import '../../../core/logging/app_log.dart';
+import '../../../core/music_source/platform/built_in_source_manager.dart';
+import '../../../core/music_source/platform/configured_platform.dart';
 import '../../../core/music_source/platform/tx_source.dart';
 
 final musicSourceServiceProvider = Provider<MusicSourceService>((ref) {
   final customSourceService = ref.watch(customSourceServiceProvider);
   final subsonicService = ref.watch(subsonicServiceProvider);
+  // 导入的平台与内置平台一样，都是元数据源。导入/删除后这个 Provider 会
+  // 重建，搜索立刻看到新的平台集合。
+  final importedPlatforms = ref.watch(importedPlatformsProvider);
   final nasServices = {
     for (final kind in NasKind.values)
       kind: ref.watch(nasServiceProvider(kind)),
@@ -31,6 +37,13 @@ final musicSourceServiceProvider = Provider<MusicSourceService>((ref) {
     sourceCheckPolicy: ref.watch(sourceCheckPolicyProvider),
     subsonicService: subsonicService,
     nasServices: nasServices,
+    builtInSources: BuiltInSourceManager(
+      platforms: [
+        ...BuiltInSourceManager.builtInPlatforms(),
+        for (final imported in importedPlatforms)
+          ConfiguredPlatform(api: imported.api),
+      ],
+    ),
   );
   ref.onDispose(service.dispose);
   return service;
@@ -47,12 +60,20 @@ class SearchSourceItem {
 // 搜索下拉 / 设置「默认搜索平台」共用这份列表。
 // 所有自建音乐服务器对外只有一条 NAS，未连接时搜索会回退到全网。
 final allSearchSourcesProvider = Provider<List<SearchSourceItem>>((ref) {
+  final imported = ref.watch(importedPlatformsProvider);
   return [
     SearchSourceItem(id: 'all', name: '全网'),
     SearchSourceItem(id: 'tx', name: 'QQ'),
     SearchSourceItem(id: 'kw', name: '酷我'),
     SearchSourceItem(id: 'wy', name: '网易'),
     SearchSourceItem(id: 'kg', name: '酷狗'),
+    for (final platform in imported)
+      SearchSourceItem(
+        id: platform.id,
+        name: platform.api.shortName.isEmpty
+            ? platform.api.name
+            : platform.api.shortName,
+      ),
     SearchSourceItem(id: 'local', name: '本地'),
     SearchSourceItem(id: 'favorites', name: '收藏'),
     SearchSourceItem(id: 'subsonic', name: 'NAS'),

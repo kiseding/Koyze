@@ -11,6 +11,7 @@ import '../../features/nas/domain/nas_url.dart';
 import '../../features/subsonic/domain/subsonic_service.dart';
 import '../../features/subsonic/domain/subsonic_url.dart';
 import '../music_source/platform/built_in_source_manager.dart';
+import '../music_source/platform/imported_platform_store.dart';
 import 'play_url_result.dart';
 import 'outbound_url.dart';
 import '../logging/app_log.dart';
@@ -288,7 +289,9 @@ class MusicSourceService {
       platform == 'wy' ||
       platform == 'kg' ||
       platform == 'mg' ||
-      platform == 'local';
+      platform == 'local' ||
+      // 导入的平台同样把 id 交给音源脚本，由脚本决定能不能取地址。
+      (platform != null && ImportedPlatformRegistry.contains(platform));
 
   Future<String?> getPlayUrl(MusicItem music, {String quality = '320k'}) async {
     final result = await resolvePlayableUrl(music, preferredQuality: quality);
@@ -387,10 +390,15 @@ class MusicSourceService {
     );
     if (customResult != null) return customResult;
 
-    if (platform != 'kw' &&
-        platform != 'tx' &&
-        platform != 'wy' &&
-        platform != 'kg') {
+    final isBuiltInPlatform =
+        platform == 'kw' ||
+        platform == 'tx' ||
+        platform == 'wy' ||
+        platform == 'kg';
+    // 导入的平台也能补元数据、也能换到内置平台再取地址：它和内置平台一样
+    // 只有元数据，音频地址始终由用户音源解析。
+    final isConfiguredPlatform = ImportedPlatformRegistry.contains(platform);
+    if (!isBuiltInPlatform && !isConfiguredPlatform) {
       return null;
     }
 

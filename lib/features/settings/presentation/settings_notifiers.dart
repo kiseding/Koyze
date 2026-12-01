@@ -600,14 +600,14 @@ class DefaultSearchPlatformNotifier extends _PersistedSettingNotifier<String> {
   @override
   String? readFrom(StorageService storage) {
     final value = storage.getString('default_search_platform');
-    if (value == null || !allowedSearchPlatforms.contains(value)) {
+    if (value == null || !isAllowedSearchPlatform(value)) {
       return null;
     }
     return canonicalSearchPlatform(value);
   }
 
   Future<void> setPlatform(String platform) async {
-    if (!allowedSearchPlatforms.contains(platform)) {
+    if (!isAllowedSearchPlatform(platform)) {
       return;
     }
     final normalized = canonicalSearchPlatform(platform);

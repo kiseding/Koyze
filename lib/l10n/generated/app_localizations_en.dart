@@ -3652,15 +3652,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get platformApis => 'Platform APIs';
 
   @override
-  String get platformApisSubtitle => 'Requests and response fields of all four';
+  String get platformApisSubtitle =>
+      'Built-in requests, plus platforms you import';
 
   @override
   String get platformApiIntro =>
-      'These are the requests the four built-in platforms actually send. URLs, parameters, headers and response fields come from one shared configuration, so an endpoint change lives in one place.';
+      'These are the platform requests the app actually sends. URLs, parameters, headers and response fields come from one shared configuration. Any platform can be copied as JSON, and a new platform can be imported from a file or link.';
 
   @override
   String get platformApiReadOnly =>
-      'Built-in endpoints are fixed. Editing them here is not supported yet.';
+      'Built-in endpoints are fixed. Imported platforms can be viewed and removed; to change one, import it again. Only plain HTTPS requests work — encrypted endpoints cannot be imported.';
 
   @override
   String get platformApiCopyAll => 'Copy all';
@@ -3706,5 +3707,67 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String platformApiCallsCount(int count) {
     return '$count endpoints';
+  }
+
+  @override
+  String get platformApiImport => 'Import platform';
+
+  @override
+  String get platformApiImportFile => 'Import from file';
+
+  @override
+  String get platformApiImportLink => 'Import from link';
+
+  @override
+  String get platformApiImportFileHint =>
+      'Choose a platform JSON exported from this page';
+
+  @override
+  String get platformApiImportLinkHint =>
+      'Paste an HTTPS link that returns the platform JSON';
+
+  @override
+  String get platformApiImportLinkInvalid =>
+      'The link must be an HTTPS address';
+
+  @override
+  String platformApiImportOk(String name) {
+    return 'Imported $name';
+  }
+
+  @override
+  String platformApiImportUpdated(String name) {
+    return 'Updated $name';
+  }
+
+  @override
+  String platformApiImportFailed(String reason) {
+    return 'Import failed: $reason';
+  }
+
+  @override
+  String get platformApiImported => 'Imported';
+
+  @override
+  String platformApiImportedFrom(String origin) {
+    return 'From $origin';
+  }
+
+  @override
+  String get platformApiDelete => 'Remove imported platform';
+
+  @override
+  String platformApiDeleteConfirm(String name) {
+    return 'Removing $name takes it out of search sources and deletes its local configuration.';
+  }
+
+  @override
+  String platformApiDeleteDone(String name) {
+    return 'Removed $name';
+  }
+
+  @override
+  String platformApiDeleteFailed(String reason) {
+    return 'Remove failed: $reason';
   }
 }

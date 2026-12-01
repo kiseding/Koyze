@@ -6623,19 +6623,19 @@ abstract class AppLocalizations {
   /// No description provided for @platformApisSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Requests and response fields of all four'**
+  /// **'Built-in requests, plus platforms you import'**
   String get platformApisSubtitle;
 
   /// No description provided for @platformApiIntro.
   ///
   /// In en, this message translates to:
-  /// **'These are the requests the four built-in platforms actually send. URLs, parameters, headers and response fields come from one shared configuration, so an endpoint change lives in one place.'**
+  /// **'These are the platform requests the app actually sends. URLs, parameters, headers and response fields come from one shared configuration. Any platform can be copied as JSON, and a new platform can be imported from a file or link.'**
   String get platformApiIntro;
 
   /// No description provided for @platformApiReadOnly.
   ///
   /// In en, this message translates to:
-  /// **'Built-in endpoints are fixed. Editing them here is not supported yet.'**
+  /// **'Built-in endpoints are fixed. Imported platforms can be viewed and removed; to change one, import it again. Only plain HTTPS requests work — encrypted endpoints cannot be imported.'**
   String get platformApiReadOnly;
 
   /// No description provided for @platformApiCopyAll.
@@ -6721,6 +6721,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} endpoints'**
   String platformApiCallsCount(int count);
+
+  /// No description provided for @platformApiImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import platform'**
+  String get platformApiImport;
+
+  /// No description provided for @platformApiImportFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from file'**
+  String get platformApiImportFile;
+
+  /// No description provided for @platformApiImportLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from link'**
+  String get platformApiImportLink;
+
+  /// No description provided for @platformApiImportFileHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a platform JSON exported from this page'**
+  String get platformApiImportFileHint;
+
+  /// No description provided for @platformApiImportLinkHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste an HTTPS link that returns the platform JSON'**
+  String get platformApiImportLinkHint;
+
+  /// No description provided for @platformApiImportLinkInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The link must be an HTTPS address'**
+  String get platformApiImportLinkInvalid;
+
+  /// No description provided for @platformApiImportOk.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported {name}'**
+  String platformApiImportOk(String name);
+
+  /// No description provided for @platformApiImportUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {name}'**
+  String platformApiImportUpdated(String name);
+
+  /// No description provided for @platformApiImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Import failed: {reason}'**
+  String platformApiImportFailed(String reason);
+
+  /// No description provided for @platformApiImported.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported'**
+  String get platformApiImported;
+
+  /// No description provided for @platformApiImportedFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From {origin}'**
+  String platformApiImportedFrom(String origin);
+
+  /// No description provided for @platformApiDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove imported platform'**
+  String get platformApiDelete;
+
+  /// No description provided for @platformApiDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing {name} takes it out of search sources and deletes its local configuration.'**
+  String platformApiDeleteConfirm(String name);
+
+  /// No description provided for @platformApiDeleteDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {name}'**
+  String platformApiDeleteDone(String name);
+
+  /// No description provided for @platformApiDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove failed: {reason}'**
+  String platformApiDeleteFailed(String reason);
 }
 
 class _AppLocalizationsDelegate

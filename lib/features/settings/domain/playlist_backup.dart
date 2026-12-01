@@ -274,9 +274,9 @@ bool _decodeBool(Object? raw, {required String field, required bool fallback}) {
 
 String _decodeSearchPlatform(Object? raw) {
   if (raw == null) return 'tx';
-  if (raw is! String || !allowedSearchPlatforms.contains(raw)) {
+  if (raw is! String || !isAllowedSearchPlatform(raw)) {
     throw const FormatException(
-      'default_search_platform must be tx, kw, wy, local, favorites, or a NAS source',
+      'default_search_platform must be tx, kw, wy, local, favorites, a NAS source, or an imported platform',
     );
   }
   return canonicalSearchPlatform(raw);

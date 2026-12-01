@@ -15,6 +15,7 @@ import 'package:koyze/core/logging/ohos_hilog.dart';
 import 'package:koyze/core/monitoring/monitoring_service.dart';
 import 'package:koyze/core/performance/low_memory.dart';
 import 'package:koyze/core/network/music_source_service.dart';
+import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
 import 'package:koyze/core/storage/cache_maintenance_service.dart';
 import 'package:koyze/core/storage/portable_mode.dart';
 import 'package:koyze/core/widgets/artwork_disk_cache.dart';
@@ -118,6 +119,13 @@ Future<void> _bootstrapUnsafe(
   }
   // 创建 Riverpod Container 以在应用启动前访问 Providers
   final preferences = await SharedPreferences.getInstance();
+  // 导入的平台要在任何 Provider 之前进内存：默认搜索平台、上次选中的搜索源
+  // 都是同步读 id 的，晚一步就会把这些 id 当成"不认识"而回落到 QQ。
+  ImportedPlatformRegistry.hydrate(
+    decodeImportedPlatforms(
+      preferences.getString(ImportedPlatformStore.storageKey),
+    ),
+  );
   // Establish stable anonymous identity before any later sync integration.
   await SyncIdentityStore(preferences: () async => preferences).load();
   final documents = await getApplicationDocumentsDirectory();
