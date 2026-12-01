@@ -11,10 +11,19 @@
 //
 // 数据来源是各平台内置的静态榜单（tx_source.dart 等），不发网络请求，所以
 // 结果与网络无关。
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koyze/core/music_source/platform/built_in_source_manager.dart';
+import 'package:koyze/core/music_source/platform/configured_platform.dart';
+import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
+import 'package:koyze/core/music_source/platform/music_platform.dart';
+import 'package:koyze/features/player/domain/music_item.dart';
+import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/core/theme/glass_config.dart';
 import 'package:koyze/core/theme/platform_colors.dart';
 import 'package:koyze/core/widgets/frosted_tab_header.dart';
@@ -24,8 +33,39 @@ import 'package:koyze/features/leaderboard/presentation/leaderboard_provider.dar
 import 'package:koyze/features/leaderboard/presentation/leaderboard_screen.dart';
 import 'package:koyze/features/player/domain/player_service.dart';
 import 'package:koyze/features/player/presentation/player_provider.dart';
+import 'package:koyze/features/settings/presentation/imported_platform_provider.dart';
 import 'package:koyze/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _StaticLeaderboardPlatform extends MusicPlatform {
+  _StaticLeaderboardPlatform(this.id, this.categories);
+
+  @override
+  final String id;
+
+  @override
+  String get name => id;
+
+  final List<LeaderboardCategory> categories;
+
+  @override
+  Future<List<LeaderboardCategory>> getLeaderboardCategories() async =>
+      categories;
+
+  @override
+  Future<List<MusicItem>> search(
+    String keyword, {
+    int page = 1,
+    int limit = 20,
+  }) async => const [];
+
+  @override
+  Future<String?> getLyric(MusicItem music) async => null;
+
+  @override
+  MusicItem parseItem(Map<String, dynamic> raw, String source) =>
+      throw UnimplementedError();
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -46,6 +86,7 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(1080, 2340),
     bool sideNavigation = false,
+    StorageService? storage,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 3.0;
@@ -55,6 +96,47 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          if (storage != null) ...[
+            importedPlatformStoreProvider.overrideWithValue(
+              ImportedPlatformStore(storage: () async => storage),
+            ),
+            leaderboardCategoriesProvider.overrideWith(
+              () => LeaderboardCategoriesNotifier(() async => storage),
+            ),
+            leaderboardLayoutProvider.overrideWith(
+              () => LeaderboardLayoutNotifier(storage: () async => storage),
+            ),
+            builtInSourcesProvider.overrideWith((ref) {
+              final imported = ref.watch(importedPlatformsProvider);
+              return BuiltInSourceManager(
+                platforms: [
+                  _StaticLeaderboardPlatform('tx', const [
+                    LeaderboardCategory(
+                      id: 'tx:26',
+                      name: '热歌榜',
+                      platform: 'tx',
+                    ),
+                  ]),
+                  _StaticLeaderboardPlatform('kw', const []),
+                  _StaticLeaderboardPlatform('wy', const [
+                    LeaderboardCategory(
+                      id: 'wy:19723756',
+                      name: '飙升榜',
+                      platform: 'wy',
+                    ),
+                    LeaderboardCategory(
+                      id: 'wy:3778678',
+                      name: '热歌榜',
+                      platform: 'wy',
+                    ),
+                  ]),
+                  _StaticLeaderboardPlatform('kg', const []),
+                  for (final platform in imported)
+                    ConfiguredPlatform(api: platform.api),
+                ],
+              );
+            }),
+          ],
           // 榜单行会按需拉详情，这里全部给空，避免测试里发请求。
           leaderboardSongsProvider.overrideWith((ref, id) async => const []),
           // audioHandler 是 late 全局，测试里没有初始化。换掉这两个
@@ -93,6 +175,190 @@ void main() {
     expect(find.text('酷我音乐'), findsOneWidget);
     expect(find.text('网易云'), findsOneWidget);
     expect(find.text('酷狗音乐'), findsOneWidget);
+  });
+
+  testWidgets('导入任意配置平台后按声明显示榜单；删除后移除标签', (tester) async {
+    addTearDown(ImportedPlatformRegistry.clearForTesting);
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
+    await pumpLeaderboard(tester, storage: storage);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(LeaderboardScreen)),
+      listen: false,
+    );
+    const platformId = 'demo3';
+    final pill = find.byKey(const ValueKey('platform-tab-$platformId'));
+    expect(pill, findsNothing);
+
+    final config = {
+      'platform': platformId,
+      'name': '示例音乐',
+      'shortName': '示例',
+      'baseUrl': 'https://api.example.com',
+      'calls': [
+        {
+          'id': 'search',
+          'method': 'GET',
+          'url': '/search',
+          'query': {'q': '{keyword}'},
+          'response': {
+            'listPath': 'data.songs',
+            'fields': {'id': 'id', 'name': 'name'},
+          },
+        },
+      ],
+      'leaderboards': [
+        {'id': 'daily', 'name': '示例日榜'},
+        {'id': 'weekly', 'name': '示例周榜'},
+      ],
+    };
+    final store = container.read(importedPlatformStoreProvider);
+    await store.importJson(jsonEncode(config), source: 'file');
+    container.read(importedPlatformsProvider.notifier).reload();
+    await tester.pumpAndSettle();
+
+    expect(pill, findsOneWidget);
+    expect(
+      find.descendant(of: pill, matching: find.text('示例')),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: pill, matching: find.text('2')), findsOneWidget);
+    await tester.tap(pill);
+    await tester.pumpAndSettle();
+    expect(find.text('示例日榜'), findsOneWidget);
+    expect(find.text('示例周榜'), findsOneWidget);
+
+    await container.read(importedPlatformsProvider.notifier).remove(platformId);
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    expect(find.text('示例日榜'), findsNothing);
+  });
+
+  testWidgets('已有布局时导入汽水，显示四个榜；删除后移除标签', (tester) async {
+    addTearDown(ImportedPlatformRegistry.clearForTesting);
+    final oldLayout = [
+      {'key': 'platform:wy', 'hidden': false},
+      {'key': 'category:wy:19723756', 'hidden': true},
+      {'key': 'category:wy:3778678', 'hidden': false},
+      {'key': 'platform:tx', 'hidden': false},
+      {'key': 'category:tx:26', 'hidden': false},
+    ];
+    SharedPreferences.setMockInitialValues({
+      'leaderboard_layout_v1': jsonEncode(oldLayout),
+      'leaderboard_layout_order_version': 2,
+    });
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
+    await pumpLeaderboard(tester, storage: storage);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(LeaderboardScreen)),
+      listen: false,
+    );
+    final pill = find.byKey(const ValueKey('platform-tab-qishui'));
+    expect(pill, findsNothing);
+
+    final import = container.read(importedPlatformsProvider.notifier);
+    final store = container.read(importedPlatformStoreProvider);
+    final raw = File('docs/qishui-platform.json').readAsStringSync();
+    await store.importJson(raw, source: 'file');
+    import.reload();
+    await tester.pumpAndSettle();
+
+    expect(pill, findsOneWidget);
+    expect(
+      find.descendant(of: pill, matching: find.text('汽水')),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: pill, matching: find.text('4')), findsOneWidget);
+    await tester.tap(pill);
+    await tester.pumpAndSettle();
+    for (final name in ['热歌榜', '新歌榜', '欧美榜', '音乐人歌曲榜']) {
+      expect(find.text(name), findsOneWidget);
+    }
+    final existingKeys = {for (final item in oldLayout) item['key']};
+    expect(
+      container
+          .read(leaderboardLayoutProvider)
+          .where((item) => existingKeys.contains(item.key))
+          .map((item) => item.toJson())
+          .toList(),
+      oldLayout,
+    );
+
+    await import.remove('qishui');
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    expect(find.text('音乐人歌曲榜'), findsNothing);
+    expect(find.text('热歌榜'), findsOneWidget);
+  });
+
+  testWidgets('冷启动补齐汽水旧布局，覆盖导入后不恢复过期榜单', (tester) async {
+    addTearDown(ImportedPlatformRegistry.clearForTesting);
+    SharedPreferences.setMockInitialValues({
+      'leaderboard_layout_v1': jsonEncode([
+        {'key': 'platform:tx', 'hidden': false},
+        {'key': 'category:tx:26', 'hidden': false},
+        {'key': 'platform:qishui', 'hidden': false},
+      ]),
+      'leaderboard_layout_order_version': 2,
+      'leaderboard_categories_cache_v1': jsonEncode([
+        {'id': 'tx:26', 'name': '热歌榜', 'platform': 'tx'},
+        {'id': 'qishui:obsolete', 'name': '过期榜单', 'platform': 'qishui'},
+      ]),
+    });
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
+    final raw = File('docs/qishui-platform.json').readAsStringSync();
+    await ImportedPlatformStore(
+      storage: () async => storage,
+    ).importJson(raw, source: 'file');
+    ImportedPlatformRegistry.hydrate(
+      decodeImportedPlatforms(
+        storage.getString(ImportedPlatformStore.storageKey),
+      ),
+    );
+    await pumpLeaderboard(tester, storage: storage);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(LeaderboardScreen)),
+      listen: false,
+    );
+    final pill = find.byKey(const ValueKey('platform-tab-qishui'));
+    await tester.tap(pill);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: pill, matching: find.text('4')), findsOneWidget);
+    expect(find.text('过期榜单'), findsNothing);
+
+    const hiddenId = 'qishui:7036274230471712007';
+    container.read(leaderboardLayoutProvider.notifier).hideCategory(hiddenId);
+    final file = jsonDecode(raw) as Map<String, dynamic>;
+    final platform = file['platform'] as Map<String, dynamic>;
+    platform['leaderboards'] = (platform['leaderboards'] as List)
+        .take(2)
+        .toList();
+    final store = container.read(importedPlatformStoreProvider);
+    expect(
+      (await store.importJson(jsonEncode(file), source: 'file')).replaced,
+      isTrue,
+    );
+    container.read(importedPlatformsProvider.notifier).reload();
+    await tester.pumpAndSettle();
+
+    expect(find.descendant(of: pill, matching: find.text('1')), findsOneWidget);
+    expect(find.text('新歌榜'), findsOneWidget);
+    expect(find.text('热歌榜'), findsNothing, reason: '保留覆盖前的隐藏设置');
+    expect(find.text('欧美榜'), findsNothing);
+    expect(find.text('音乐人歌曲榜'), findsNothing);
+    expect(
+      container
+          .read(leaderboardCategoriesProvider)
+          .requireValue
+          .where((category) => category.platform == 'qishui')
+          .map((category) => category.id),
+      orderedEquals([hiddenId, 'qishui:7060812597884869927']),
+    );
   });
 
   testWidgets('进页面只显示第一个平台的榜单', (tester) async {

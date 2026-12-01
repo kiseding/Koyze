@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/music_platform.dart';
+import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/core/theme/glass_config.dart';
 import 'package:koyze/core/widgets/fx_switch.dart';
 import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
@@ -22,11 +23,6 @@ class _StaticCategories extends LeaderboardCategoriesNotifier {
 
   @override
   AsyncValue<List<LeaderboardCategory>> build() => AsyncValue.data(categories);
-}
-
-class _StaticLayout extends LeaderboardLayoutNotifier {
-  @override
-  List<LeaderboardLayoutItem> build() => const [];
 }
 
 void main() {
@@ -50,12 +46,17 @@ void main() {
     List<LeaderboardCategory> extraCategories = const [],
     Key? frameKey,
   }) async {
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
     final container = ProviderContainer(
       overrides: [
         leaderboardCategoriesProvider.overrideWith(
           () => _StaticCategories([...categories, ...extraCategories]),
         ),
-        leaderboardLayoutProvider.overrideWith(_StaticLayout.new),
+        leaderboardLayoutProvider.overrideWith(
+          () => LeaderboardLayoutNotifier(storage: () async => storage),
+        ),
       ],
     );
     addTearDown(container.dispose);
