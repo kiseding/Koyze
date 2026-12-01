@@ -922,6 +922,16 @@ const List<PlatformApi> builtInPlatformApis = [
   kugouApi,
 ];
 
+/// 允许在应用内修改、也允许用导入文件整份替换请求配置的内置平台。
+///
+/// 四个内置平台都有各自手写的 Source：请求形状来自配置，响应解析仍在代码里。
+/// 所以这里能放开的只有「发什么请求」，换一家响应结构完全不同的服务还是得走
+/// 导入平台。
+const Set<String> editableBuiltInPlatformIds = {'tx', 'kw', 'wy', 'kg'};
+
+bool isEditableBuiltInPlatform(String platformId) =>
+    editableBuiltInPlatformIds.contains(platformId);
+
 PlatformApi? platformApiFor(String platformId) {
   for (final api in builtInPlatformApis) {
     if (api.platformId == platformId) return api;

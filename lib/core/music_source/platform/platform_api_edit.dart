@@ -1,12 +1,16 @@
 /// 内置平台接口的本地修改。
 ///
-/// 四个内置平台的接口是编译期常量，但酷狗的域名和参数经常需要跟着服务端
-/// 调整；每次改个地址就要重新编译一版并不现实。这里给内置平台留一条
-/// 「本地补丁」：只记录被改动过的字段，运行时叠加到 [PlatformApi] 上。
+/// 四个内置平台的接口是编译期常量，但域名和参数经常需要跟着服务端调整；
+/// 每次改个地址就要重新编译一版并不现实。这里给内置平台留一条「本地补丁」：
+/// 只记录被改动过的字段，运行时叠加到 [PlatformApi] 上。
 ///
 /// 补丁只覆盖请求形状（名称、方法、地址、参数、请求体、请求头、超时）。
 /// 响应解析仍由各平台自己的代码负责——把 `response` 映射也开放编辑，只会
 /// 让界面显示一份「看起来生效、实际没人读」的配置。
+///
+/// 除了逐字段改，还可以整份替换：导入文件指向某个内置平台时，文件里的配置
+/// 会存进 [PlatformApiOverride.replacement]，成为补丁的新基准。之后在应用内
+/// 做的修改仍然只是相对它的差异，删除补丁就回到编译期内置值。
 ///
 /// 存补丁而不是整份配置，是为了让应用后续更新内置接口时，没被用户改过的
 /// 字段仍然跟着升级。
@@ -14,11 +18,9 @@ library;
 
 import 'dart:convert';
 
+import 'platform_api_catalog.dart';
 import 'platform_api_config.dart';
-
-/// 允许在应用内修改的内置平台。目前只放酷狗；其他三家的接口与解析耦合更紧，
-/// 先保持只读，等需求明确再逐个放开。
-const Set<String> editableBuiltInPlatformIds = {'kg'};
+import 'platform_api_import.dart';
 
 final RegExp _callIdPattern = RegExp(r'^[a-z][A-Za-z0-9_]{0,31}$');
 final RegExp _headerNamePattern = RegExp(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]+$");
@@ -102,7 +104,7 @@ class PlatformApiCallPatch {
     final map = raw.cast<String, dynamic>();
     final label = _cleanString(map['label']);
     final url = _cleanString(map['url']);
-    if (url != null && !_isHttpsUrl(url)) return null;
+    if (url != null && !_isAllowedCallUrl(url)) return null;
     final method = _methodFromName(map['method']);
     final timeout = _readTimeout(map['timeoutSeconds']);
     final query = _objectMap(map['query']);
@@ -129,6 +131,7 @@ class PlatformApiOverride {
     this.name,
     this.shortName,
     this.calls = const {},
+    this.replacement,
   });
 
   final String platformId;
@@ -137,25 +140,35 @@ class PlatformApiOverride {
 
   /// 接口 id → 该接口被改动的字段。
   final Map<String, PlatformApiCallPatch> calls;
+
+  /// 从文件导入的整份配置；非空时替换掉编译期常量，成为补丁的新基准。
+  final PlatformApi? replacement;
+
   final DateTime updatedAt;
 
-  bool get isEmpty => name == null && shortName == null && calls.isEmpty;
+  bool get isEmpty =>
+      replacement == null && name == null && shortName == null && calls.isEmpty;
 
-  /// 把补丁叠到内置配置上。补丁里没有的接口与字段保持原样。
+  /// 把补丁叠到配置上。没有整份替换时基准就是 [base]；有替换时先换成
+  /// 替换里的接口，再套用逐字段修改。
   PlatformApi applyTo(PlatformApi base) {
     if (base.platformId != platformId) return base;
+    final replacement = this.replacement;
+    final source = replacement != null && replacement.platformId == platformId
+        ? replacement
+        : base;
     return PlatformApi(
-      platformId: base.platformId,
-      name: name ?? base.name,
-      shortName: shortName ?? base.shortName,
-      baseUrl: base.baseUrl,
-      userAgent: base.userAgent,
-      referer: base.referer,
-      headers: base.headers,
+      platformId: source.platformId,
+      name: name ?? source.name,
+      shortName: shortName ?? source.shortName,
+      baseUrl: source.baseUrl,
+      userAgent: source.userAgent,
+      referer: source.referer,
+      headers: source.headers,
       calls: [
-        for (final call in base.calls) calls[call.id]?.applyTo(call) ?? call,
+        for (final call in source.calls) calls[call.id]?.applyTo(call) ?? call,
       ],
-      notes: base.notes,
+      notes: source.notes,
     );
   }
 
@@ -167,6 +180,7 @@ class PlatformApiOverride {
       'calls': {
         for (final entry in calls.entries) entry.key: entry.value.toJson(),
       },
+    if (replacement != null) 'replacement': replacement!.toJson(),
     'updatedAt': updatedAt.toUtc().toIso8601String(),
   };
 
@@ -194,6 +208,7 @@ class PlatformApiOverride {
       name: _cleanString(map['name']),
       shortName: _cleanString(map['shortName']),
       calls: calls,
+      replacement: _parseReplacement(map['replacement'], platformId),
       updatedAt:
           DateTime.tryParse('${map['updatedAt'] ?? ''}') ??
           DateTime.fromMillisecondsSinceEpoch(0),
@@ -202,15 +217,34 @@ class PlatformApiOverride {
   }
 }
 
+/// 存储里的整份替换配置。坏掉或 id 对不上就当作没有，回落到内置值。
+PlatformApi? _parseReplacement(Object? raw, String platformId) {
+  if (raw is! Map) return null;
+  try {
+    final api = parsePlatformApiMap(
+      raw.cast<String, dynamic>(),
+      mode: PlatformApiParseMode.builtInReplacement,
+    );
+    return api.platformId == platformId ? api : null;
+  } on PlatformApiImportException {
+    return null;
+  }
+}
+
 /// 从编辑界面的结果构造补丁，并逐项校验。
 ///
 /// [calls] 是「接口 id → 编辑后的完整接口」；与 [base] 相同的字段不会写进
 /// 补丁。校验失败抛 [PlatformApiEditException]，消息直接展示给用户。
+///
+/// [base] 是补丁的基准：没有整份替换时是内置配置，有替换时是那份替换配置。
+/// [replacement] 原样带进结果，避免保存一次逐字段修改就把导入的整份配置
+/// 丢掉。
 PlatformApiOverride buildPlatformApiOverride({
   required PlatformApi base,
   required String name,
   required String shortName,
   required Map<String, PlatformApiCall> calls,
+  PlatformApi? replacement,
   DateTime? now,
 }) {
   if (!editableBuiltInPlatformIds.contains(base.platformId)) {
@@ -245,6 +279,7 @@ PlatformApiOverride buildPlatformApiOverride({
     name: cleanName == base.name ? null : cleanName,
     shortName: cleanShort == base.shortName ? null : cleanShort,
     calls: patches,
+    replacement: replacement,
     updatedAt: now ?? DateTime.now(),
   );
 }
@@ -258,8 +293,10 @@ void validatePlatformApiCall(PlatformApiCall call) {
   if (label.length > 40) {
     throw PlatformApiEditException('接口「${call.id}」的名称最长 40 个字符。');
   }
-  if (!_isHttpsUrl(call.url)) {
-    throw PlatformApiEditException('接口「$label」的地址必须是 HTTPS 绝对地址。');
+  if (!_isAllowedCallUrl(call.url)) {
+    throw PlatformApiEditException(
+      '接口「$label」的地址必须是 HTTPS 绝对地址，或以 / 开头、配合 baseUrl 的相对地址。',
+    );
   }
   if (call.timeoutSeconds < 1 || call.timeoutSeconds > 30) {
     throw PlatformApiEditException('接口「$label」的超时必须在 1–30 秒之间。');
@@ -326,6 +363,15 @@ bool _isHttpsUrl(String value) {
       uri.scheme == 'https' &&
       uri.host.isNotEmpty &&
       uri.userInfo.isEmpty;
+}
+
+/// 接口地址：HTTPS 绝对地址，或以 `/` 开头、由平台 baseUrl 拼起来的相对路径。
+bool _isAllowedCallUrl(String value) {
+  final trimmed = value.trim();
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return !trimmed.contains(RegExp(r'\s'));
+  }
+  return _isHttpsUrl(trimmed);
 }
 
 PlatformApiMethod? _methodFromName(Object? raw) {

@@ -9,9 +9,9 @@ import 'package:go_router/go_router.dart';
 import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/music_source/platform/platform_api_catalog.dart';
 import '../../../core/music_source/platform/platform_api_config.dart';
-import '../../../core/music_source/platform/platform_api_edit.dart';
 import '../../../core/music_source/platform/platform_api_import.dart';
 import '../../../core/music_source/platform/platform_api_import_source.dart';
+import '../../../core/music_source/platform/platform_api_install.dart';
 import '../../../core/music_source/platform/platform_api_override_store.dart';
 import '../../../core/platform/app_clipboard.dart';
 import '../../../core/theme/app_colors.dart';
@@ -36,10 +36,10 @@ import 'settings_provider.dart';
 /// 配置直接摊开：按平台切换，逐条展开看请求、示例、参数、请求头、响应字段
 /// 与实现备注，并能把单条接口或整份配置复制成 JSON。
 ///
-/// 酷狗的接口可以在应用内编辑：名称、方法、地址、参数、请求体、请求头与
-/// 超时都能改，改动以补丁形式保存在本地。其余内置平台仍是编译期常量，
-/// 改接口要改 `platform_api_catalog.dart`，这样变更一定会走代码审查和测试。
-/// 导入的平台可以整份删除，也可以重新导入来更新。
+/// 四个内置平台都能在应用内编辑：名称、方法、地址、参数、请求体、请求头与
+/// 超时都能改，改动以补丁形式保存在本地。从文件或链接导入一份 `platform`
+/// 为内置 id 的配置则整份替换请求配置——两条入口走同一条安装规则，
+/// 响应解析仍走各自的 Source。导入的平台可以整份删除，也可以重新导入来更新。
 class PlatformApiScreen extends ConsumerStatefulWidget {
   const PlatformApiScreen({super.key, this.apis});
 
@@ -85,6 +85,40 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     if (!mounted) return;
     showAppNotification(
       S.of(context).platformApiCopied,
+      type: AppNotificationType.success,
+    );
+  }
+
+  /// 内置 id 的文件整份替换请求配置，其它 id 走导入平台。
+  Future<PlatformApiInstallResult> _install(
+    String json, {
+    required String source,
+    String origin = '',
+  }) {
+    return installPlatformApiJson(
+      json,
+      importedStore: ref.read(importedPlatformStoreProvider),
+      overrideStore: ref.read(platformApiOverrideStoreProvider),
+      source: source,
+      origin: origin,
+    );
+  }
+
+  void _afterInstall(PlatformApiInstallResult result) {
+    final s = S.of(context);
+    // 安装流程直接写注册表，这里把两份状态同步给界面与搜索服务。
+    ref.read(importedPlatformsProvider.notifier).reload();
+    ref.read(platformApiOverridesProvider.notifier).reload();
+    setState(() {
+      _selectedId = result.platformId;
+      _expanded.clear();
+    });
+    showAppNotification(
+      result.replacedBuiltIn
+          ? s.platformApiImportReplaced(result.name)
+          : result.replaced
+          ? s.platformApiImportUpdated(result.name)
+          : s.platformApiImportOk(result.name),
       type: AppNotificationType.success,
     );
   }
@@ -158,6 +192,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
               api: api,
               imported: importedEntry,
               modified: PlatformApiOverrideRegistry.contains(api.platformId),
+              replaced: builtInPlatformIsReplaced(api.platformId),
             ),
             const SizedBox(height: 8),
             for (final call in api.calls)
@@ -242,21 +277,9 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
       if (result == null || result.files.isEmpty) return;
       final file = result.files.single;
       final json = await _readJsonFile(file);
-      final outcome = await ref
-          .read(importedPlatformsProvider.notifier)
-          .importJson(json, source: 'file', origin: file.name);
+      final outcome = await _install(json, source: 'file', origin: file.name);
       if (!mounted) return;
-      setState(() {
-        _selectedId = outcome.platform.id;
-        _expanded.clear();
-      });
-      final name = outcome.platform.api.shortName;
-      showAppNotification(
-        outcome.replaced
-            ? s.platformApiImportUpdated(name)
-            : s.platformApiImportOk(name),
-        type: AppNotificationType.success,
-      );
+      _afterInstall(outcome);
     } catch (error) {
       if (!mounted) return;
       showAppNotification(
@@ -316,24 +339,20 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
               }
               setDialogState(() => loading = true);
               try {
-                final outcome = await ref
-                    .read(importedPlatformsProvider.notifier)
-                    .importFromLink(url);
+                final json = await ref
+                    .read(platformApiImportSourceProvider)
+                    .fetch(url);
+                if (!dialogContext.mounted || !mounted) return;
+                final outcome = await _install(
+                  json,
+                  source: 'link',
+                  origin: uri.host,
+                );
                 if (!dialogContext.mounted || !mounted) return;
                 if (ModalRoute.of(dialogContext)?.isCurrent != true) return;
                 focus.unfocus();
                 Navigator.pop(dialogContext);
-                setState(() {
-                  _selectedId = outcome.platform.id;
-                  _expanded.clear();
-                });
-                final name = outcome.platform.api.shortName;
-                showAppNotification(
-                  outcome.replaced
-                      ? s.platformApiImportUpdated(name)
-                      : s.platformApiImportOk(name),
-                  type: AppNotificationType.success,
-                );
+                _afterInstall(outcome);
               } catch (error) {
                 if (!dialogContext.mounted) return;
                 setDialogState(() => loading = false);
@@ -649,11 +668,13 @@ class _PlatformSummary extends StatelessWidget {
     required this.api,
     this.imported,
     this.modified = false,
+    this.replaced = false,
   });
 
   final PlatformApi api;
   final ImportedPlatform? imported;
   final bool modified;
+  final bool replaced;
 
   @override
   Widget build(BuildContext context) {
@@ -680,7 +701,10 @@ class _PlatformSummary extends StatelessWidget {
                 const SizedBox(width: 8),
                 _ImportedBadge(label: s.platformApiImported),
               ],
-              if (modified) ...[
+              if (replaced) ...[
+                const SizedBox(width: 8),
+                _ImportedBadge(label: s.platformApiEditReplaced),
+              ] else if (modified) ...[
                 const SizedBox(width: 8),
                 _ImportedBadge(label: s.platformApiEditModified),
               ],

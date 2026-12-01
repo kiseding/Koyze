@@ -82,4 +82,12 @@ void main() {
       throwsA(isA<PlatformApiRemoteImportException>()),
     );
   });
+
+  test('去掉链接返回的 UTF-8 BOM', () async {
+    final adapter = _TextAdapter('\uFEFF{"platform":"kg"}');
+    final text = await _source(adapter).fetch('https://example.com/kg.json');
+
+    // BOM 留着会让后面的 jsonDecode 认不出平台 id，替换也就走不到。
+    expect(text, '{"platform":"kg"}');
+  });
 }

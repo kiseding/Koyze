@@ -3610,7 +3610,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get platformApiImport => '导入平台';
+  String get platformApiImport => '导入或替换';
 
   @override
   String get platformApiImportFile => '从文件导入';
@@ -3619,10 +3619,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get platformApiImportLink => '从链接导入';
 
   @override
-  String get platformApiImportFileHint => '选择一份本页导出的平台 JSON';
+  String get platformApiImportFileHint =>
+      '选一份本页导出的 JSON；platform 是内置平台时会整份替换该平台的请求';
 
   @override
-  String get platformApiImportLinkHint => '填入返回平台 JSON 的 HTTPS 链接';
+  String get platformApiImportLinkHint =>
+      '填入返回平台 JSON 的 HTTPS 链接；platform 是内置平台时整份替换请求';
 
   @override
   String get platformApiImportLinkInvalid => '链接必须是 HTTPS 地址';
@@ -3635,6 +3637,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String platformApiImportUpdated(String name) {
     return '已更新「$name」';
+  }
+
+  @override
+  String platformApiImportReplaced(Object name) {
+    return '已替换「$name」的接口配置';
   }
 
   @override
@@ -3729,6 +3736,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get platformApiEditModified => '已修改';
+
+  @override
+  String get platformApiEditReplaced => '已替换';
 
   @override
   String platformApiEditInvalidJson(String field) {

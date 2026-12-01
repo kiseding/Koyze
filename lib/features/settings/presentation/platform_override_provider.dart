@@ -8,7 +8,7 @@ final platformApiOverrideStoreProvider = Provider<PlatformApiOverrideStore>(
   (ref) => PlatformApiOverrideStore(),
 );
 
-/// 内置平台（目前是酷狗）的本地补丁。启动阶段由 `main.dart` 预载进
+/// 内置平台的本地补丁。启动阶段由 `main.dart` 预载进
 /// [PlatformApiOverrideRegistry]，所以首次读取就能拿到值。
 final platformApiOverridesProvider =
     NotifierProvider<PlatformApiOverridesNotifier, List<PlatformApiOverride>>(
@@ -35,4 +35,7 @@ class PlatformApiOverridesNotifier
     await _store.reset(platformId);
     publish(PlatformApiOverrideRegistry.overrides);
   }
+
+  /// 导入文件整份替换内置平台后，由界面调这里把新状态发出去。
+  void reload() => publish(PlatformApiOverrideRegistry.overrides);
 }

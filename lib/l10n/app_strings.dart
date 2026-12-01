@@ -905,24 +905,20 @@ class S {
     AppLanguage.en => 'English',
   };
 
-  /// 酷狗改过名时用它的短名；排行榜标签与播放页都只有一行位置。
-  String get _kugouName =>
-      PlatformApiOverrideRegistry.shortName('kg') ?? (en ? 'Kugou' : '酷狗音乐');
-
   String platformName(String id) => switch (id) {
-    'qq' => en ? 'QQ Music' : 'QQ音乐',
-    'tx' => en ? 'QQ Music' : 'QQ音乐',
-    'kw' => en ? 'Kuwo' : '酷我音乐',
-    'wy' => en ? 'NetEase' : '网易云',
-    'kg' => _kugouName,
+    'qq' => builtInPlatformShortName('tx') ?? (en ? 'QQ Music' : 'QQ音乐'),
+    'tx' => builtInPlatformShortName('tx') ?? (en ? 'QQ Music' : 'QQ音乐'),
+    'kw' => builtInPlatformShortName('kw') ?? (en ? 'Kuwo' : '酷我音乐'),
+    'wy' => builtInPlatformShortName('wy') ?? (en ? 'NetEase' : '网易云'),
+    'kg' => builtInPlatformShortName('kg') ?? (en ? 'Kugou' : '酷狗音乐'),
     _ => ImportedPlatformRegistry.displayName(id) ?? otherPlatform,
   };
 
   String platformText(String p) => switch (p) {
-    'tx' => en ? 'QQ Music' : 'QQ音乐',
-    'kw' => en ? 'Kuwo' : '酷我音乐',
-    'wy' => en ? 'NetEase' : '网易云音乐',
-    'kg' => _kugouName,
+    'tx' => builtInPlatformShortName('tx') ?? (en ? 'QQ Music' : 'QQ音乐'),
+    'kw' => builtInPlatformShortName('kw') ?? (en ? 'Kuwo' : '酷我音乐'),
+    'wy' => builtInPlatformShortName('wy') ?? (en ? 'NetEase' : '网易云音乐'),
+    'kg' => builtInPlatformShortName('kg') ?? (en ? 'Kugou' : '酷狗音乐'),
     'mg' => en ? 'Migu' : '咪咕音乐',
     'local' => localMusic,
     'subsonic' || 'emby' || 'jellyfin' || 'plex' || 'audiostation' => 'NAS',
@@ -1305,6 +1301,8 @@ class S {
   String platformApiImportOk(String name) => _l10n.platformApiImportOk(name);
   String platformApiImportUpdated(String name) =>
       _l10n.platformApiImportUpdated(name);
+  String platformApiImportReplaced(String name) =>
+      _l10n.platformApiImportReplaced(name);
   String platformApiImportFailed(String reason) =>
       _l10n.platformApiImportFailed(reason);
   String get platformApiImported => _l10n.platformApiImported;
@@ -1338,6 +1336,7 @@ class S {
       _l10n.platformApiEditResetConfirm(name);
   String get platformApiEditResetDone => _l10n.platformApiEditResetDone;
   String get platformApiEditModified => _l10n.platformApiEditModified;
+  String get platformApiEditReplaced => _l10n.platformApiEditReplaced;
   String platformApiEditInvalidJson(String field) =>
       _l10n.platformApiEditInvalidJson(field);
   String get platformApiEditOpenCall => _l10n.platformApiEditOpenCall;

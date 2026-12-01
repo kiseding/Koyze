@@ -3702,7 +3702,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get platformApiImport => 'Import platform';
+  String get platformApiImport => 'Import or replace';
 
   @override
   String get platformApiImportFile => 'Import from file';
@@ -3712,11 +3712,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get platformApiImportFileHint =>
-      'Choose a platform JSON exported from this page';
+      'Pick a JSON exported from this page; a built-in platform id replaces that platform\'s requests';
 
   @override
   String get platformApiImportLinkHint =>
-      'Paste an HTTPS link that returns the platform JSON';
+      'Paste an HTTPS link that returns the platform JSON; a built-in platform id replaces that platform\'s requests';
 
   @override
   String get platformApiImportLinkInvalid =>
@@ -3730,6 +3730,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String platformApiImportUpdated(String name) {
     return 'Updated $name';
+  }
+
+  @override
+  String platformApiImportReplaced(Object name) {
+    return 'Replaced $name\'s requests';
   }
 
   @override
@@ -3825,6 +3830,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get platformApiEditModified => 'Modified';
+
+  @override
+  String get platformApiEditReplaced => 'Replaced';
 
   @override
   String platformApiEditInvalidJson(String field) {

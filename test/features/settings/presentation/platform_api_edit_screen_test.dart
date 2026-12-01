@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/platform_api_catalog.dart';
+import 'package:koyze/core/music_source/platform/platform_api_edit.dart';
+import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 import 'package:koyze/core/music_source/platform/platform_api_override_store.dart';
 import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/features/settings/presentation/platform_api_edit_screen.dart';
@@ -141,5 +143,56 @@ void main() {
 
     expect(find.textContaining('HTTPS'), findsOneWidget);
     expect(PlatformApiOverrideRegistry.contains('kg'), isFalse);
+  });
+
+  testWidgets('替换后的平台按导入的配置编辑，保存后替换仍在', (tester) async {
+    final replacement = parsePlatformApiMap({
+      'platform': 'kg',
+      'name': '导入版酷狗',
+      'shortName': '导入狗',
+      'baseUrl': 'https://new.example.com',
+      'calls': [
+        {
+          'id': 'search',
+          'label': '搜索',
+          'method': 'GET',
+          'url': '/search',
+          'query': {'kw': '{keyword}'},
+        },
+      ],
+    }, mode: PlatformApiParseMode.builtInReplacement);
+    PlatformApiOverrideRegistry.hydrate([
+      PlatformApiOverride(
+        platformId: 'kg',
+        replacement: replacement,
+        updatedAt: DateTime.utc(2026, 12, 1),
+      ),
+    ]);
+
+    await pumpEditor(tester);
+
+    // 页面上看到的是替换后的名字与接口，而不是内置的那一套。
+    expect(find.text('导入版酷狗'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('platform-api-edit-search')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('platform-api-edit-album')), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('platform-api-edit-name')),
+      '再改一次',
+    );
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    final override = PlatformApiOverrideRegistry.get('kg');
+    expect(override, isNotNull);
+    expect(override!.replacement, isNotNull);
+    expect(override.name, '再改一次');
+    final applied = override.applyTo(kugouApi);
+    expect(applied.name, '再改一次');
+    expect(applied.call('search')!.url, '/search');
+    expect(applied.call('album'), isNull);
   });
 }

@@ -32,7 +32,17 @@ class PlatformApiEditScreen extends ConsumerStatefulWidget {
 }
 
 class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
+  /// 编译期常量，用作空值与「恢复默认」的参照。
+  late final PlatformApi _builtIn;
+
+  /// 补丁的基准：被导入文件整份替换过就是替换配置，否则是内置配置。
   late final PlatformApi _base;
+
+  /// 界面显示用的配置（基准 + 已有补丁），也是「什么都没改」的比对对象。
+  late final PlatformApi _current;
+
+  late final PlatformApiOverride? _existing;
+
   late final TextEditingController _name;
   late final TextEditingController _shortName;
   late final Map<String, PlatformApiCall> _calls;
@@ -42,16 +52,16 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
   @override
   void initState() {
     super.initState();
-    _base = builtInPlatformApis.firstWhere(
+    _builtIn = builtInPlatformApis.firstWhere(
       (api) => api.platformId == widget.platformId,
       orElse: () => builtInPlatformApis.first,
     );
-    final effective =
-        PlatformApiOverrideRegistry.get(_base.platformId)?.applyTo(_base) ??
-        _base;
-    _name = TextEditingController(text: effective.name);
-    _shortName = TextEditingController(text: effective.shortName);
-    _calls = {for (final call in effective.calls) call.id: call};
+    _existing = PlatformApiOverrideRegistry.get(_builtIn.platformId);
+    _base = _existing?.replacement ?? _builtIn;
+    _current = _existing?.applyTo(_builtIn) ?? _builtIn;
+    _name = TextEditingController(text: _current.name);
+    _shortName = TextEditingController(text: _current.shortName);
+    _calls = {for (final call in _current.calls) call.id: call};
   }
 
   @override
@@ -94,13 +104,13 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
             40,
           ),
           children: [
-            _HintCard(text: s.platformApiEditHint(_base.name)),
+            _HintCard(text: s.platformApiEditHint(_current.name)),
             const SizedBox(height: 16),
             _SectionLabel(s.platformApiEditName),
             _EditField(
               fieldKey: const ValueKey('platform-api-edit-name'),
               controller: _name,
-              hint: _base.name,
+              hint: _builtIn.name,
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 10),
@@ -108,7 +118,7 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
             _EditField(
               fieldKey: const ValueKey('platform-api-edit-short-name'),
               controller: _shortName,
-              hint: _base.shortName,
+              hint: _builtIn.shortName,
               textInputAction: TextInputAction.done,
             ),
             const SizedBox(height: 4),
@@ -121,7 +131,7 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
             ),
             const SizedBox(height: 18),
             _SectionLabel(s.platformApiCallsCount(_calls.length)),
-            for (final call in _base.calls)
+            for (final call in _current.calls)
               if (_calls[call.id] case final edited?)
                 _CallRow(
                   key: ValueKey('platform-api-edit-${call.id}'),
@@ -151,6 +161,7 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
         name: name,
         shortName: _shortName.text,
         calls: _calls,
+        replacement: _existing?.replacement,
       );
       if (override.isEmpty) {
         // 什么都没改：不必写盘，直接回去。
@@ -181,7 +192,7 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(s.platformApiEditReset),
-        content: Text(s.platformApiEditResetConfirm(_base.name)),
+        content: Text(s.platformApiEditResetConfirm(_current.name)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),

@@ -4,6 +4,8 @@
 /// 大文件地址就把内存撑爆。
 library;
 
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../../network/app_http_client.dart';
@@ -61,11 +63,12 @@ class PlatformApiImportSource {
     }
 
     final data = response.data;
-    final text = data is String ? data : '';
+    // 静态托管上偶尔会带 UTF-8 BOM，跟本地文件走同一条清理逻辑。
+    final text = stripPlatformApiBom(data is String ? data : '');
     if (text.trim().isEmpty) {
       throw const PlatformApiRemoteImportException('链接返回了空内容。');
     }
-    if (text.length > maxPlatformImportBytes) {
+    if (utf8.encode(text).length > maxPlatformImportBytes) {
       throw const PlatformApiRemoteImportException('链接内容超过 512 KiB，拒绝导入。');
     }
     if (response.realUri.scheme != 'https') {

@@ -127,7 +127,7 @@ Future<void> _bootstrapUnsafe(
       preferences.getString(ImportedPlatformStore.storageKey),
     ),
   );
-  // 内置平台的本地补丁同理：酷狗源构造时立刻要读，不能等 Provider 起来。
+  // 内置平台的本地补丁同理：四个内置源构造时立刻要读，不能等 Provider 起来。
   PlatformApiOverrideRegistry.hydrate(
     decodePlatformApiOverrides(
       preferences.getString(PlatformApiOverrideStore.storageKey),

@@ -1,8 +1,8 @@
 /// 内置平台补丁的持久化与运行时查询。
 ///
-/// 与导入平台一样，补丁要在任何 Provider 之前进内存：冷启动时酷狗源会立刻
-/// 读取它来构造请求，晚一步就会用回默认接口。存储结构与 [PlatformApiOverride]
-/// 一一对应，坏掉的单条记录直接跳过。
+/// 与导入平台一样，补丁要在任何 Provider 之前进内存：冷启动时四个内置源
+/// 会立刻读取它来构造请求，晚一步就会用回默认接口。存储结构与
+/// [PlatformApiOverride] 一一对应，坏掉的单条记录直接跳过。
 library;
 
 import 'dart:convert';
@@ -53,13 +53,29 @@ class PlatformApiOverrideRegistry {
   static void clearForTesting() => _entries.clear();
 }
 
-/// 取一个内置平台当前生效的配置（内置值叠加本地补丁）。
+/// 取一个内置平台当前生效的配置（内置值、整份替换与本地补丁叠在一起）。
 PlatformApi effectiveBuiltInPlatformApi(String platformId) {
   final base = builtInPlatformApis.firstWhere(
     (api) => api.platformId == platformId,
   );
   return PlatformApiOverrideRegistry.get(platformId)?.applyTo(base) ?? base;
 }
+
+/// 展示用的名字：补丁短名，或整份替换里的短名；都没改过返回 null。
+String? builtInPlatformShortName(String platformId) {
+  final entry = PlatformApiOverrideRegistry.get(platformId);
+  return entry?.shortName ?? entry?.replacement?.shortName;
+}
+
+/// 完整名字，规则同上。
+String? builtInPlatformName(String platformId) {
+  final entry = PlatformApiOverrideRegistry.get(platformId);
+  return entry?.name ?? entry?.replacement?.name;
+}
+
+/// 这个内置平台的请求配置是否被导入文件整份替换过。
+bool builtInPlatformIsReplaced(String platformId) =>
+    PlatformApiOverrideRegistry.get(platformId)?.replacement != null;
 
 /// 所有内置平台当前生效的配置，顺序与目录一致。
 List<PlatformApi> effectiveBuiltInPlatformApis() => [

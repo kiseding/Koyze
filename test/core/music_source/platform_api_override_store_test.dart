@@ -81,13 +81,33 @@ void main() {
     expect(
       () => store.save(
         PlatformApiOverride(
-          platformId: 'tx',
-          name: 'QQ 改',
+          platformId: 'mg',
+          name: '咪咕改',
           updatedAt: DateTime.utc(2026, 12, 1),
         ),
       ),
       throwsA(isA<PlatformApiEditException>()),
     );
+  });
+
+  test('四家内置平台都读自己的补丁', () {
+    PlatformApiOverrideRegistry.hydrate([
+      for (final id in ['tx', 'kw', 'wy'])
+        PlatformApiOverride(
+          platformId: id,
+          name: '$id 改名',
+          updatedAt: DateTime.utc(2026, 12, 1),
+        ),
+    ]);
+
+    final names = {
+      for (final platform in BuiltInSourceManager.builtInPlatforms())
+        platform.id: platform.name,
+    };
+    expect(names['tx'], 'tx 改名');
+    expect(names['kw'], 'kw 改名');
+    expect(names['wy'], 'wy 改名');
+    expect(names['kg'], kugouApi.name);
   });
 
   test('坏掉的存储不会拖垮启动', () {

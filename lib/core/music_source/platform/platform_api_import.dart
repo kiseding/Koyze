@@ -18,11 +18,27 @@
 ///
 /// 校验失败一律抛 [PlatformApiImportException]，消息直接展示给用户——
 /// 「导入失败」四个字帮不上忙，得说清是哪一条接口、哪个字段。
+///
+/// 上面的限制针对「导入一个新平台」。替换内置平台（[PlatformApiParseMode
+/// .builtInReplacement]）走的是内置 Source 里手写的加密与解析，所以
+/// eapi / weapi / wbd、`bytes` 响应、`signPath` 与空字段路径都放行，也不
+/// 强制响应映射——那几项本来就不由配置驱动。
 library;
 
 import 'dart:convert';
 
+import 'platform_api_catalog.dart';
 import 'platform_api_config.dart';
+
+/// 解析模式。
+enum PlatformApiParseMode {
+  /// 作为新平台导入：只能用明文请求，列表接口必须能映射响应。
+  importedPlatform,
+
+  /// 替换内置平台的请求配置。内置 Source 自己处理加密与字节响应，
+  /// 解析器也不读 `response` 映射，所以这几项限制在替换时放开。
+  builtInReplacement,
+}
 
 /// 单个导入文件的上限。29 条内置接口导出来约 20 KiB，512 KiB 足够宽松，
 /// 又能挡住把整个仓库当配置拖进来的情况。
@@ -34,7 +50,10 @@ const int maxImportedPlatformCalls = 40;
 /// 一条接口最多声明几个上游取值。
 const int maxPlatformApiExtractKeys = 8;
 
-/// 内置平台与搜索里的虚拟来源占用的 id，导入的平台不能覆盖它们。
+/// 内置平台与搜索里的虚拟来源占用的 id。
+///
+/// 新增平台不能占用这些 id；四个内置 id 可以「替换」——配置会变成那个平台
+/// 的请求配置，而不是多出一个同名平台。
 const Set<String> reservedPlatformIds = {
   'all',
   'tx',
@@ -97,28 +116,63 @@ class PlatformApiImportException implements Exception {
   String toString() => message;
 }
 
+/// 去掉 UTF-8 BOM。
+///
+/// 从文件读来的字节通常已经剪掉 BOM，但链接里的文本不会——同样一份配置，
+/// 存成带 BOM 的文件能导入，放到静态托管上却解析失败，排查起来很费劲。
+String stripPlatformApiBom(String raw) =>
+    raw.isNotEmpty && raw.codeUnitAt(0) == 0xFEFF ? raw.substring(1) : raw;
+
 /// 从 JSON 文本解析一份平台配置。
-PlatformApi parsePlatformApiJson(String rawJson) {
-  if (rawJson.trim().isEmpty) {
+PlatformApi parsePlatformApiJson(
+  String rawJson, {
+  PlatformApiParseMode mode = PlatformApiParseMode.importedPlatform,
+}) {
+  final text = stripPlatformApiBom(rawJson);
+  if (text.trim().isEmpty) {
     throw const PlatformApiImportException('配置是空的。');
   }
-  if (utf8.encode(rawJson).length > maxPlatformImportBytes) {
+  if (utf8.encode(text).length > maxPlatformImportBytes) {
     throw const PlatformApiImportException('配置超过 512 KiB，拒绝导入。');
   }
   late final Object? decoded;
   try {
-    decoded = jsonDecode(rawJson);
+    decoded = jsonDecode(text);
   } on FormatException catch (error) {
     throw PlatformApiImportException('不是合法的 JSON：${error.message}');
   }
   if (decoded is! Map) {
     throw const PlatformApiImportException('配置的根节点必须是一个对象。');
   }
-  return parsePlatformApiMap(decoded.cast<String, dynamic>());
+  return parsePlatformApiMap(decoded.cast<String, dynamic>(), mode: mode);
+}
+
+/// 只读出配置里的平台 id，用来决定这份文件该装到哪。
+///
+/// 解析失败返回 null，由正式解析去报具体错误——这里不承担校验责任，
+/// 否则同一份坏文件会先在这里报一个含糊的错。
+String? peekPlatformApiId(String rawJson) {
+  try {
+    final decoded = jsonDecode(stripPlatformApiBom(rawJson));
+    if (decoded is! Map) return null;
+    var root = decoded;
+    final wrapped = decoded['platform'];
+    if (wrapped is Map && decoded['calls'] == null) {
+      root = wrapped.cast<String, dynamic>();
+    }
+    final id = root['platform'];
+    return id is String ? id.trim() : null;
+  } on FormatException {
+    return null;
+  }
 }
 
 /// 从已经解析好的对象构造平台配置。
-PlatformApi parsePlatformApiMap(Map<String, dynamic> raw) {
+PlatformApi parsePlatformApiMap(
+  Map<String, dynamic> raw, {
+  PlatformApiParseMode mode = PlatformApiParseMode.importedPlatform,
+}) {
+  final replacing = mode == PlatformApiParseMode.builtInReplacement;
   // 兼容两种外壳：直接是 PlatformApi.toJson() 的结果，或
   // `{ "format": ..., "platform": { ... } }` 这种带版本信息的包裹。
   var root = raw;
@@ -133,7 +187,11 @@ PlatformApi parsePlatformApiMap(Map<String, dynamic> raw) {
       'platform 只能是小写字母开头、由小写字母、数字和下划线组成的 2–24 位标识。',
     );
   }
-  if (reservedPlatformIds.contains(platformId)) {
+  if (replacing) {
+    if (!editableBuiltInPlatformIds.contains(platformId)) {
+      throw PlatformApiImportException('「$platformId」不是可在应用内修改的内置平台，不能作为替换导入。');
+    }
+  } else if (reservedPlatformIds.contains(platformId)) {
     throw PlatformApiImportException('「$platformId」是内置或保留标识，导入的平台不能占用。');
   }
 
@@ -186,6 +244,7 @@ PlatformApi parsePlatformApiMap(Map<String, dynamic> raw) {
       entry.cast<String, dynamic>(),
       'calls[$index]',
       baseUrl: baseUrl,
+      mode: mode,
     );
     if (!seenIds.add(call.id)) {
       throw PlatformApiImportException('接口 id「${call.id}」重复了。');
@@ -203,12 +262,14 @@ PlatformApi parsePlatformApiMap(Map<String, dynamic> raw) {
   if (searchMatches.isEmpty) {
     throw const PlatformApiImportException('缺少 search 接口，平台无法搜索。');
   }
-  final search = searchMatches.first;
-  final searchResponse = search.terminal.response ?? search.response;
-  if (searchResponse == null) {
-    throw const PlatformApiImportException(
-      'search 接口必须提供 response 字段映射，否则无法从响应里取出歌曲。',
-    );
+  if (!replacing) {
+    final search = searchMatches.first;
+    final searchResponse = search.terminal.response ?? search.response;
+    if (searchResponse == null) {
+      throw const PlatformApiImportException(
+        'search 接口必须提供 response 字段映射，否则无法从响应里取出歌曲。',
+      );
+    }
   }
 
   return PlatformApi(
@@ -228,9 +289,11 @@ PlatformApiCall _parseCall(
   Map<String, dynamic> raw,
   String path, {
   required String baseUrl,
+  PlatformApiParseMode mode = PlatformApiParseMode.importedPlatform,
   int depth = 1,
   bool nested = false,
 }) {
+  final replacing = mode == PlatformApiParseMode.builtInReplacement;
   if (depth > maxPlatformApiChainSteps) {
     throw PlatformApiImportException(
       '多步接口最多 $maxPlatformApiChainSteps 步，「$path」已经是第 $depth 步。',
@@ -269,6 +332,9 @@ PlatformApiCall _parseCall(
     'none' || '' => PlatformApiBodyEncoding.none,
     'form' => PlatformApiBodyEncoding.form,
     'json' => PlatformApiBodyEncoding.json,
+    'eapi' when replacing => PlatformApiBodyEncoding.eapi,
+    'weapi' when replacing => PlatformApiBodyEncoding.weapi,
+    'wbd' when replacing => PlatformApiBodyEncoding.wbd,
     'eapi' || 'weapi' || 'wbd' => throw PlatformApiImportException(
       '接口「$path」需要 $encodingRaw 加密，导入的平台只支持明文请求。',
     ),
@@ -283,6 +349,7 @@ PlatformApiCall _parseCall(
     'json' || '' => PlatformApiResponseType.json,
     'text' => PlatformApiResponseType.text,
     'jsonp' => PlatformApiResponseType.jsonp,
+    'bytes' when replacing => PlatformApiResponseType.bytes,
     'bytes' => throw PlatformApiImportException(
       '接口「$path」返回原始字节，需要平台私有的解码逻辑，不能由配置驱动。',
     ),
@@ -307,7 +374,7 @@ PlatformApiCall _parseCall(
     );
   }
 
-  if (raw['signPath'] != null) {
+  if (raw['signPath'] != null && !replacing) {
     throw PlatformApiImportException('接口「$path」带签名路径，导入的平台不支持 eapi/weapi 签名。');
   }
 
@@ -339,6 +406,7 @@ PlatformApiCall _parseCall(
           (thenRaw as Map).cast<String, dynamic>(),
           '$path.then',
           baseUrl: baseUrl,
+          mode: mode,
           depth: depth + 1,
           nested: true,
         )
@@ -353,9 +421,9 @@ PlatformApiCall _parseCall(
   final responseRaw = raw['response'];
   final response = responseRaw == null
       ? null
-      : _parseResponseMap(responseRaw, path);
+      : _parseResponseMap(responseRaw, path, allowEmptyPath: replacing);
 
-  if (!nested) {
+  if (!nested && !replacing) {
     if (_listCallIds.contains(id) && response == null && then == null) {
       throw PlatformApiImportException('接口「$id」是列表接口，必须提供 response 映射。');
     }
@@ -381,6 +449,7 @@ PlatformApiCall _parseCall(
     bodyEncoding: bodyEncoding,
     responseType: responseType,
     textDecode: textDecode,
+    signPath: _optionalString(raw, 'signPath')?.trim(),
     sign: sign,
     extract: extract,
     then: then,
@@ -498,7 +567,11 @@ Map<String, String> _parseExtract(
   return result;
 }
 
-PlatformApiResponseMap _parseResponseMap(Object raw, String callId) {
+PlatformApiResponseMap _parseResponseMap(
+  Object raw,
+  String callId, {
+  bool allowEmptyPath = false,
+}) {
   if (raw is! Map) {
     throw PlatformApiImportException('接口「$callId」的 response 必须是对象。');
   }
@@ -539,6 +612,11 @@ PlatformApiResponseMap _parseResponseMap(Object raw, String callId) {
       for (final path in paths) {
         final trimmed = path.trim();
         if (trimmed.isEmpty) {
+          // 内置配置用空路径表示「这个字段不映射」，替换时保留原样。
+          if (allowEmptyPath) {
+            cleaned.add('');
+            continue;
+          }
           throw PlatformApiImportException('接口「$callId」的字段「$key」含空路径。');
         }
         if (trimmed.contains('\r') || trimmed.contains('\n')) {

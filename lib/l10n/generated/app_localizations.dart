@@ -6713,7 +6713,7 @@ abstract class AppLocalizations {
   /// No description provided for @platformApiImport.
   ///
   /// In en, this message translates to:
-  /// **'Import platform'**
+  /// **'Import or replace'**
   String get platformApiImport;
 
   /// No description provided for @platformApiImportFile.
@@ -6731,13 +6731,13 @@ abstract class AppLocalizations {
   /// No description provided for @platformApiImportFileHint.
   ///
   /// In en, this message translates to:
-  /// **'Choose a platform JSON exported from this page'**
+  /// **'Pick a JSON exported from this page; a built-in platform id replaces that platform\'s requests'**
   String get platformApiImportFileHint;
 
   /// No description provided for @platformApiImportLinkHint.
   ///
   /// In en, this message translates to:
-  /// **'Paste an HTTPS link that returns the platform JSON'**
+  /// **'Paste an HTTPS link that returns the platform JSON; a built-in platform id replaces that platform\'s requests'**
   String get platformApiImportLinkHint;
 
   /// No description provided for @platformApiImportLinkInvalid.
@@ -6757,6 +6757,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Updated {name}'**
   String platformApiImportUpdated(String name);
+
+  /// No description provided for @platformApiImportReplaced.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced {name}\'s requests'**
+  String platformApiImportReplaced(Object name);
 
   /// No description provided for @platformApiImportFailed.
   ///
@@ -6907,6 +6913,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Modified'**
   String get platformApiEditModified;
+
+  /// No description provided for @platformApiEditReplaced.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced'**
+  String get platformApiEditReplaced;
 
   /// No description provided for @platformApiEditInvalidJson.
   ///

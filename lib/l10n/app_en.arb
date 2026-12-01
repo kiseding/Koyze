@@ -1941,11 +1941,11 @@
       }
     }
   },
-  "platformApiImport": "Import platform",
+  "platformApiImport": "Import or replace",
   "platformApiImportFile": "Import from file",
   "platformApiImportLink": "Import from link",
-  "platformApiImportFileHint": "Choose a platform JSON exported from this page",
-  "platformApiImportLinkHint": "Paste an HTTPS link that returns the platform JSON",
+  "platformApiImportFileHint": "Pick a JSON exported from this page; a built-in platform id replaces that platform's requests",
+  "platformApiImportLinkHint": "Paste an HTTPS link that returns the platform JSON; a built-in platform id replaces that platform's requests",
   "platformApiImportLinkInvalid": "The link must be an HTTPS address",
   "platformApiImportOk": "Imported {name}",
   "@platformApiImportOk": {
@@ -1956,6 +1956,7 @@
     }
   },
   "platformApiImportUpdated": "Updated {name}",
+  "platformApiImportReplaced": "Replaced {name}'s requests",
   "@platformApiImportUpdated": {
     "placeholders": {
       "name": {
@@ -2051,6 +2052,7 @@
   },
   "platformApiEditResetDone": "Default endpoints restored",
   "platformApiEditModified": "Modified",
+  "platformApiEditReplaced": "Replaced",
   "platformApiEditInvalidJson": "{field} must be a JSON object",
   "@platformApiEditInvalidJson": {
     "placeholders": {

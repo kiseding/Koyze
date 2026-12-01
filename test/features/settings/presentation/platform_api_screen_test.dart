@@ -1,14 +1,33 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
+import 'package:koyze/core/music_source/platform/platform_api_import_source.dart';
 import 'package:koyze/core/music_source/platform/platform_api_override_store.dart';
 import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/features/settings/presentation/imported_platform_provider.dart';
 import 'package:koyze/features/settings/presentation/platform_api_screen.dart';
+import 'package:koyze/features/settings/presentation/platform_override_provider.dart';
 import 'package:koyze/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// 链接导入的来源换成固定文本，避免测试里真的发网络请求。
+class _StubImportSource extends PlatformApiImportSource {
+  _StubImportSource(this.payload) : super(dio: Dio());
+
+  final String payload;
+  final List<String> fetched = <String>[];
+
+  @override
+  Future<String> fetch(String rawUrl) async {
+    fetched.add(rawUrl);
+    return payload;
+  }
+}
 
 void main() {
   setUp(() {
@@ -36,8 +55,8 @@ void main() {
     expect(find.text('酷狗'), findsOneWidget);
     expect(find.text('QQ音乐'), findsOneWidget);
 
-    // 只有酷狗可以改接口，其他三家的页头不出现编辑按钮。
-    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    // 四家内置平台都能改接口，页头都有编辑按钮；默认选中的 QQ 也一样。
+    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
 
     await tester.tap(find.text('酷狗'));
     await tester.pumpAndSettle();
@@ -46,7 +65,7 @@ void main() {
     await tester.tap(find.text('酷我'));
     await tester.pumpAndSettle();
     expect(find.text('酷我音乐'), findsOneWidget);
-    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
 
     // 展开搜索接口：参数名与备注都应该出现。
     final card = find.byKey(const ValueKey('platform-api-kw-search'));
@@ -131,5 +150,78 @@ void main() {
 
     expect(ImportedPlatformRegistry.contains('migu'), isFalse);
     expect(find.text('咪咕'), findsNothing);
+  });
+
+  testWidgets('从链接导入内置平台 id 时整份替换，不进导入表', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
+    final source = _StubImportSource(
+      jsonEncode({
+        'platform': 'kg',
+        'name': '酷狗（链接）',
+        'shortName': '链接狗',
+        'baseUrl': 'https://link.example.com',
+        'calls': [
+          {
+            'id': 'search',
+            'label': '搜索',
+            'method': 'GET',
+            'url': '/search',
+            'query': {'kw': '{keyword}'},
+          },
+        ],
+      }),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          importedPlatformStoreProvider.overrideWithValue(
+            ImportedPlatformStore(storage: () async => storage),
+          ),
+          platformApiOverrideStoreProvider.overrideWithValue(
+            PlatformApiOverrideStore(storage: () async => storage),
+          ),
+          platformApiImportSourceProvider.overrideWithValue(source),
+        ],
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const PlatformApiScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('从链接导入'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextField),
+      'https://example.com/kg.json',
+    );
+    await tester.tap(find.text('导入'));
+    await tester.pumpAndSettle();
+
+    expect(source.fetched, ['https://example.com/kg.json']);
+    // 链接读到的配置写进了补丁表，没有变成导入平台。
+    expect(builtInPlatformIsReplaced('kg'), isTrue);
+    expect(ImportedPlatformRegistry.contains('kg'), isFalse);
+    expect(effectiveBuiltInPlatformApi('kg').name, '酷狗（链接）');
+    expect(builtInPlatformShortName('kg'), '链接狗');
+    expect(
+      effectiveBuiltInPlatformApi(
+        'kg',
+      ).resolve('search', {'keyword': '周杰伦'}).uri.host,
+      'link.example.com',
+    );
+    // 页面停在刚替换的平台，并标出「已替换」。
+    expect(find.text('酷狗（链接）'), findsOneWidget);
+    expect(find.text('已替换'), findsOneWidget);
   });
 }

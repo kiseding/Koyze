@@ -69,13 +69,10 @@ final allSearchSourcesProvider = Provider<List<SearchSourceItem>>((ref) {
   ref.watch(platformApiOverridesProvider);
   return [
     SearchSourceItem(id: 'all', name: '全网'),
-    SearchSourceItem(id: 'tx', name: 'QQ'),
-    SearchSourceItem(id: 'kw', name: '酷我'),
-    SearchSourceItem(id: 'wy', name: '网易'),
-    SearchSourceItem(
-      id: 'kg',
-      name: PlatformApiOverrideRegistry.shortName('kg') ?? '酷狗',
-    ),
+    SearchSourceItem(id: 'tx', name: builtInPlatformShortName('tx') ?? 'QQ'),
+    SearchSourceItem(id: 'kw', name: builtInPlatformShortName('kw') ?? '酷我'),
+    SearchSourceItem(id: 'wy', name: builtInPlatformShortName('wy') ?? '网易'),
+    SearchSourceItem(id: 'kg', name: builtInPlatformShortName('kg') ?? '酷狗'),
     for (final platform in imported)
       SearchSourceItem(
         id: platform.id,

@@ -30,28 +30,11 @@ class ImportedPlatformsNotifier
   ImportedPlatformStore get _store =>
       _storeOverride ?? ref.read(importedPlatformStoreProvider);
 
-  Future<ImportedPlatformOutcome> importJson(
-    String json, {
-    required String source,
-    String origin = '',
-  }) async {
-    final outcome = await _store.importJson(
-      json,
-      source: source,
-      origin: origin,
-    );
-    publish(ImportedPlatformRegistry.platforms);
-    return outcome;
-  }
-
-  Future<ImportedPlatformOutcome> importFromLink(String url) async {
-    final text = await ref.read(platformApiImportSourceProvider).fetch(url);
-    final host = Uri.tryParse(url)?.host ?? url;
-    return importJson(text, source: 'link', origin: host);
-  }
-
   Future<void> remove(String platformId) async {
     await _store.remove(platformId);
     publish(ImportedPlatformRegistry.platforms);
   }
+
+  /// 安装流程直接读写注册表，完成后由界面调这里把新状态发出去。
+  void reload() => publish(ImportedPlatformRegistry.platforms);
 }

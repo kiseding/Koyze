@@ -2262,14 +2262,14 @@ String platformDisplayName(String id, {Locale? locale}) {
   final en = localeIsEnglish(locale);
   switch (canonicalSearchPlatform(id)) {
     case 'tx':
-      return en ? 'Tencent (QQ Music)' : '腾讯 (QQ 音乐)';
+      return builtInPlatformShortName('tx') ??
+          (en ? 'Tencent (QQ Music)' : '腾讯 (QQ 音乐)');
     case 'kw':
-      return en ? 'Kuwo' : '酷我';
+      return builtInPlatformShortName('kw') ?? (en ? 'Kuwo' : '酷我');
     case 'wy':
-      return en ? 'NetEase' : '网易云';
+      return builtInPlatformShortName('wy') ?? (en ? 'NetEase' : '网易云');
     case 'kg':
-      return PlatformApiOverrideRegistry.shortName('kg') ??
-          (en ? 'Kugou' : '酷狗');
+      return builtInPlatformShortName('kg') ?? (en ? 'Kugou' : '酷狗');
     case 'local':
       return en ? 'Local' : '本地';
     case 'favorites':

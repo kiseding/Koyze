@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koyze/core/music_source/platform/platform_api_catalog.dart';
 import 'package:koyze/core/music_source/platform/platform_api_config.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 
@@ -525,6 +526,137 @@ void main() {
           ),
         ),
       );
+    });
+  });
+
+  group('内置平台替换', () {
+    test('允许内置 id，并放开加密、字节响应与签名路径', () {
+      final api = parsePlatformApiMap({
+        'platform': 'wy',
+        'name': '网易云',
+        'shortName': '网易',
+        'calls': [
+          {
+            'id': 'search',
+            'label': '搜索',
+            'method': 'POST',
+            'url': 'https://interface.music.163.com/eapi/batch',
+            'bodyEncoding': 'eapi',
+            'signPath': 'search',
+            'body': {'e_r': true},
+          },
+          {
+            'id': 'lyric',
+            'label': '歌词',
+            'method': 'GET',
+            'url': 'https://interface.music.163.com/eapi/song/lyric/v1',
+            'responseType': 'bytes',
+          },
+        ],
+      }, mode: PlatformApiParseMode.builtInReplacement);
+
+      expect(api.platformId, 'wy');
+      expect(api.call('search')!.bodyEncoding, PlatformApiBodyEncoding.eapi);
+      expect(api.call('search')!.signPath, 'search');
+      expect(api.call('lyric')!.responseType, PlatformApiResponseType.bytes);
+    });
+
+    test('替换模式不强制响应映射，但仍然要求 search', () {
+      final api = parsePlatformApiMap({
+        'platform': 'kg',
+        'name': '酷狗',
+        'calls': [
+          {
+            'id': 'search',
+            'label': '搜索',
+            'method': 'GET',
+            'url': 'https://songsearch.kugou.com/song_search_v2',
+            'query': {'keyword': '{keyword}'},
+          },
+        ],
+      }, mode: PlatformApiParseMode.builtInReplacement);
+      expect(api.call('search')!.response, isNull);
+
+      expect(
+        () => parsePlatformApiMap({
+          'platform': 'kg',
+          'name': '酷狗',
+          'calls': [
+            {
+              'id': 'album',
+              'label': '专辑',
+              'url': 'https://mobiles.kugou.com/api/v3/album/song',
+            },
+          ],
+        }, mode: PlatformApiParseMode.builtInReplacement),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('search'),
+          ),
+        ),
+      );
+    });
+
+    test('替换模式只认内置 id，默认模式仍拒绝内置 id', () {
+      expect(
+        () => parsePlatformApiMap(
+          _sample(id: 'migu'),
+          mode: PlatformApiParseMode.builtInReplacement,
+        ),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('内置平台'),
+          ),
+        ),
+      );
+      expect(
+        () => parsePlatformApiMap(_sample(id: 'tx')),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('保留'),
+          ),
+        ),
+      );
+    });
+
+    test('peekPlatformApiId 兼容外层包裹，坏 JSON 返回 null', () {
+      expect(peekPlatformApiId(jsonEncode(_sample(id: 'kg'))), 'kg');
+      expect(
+        peekPlatformApiId(
+          jsonEncode({
+            'format': 'koyze-platform',
+            'platform': _sample(id: 'wy'),
+          }),
+        ),
+        'wy',
+      );
+      expect(peekPlatformApiId('{'), isNull);
+      expect(peekPlatformApiId('[]'), isNull);
+    });
+
+    test('带 UTF-8 BOM 的配置照样能认出平台 id 并解析', () {
+      // 链接里的文本不会像文件那样由调用方剪掉 BOM，这里兜住。
+      expect(peekPlatformApiId('\uFEFF${jsonEncode(_sample(id: 'kg'))}'), 'kg');
+      final api = parsePlatformApiJson(
+        '\uFEFF${jsonEncode(_sample(id: 'migu'))}',
+      );
+      expect(api.platformId, 'migu');
+    });
+
+    test('四家内置配置导出来还能作为替换重新导入', () {
+      for (final api in builtInPlatformApis) {
+        final round = parsePlatformApiMap(
+          api.toJson(),
+          mode: PlatformApiParseMode.builtInReplacement,
+        );
+        expect(round.toJson(), api.toJson(), reason: api.platformId);
+      }
     });
   });
 }
