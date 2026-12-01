@@ -8,6 +8,7 @@ import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/playlist/presentation/playlist_provider.dart';
 import 'package:koyze/core/music_source/platform/tx_source.dart';
+import 'package:koyze/features/search/presentation/search_controls.dart';
 import 'package:koyze/features/search/presentation/search_provider.dart';
 import 'package:koyze/features/search/presentation/search_screen.dart';
 
@@ -109,6 +110,54 @@ void main() {
     // 输入行改成胶囊搜索框，提交按钮只在有输入时出现。
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('全网'), findsOneWidget);
+  });
+
+  testWidgets('search field sits in the title bar next to the back button', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchStateProvider.overrideWith(
+            () => SearchNotifier(
+              (query, sourceId, page) async => const [],
+              () => 'tx',
+            ),
+          ),
+          hotSearchProvider.overrideWith((ref) async => const []),
+          searchHistoryProvider.overrideWith(SearchHistoryNotifier.new),
+          allSearchSourcesProvider.overrideWith(
+            (ref) => [SearchSourceItem(id: 'tx', name: 'QQ')],
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(
+                  context,
+                ).push(MaterialPageRoute(builder: (_) => const SearchScreen())),
+                child: const Text('open search'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open search'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextField), findsOneWidget);
+    expect(
+      find.ancestor(of: find.byType(TextField), matching: find.byType(AppBar)),
+      findsOneWidget,
+    );
+    final backButton = find.byType(BackButton);
+    expect(backButton, findsOneWidget);
+    final fieldBounds = tester.getRect(find.byType(SearchFieldBar));
+    final appBarBounds = tester.getRect(find.byType(AppBar));
+    expect(fieldBounds.left - tester.getRect(backButton).right, 4);
+    expect(appBarBounds.right - fieldBounds.right, 20);
   });
 
   testWidgets('search error exposes retry action', (tester) async {
@@ -270,10 +319,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 统一 chrome：标题栏在，且标题就是搜索页自己的标题。
+    // 统一 chrome：标题栏在，搜索框占标题位。
     final appBar = tester.getRect(find.byType(AppBar));
     expect(appBar.top, 0, reason: '背板要盖住状态栏');
-    expect(find.text('Search'), findsWidgets);
+    expect(
+      find.ancestor(of: find.byType(TextField), matching: find.byType(AppBar)),
+      findsOneWidget,
+    );
 
     // 首屏：第一个分组标题落在栏下，不被栏压住。
     final trending = tester.getRect(find.text('Trending'));

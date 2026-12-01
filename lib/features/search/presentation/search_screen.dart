@@ -28,7 +28,6 @@ import '../../../core/widgets/route_entrance_gate.dart';
 
 const double _searchContentInset = 20;
 const double _searchHeaderTop = 12;
-const double _searchSourcesGap = 10;
 const double _searchHeaderBottom = 10;
 const double _compactActionWidth = 96;
 
@@ -143,6 +142,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final searchHistory = ref.watch(searchHistoryProvider);
 
     final wide = MediaQuery.sizeOf(context).aspectRatio > 1.15;
+    // 输入框占标题栏中间那块空位；返回键、玻璃背景和平台胶囊维持原样。
+    final searchField = _buildSearchField();
     final header = _buildHeader(context, allSources, selectedSourceId, wide);
     final suggestions = widget.fromHomeSearchBar && selectedSourceId == 'tx'
         ? _buildSuggestions(ref.watch(searchSuggestionsProvider))
@@ -158,14 +159,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         : null;
 
     final controlsHeight =
-        _searchHeaderTop +
-        SearchFieldBar.height +
-        (wide ? 0 : _searchSourcesGap + SearchSourceChips.height) +
-        _searchHeaderBottom;
+        _searchHeaderTop + SearchSourceChips.height + _searchHeaderBottom;
     final page = Scaffold(
       extendBodyBehindAppBar: true,
       appBar: KoyzePageAppBar(
         title: S.of(context).searchAction,
+        customTitle: Padding(
+          padding: const EdgeInsets.only(right: _searchContentInset),
+          child: searchField,
+        ),
         bottom: PreferredSize(
           preferredSize: Size.fromHeight(controlsHeight),
           child: Stack(
@@ -292,17 +294,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  /// 顶部输入条 + 音源切换。
-  ///
-  /// 竖屏分两层：胶囊输入行在上，平台胶囊在下。横屏可用高度只有三百多，
-  /// 两层会把结果区挤没，改成一行内左右分栏，各自滚动。
-  Widget _buildHeader(
-    BuildContext context,
-    List<SearchSourceItem> sources,
-    String selectedSourceId,
-    bool wide,
-  ) {
-    final searchField = SearchFieldBar(
+  /// 标题栏里的输入行。返回键由 [KoyzePageAppBar] 保留，搜索框占原来空着的
+  /// 标题位置；首页入口仍等卡片展开到位后再抢焦点。
+  Widget _buildSearchField() {
+    final field = SearchFieldBar(
       controller: _searchController,
       focusNode: _searchFocus,
       hintText: S.of(context).searchFieldHint,
@@ -316,20 +311,28 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       },
       onSubmit: widget.fromHomeSearchBar ? _submitQuery : _onSearch,
     );
-    final field = widget.fromHomeSearchBar
-        ? RouteEntranceGate(
-            builder: (context, settled) {
-              _focusAfterEntrance(settled);
-              return searchField;
-            },
-          )
-        : searchField;
+    if (!widget.fromHomeSearchBar) return field;
+    return RouteEntranceGate(
+      builder: (context, settled) {
+        _focusAfterEntrance(settled);
+        return field;
+      },
+    );
+  }
+
+  /// 标题栏下方的音源切换胶囊。
+  Widget _buildHeader(
+    BuildContext context,
+    List<SearchSourceItem> sources,
+    String selectedSourceId,
+    bool wide,
+  ) {
     final chips = SearchSourceChips(
       sources: sources,
       selectedId: selectedSourceId,
       padding: widget.fromHomeSearchBar || wide
           ? EdgeInsets.zero
-          : const EdgeInsets.symmetric(horizontal: 16),
+          : const EdgeInsets.symmetric(horizontal: _searchContentInset),
       onSelected: (id) {
         _searchDebounce?.cancel();
         ref.read(searchSuggestionsProvider.notifier).reset();
@@ -356,31 +359,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       child: wide
           ? Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Expanded(flex: 5, child: field),
-                  const SizedBox(width: 12),
-                  Expanded(flex: 7, child: chips),
-                ],
-              ),
+              child: chips,
             )
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: _searchContentInset,
-                  ),
-                  child: field,
-                ),
-                const SizedBox(height: _searchSourcesGap),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: _searchContentInset,
-                  ),
-                  child: chips,
-                ),
-              ],
-            ),
+          : chips,
     );
     // 首页入口的控件随卡片窗口一起展开，不再单独位移。
     if (widget.fromHomeSearchBar) return controls;

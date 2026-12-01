@@ -27,10 +27,17 @@ class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.leading,
     this.showGlassBackground = true,
     this.automaticallyImplyLeading = true,
+    this.customTitle,
   });
 
   /// 标题文字。字号 / 字重 / 颜色由本组件统一决定，调用方不要再覆盖。
   final String title;
+
+  /// 用自定义控件替换标题文字（例如搜索页把输入框放进标题栏）。
+  ///
+  /// 返回键、玻璃背景与工具栏高度仍由本组件统一负责；调用方只提供中间那块
+  /// 内容，避免每页各写一遍 AppBar 后又各画一套背景。
+  final Widget? customTitle;
 
   /// 标题下方的一行小字（例如 AI 助手当前使用的模型）。
   final Widget? subtitle;
@@ -66,23 +73,25 @@ class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
       color: color,
     );
 
-    final Widget titleWidget = subtitle == null
-        ? Text(title, style: baseStyle)
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: baseStyle,
-              ),
-              const SizedBox(height: 2),
-              subtitle!,
-            ],
-          );
+    final Widget titleWidget =
+        customTitle ??
+        (subtitle == null
+            ? Text(title, style: baseStyle)
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: baseStyle,
+                  ),
+                  const SizedBox(height: 2),
+                  subtitle!,
+                ],
+              ));
 
     return AppBar(
       // 显式给高度：`AppBar.preferredSize` 只看这个参数，不读主题里的
@@ -92,6 +101,9 @@ class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
       // 主题里也是 true，这里显式写出来：标题栏的排版是这份实现的契约，
       // 不该被某个页面单独改掉。
       centerTitle: true,
+      // 自定义标题（搜索框）要吃掉返回键右侧的全部空间，默认 16pt 间距会
+      // 让输入框两侧各留一大块空白，又变回「标题栏很空」的样子。
+      titleSpacing: customTitle == null ? null : 0,
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
