@@ -70,6 +70,22 @@ import '../../../core/logging/ohos_hilog.dart';
 /// 始终在图层树里，肉眼又几乎看不见。
 const double _hiddenLiveOpacity = 0.01;
 
+/// 位图接管的进度窗口。
+///
+/// 抓图前实时正文是全亮的（位图必须拍到终态内容，否则位图里的控件是透明
+/// 的），而位图接管的透明度走内容淡入（progress 0.5 之后才浮现）。所以只要
+/// 抓图晚于这个窗口完成，屏幕就会先从"内容齐全"跳到"内容消失"，再从 0.5
+/// 重新淡入一遍——看起来就是打开动画播了两次。
+///
+/// 抓图在 frame 末尾发起、`toImage` 还要等 GPU 回读，本来就不可能在同一帧
+/// 完成；桌面/移动端通常一两帧就回来，落在窗口内，所以看不出来。鸿蒙的
+/// 回读明显更慢，常常已经走过半程，于是暴露出这段回退。
+const double _snapshotTakeoverWindow = 0.25;
+
+/// 位图接管的上界：进度再往后，内容淡入已经接近 1，实时正文和位图亮度差不多，
+/// 晚到也不必丢弃（1.0 时本来就不用位图，留给关闭时复用）。
+const double _snapshotTakeoverCeiling = 0.9;
+
 double _playbackQueueSheetInitialSize(BuildContext context, int itemCount) {
   final screenHeight = MediaQuery.sizeOf(context).height;
   if (screenHeight <= 0) return 0.58;
@@ -931,10 +947,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
     _capturingSnapshot = true;
     try {
-      final pixelRatio = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0);
+      // 这张位图只在 220ms 的 morph 里被缩放显示，最终宽度也就是卡片的
+      // 尺寸，不值得按屏幕分辨率去抓：1.5x 封顶，像素数比 2x 少掉将近一半，
+      // 回读时间也随之缩短。鸿蒙上的回读本来就更慢，正好把接管点推回转场
+      // 前半段（见 [_snapshotTakeoverWindow]）。
+      final pixelRatio = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 1.5);
       final image = await boundary.toImage(pixelRatio: pixelRatio);
       if (!mounted) {
         image.dispose();
+        return;
+      }
+      // 回读期间动画一直在跑。如果落在窗口之外才回来，就别接管了：此刻
+      // 实时正文已经完整露过面，换上位图只会把内容压暗回起点再演一遍。
+      // 丢掉这张，让实时正文按进度自己淡入，整趟转场仍然只有一次。
+      // progress >= 1 时保留：那张图留给关闭时复用。
+      final progress = playerRouteProgress.value;
+      if (progress > _snapshotTakeoverWindow &&
+          progress < _snapshotTakeoverCeiling &&
+          !_snapshotReady) {
+        image.dispose();
+        setState(() => _snapshotCaptureFailed = true);
         return;
       }
       setState(() {

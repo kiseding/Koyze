@@ -136,4 +136,42 @@ void main() {
     expect(snapshots.first.height, 900);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('抓图在接管窗口内完成时由位图接管', (tester) async {
+    await pumpAt(tester, 0.05);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump();
+    }
+
+    final snapshots = tester
+        .widgetList<RawImage>(
+          find.descendant(
+            of: find.byType(PlayerScreen),
+            matching: find.byType(RawImage),
+          ),
+        )
+        .where((w) => w.image != null);
+    expect(snapshots, isNotEmpty, reason: '转场刚开始时抓到的位图应该正常接管');
+  });
+
+  testWidgets('抓图晚到时不接管，避免内容重新淡入一遍', (tester) async {
+    // `toImage` 要等 GPU 回读，回来时转场已经走过半程。此刻实时正文是
+    // 全亮的（位图必须拍到终态内容），换上位图会让它按 contentOpacity
+    // 从 0 重新浮现一次——鸿蒙上打开播放器"走两次转场"就是这么来的。
+    await pumpAt(tester, 0.6);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump();
+    }
+
+    final snapshots = tester
+        .widgetList<RawImage>(
+          find.descendant(
+            of: find.byType(PlayerScreen),
+            matching: find.byType(RawImage),
+          ),
+        )
+        .where((w) => w.image != null);
+    expect(snapshots, isEmpty, reason: '晚到的位图不该接管已经铺开的画面');
+    expect(tester.takeException(), isNull);
+  });
 }
