@@ -144,23 +144,26 @@ class ConfiguredPlatform extends MusicPlatform {
     return raw.startsWith(prefix) ? raw.substring(prefix.length) : raw;
   }
 
+  /// 可直接从配置确定的目录；null 表示需要请求接口，空列表表示未配置榜单。
+  List<LeaderboardCategory>? get localLeaderboardCategories {
+    if (api.leaderboards.isEmpty) {
+      return api.call('rankCategories') == null ? const [] : null;
+    }
+    return [
+      for (final board in api.leaderboards)
+        LeaderboardCategory(
+          id: _qualifiedLeaderboardId(board.id),
+          name: board.name,
+          platform: api.platformId,
+          coverUrl: normalizePlatformArtworkUrl(board.coverUrl),
+        ),
+    ];
+  }
+
   @override
   Future<List<LeaderboardCategory>> getLeaderboardCategories() async {
-    // 配置自带目录时不必再发一次请求：这类平台往往只有固定几个公开榜单，
-    // 没有可供列举的目录接口。
-    if (api.leaderboards.isNotEmpty) {
-      return [
-        for (final board in api.leaderboards)
-          LeaderboardCategory(
-            id: _qualifiedLeaderboardId(board.id),
-            name: board.name,
-            platform: api.platformId,
-            coverUrl: normalizePlatformArtworkUrl(board.coverUrl),
-          ),
-      ];
-    }
-    final head = api.call('rankCategories');
-    if (head == null) return const [];
+    final local = localLeaderboardCategories;
+    if (local != null) return local;
     try {
       final sent = await _send('rankCategories', _pagedValues(limit: 100));
       final map = sent?.responseMap;

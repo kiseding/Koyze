@@ -94,34 +94,12 @@ class _LeaderboardSettingsViewState
   /// 首帧还拿不到平台列表，不能把默认值写死在初始化里。
   String? _platform;
 
-  /// 默认布局要等当前帧建完才能生成：`ensureDefaultLayout` 会写 provider
-  /// 状态，在 build 期间写会被 Riverpod 拦下来。
-  ///
-  /// 设置页从首页快捷方式进来时，榜单页可能还没打开过，布局就是空的；
-  /// 没有这一步，开关点了也不会留下任何记录。
-  bool _layoutScheduled = false;
-
-  void _scheduleDefaultLayout(List<LeaderboardCategory> categories) {
-    if (_layoutScheduled) return;
-    _layoutScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _layoutScheduled = false;
-      if (!mounted) return;
-      ref
-          .read(leaderboardLayoutProvider.notifier)
-          .ensureDefaultLayout(categories);
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(leaderboardCategoriesProvider);
     final categories =
         categoriesAsync.valueOrNull ?? const <LeaderboardCategory>[];
     final layout = ref.watch(leaderboardLayoutProvider);
-    if (layout.isEmpty && categories.isNotEmpty) {
-      _scheduleDefaultLayout(categories);
-    }
     final data = _LeaderboardSettingsData.from(categories, layout);
 
     if (categories.isEmpty) {

@@ -338,9 +338,9 @@ class PlatformApiCall {
 
 /// 配置里直接声明的一个榜单。
 ///
-/// 有些平台（例如汽水）没有公开的「榜单目录」接口，但每个榜单的地址是公开
-/// 且稳定的。让配置自带目录，导入后榜单页就能列出它们，不必再套一层 HTTP
-/// 中转。列表歌曲由 `rankSongs` 接口按这里的 id 拉取。
+/// 有些平台没有可用的「榜单目录」接口，但已知榜单 ID 与名称。让配置自带
+/// 目录，导入后榜单页就能列出它们。列表歌曲由 `rankSongs` 接口按这里的 ID
+/// 拉取。
 class PlatformApiLeaderboard {
   const PlatformApiLeaderboard({
     required this.id,

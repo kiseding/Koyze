@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -36,7 +37,7 @@ import 'leaderboard_settings_screen.dart';
 /// 列表顺序即展示顺序，热歌榜固定第一行——它比另两个更常被点。
 const List<String> kHeroChartNames = ['热歌榜', '新歌榜', '飙升榜'];
 
-/// 榜单页：固定 QQ、酷我、网易云平台顺序，支持隐藏平台/榜单。
+/// 榜单页：按已保存的布局展示各平台，支持隐藏平台和榜单。
 class LeaderboardScreen extends ConsumerStatefulWidget {
   const LeaderboardScreen({super.key, this.standalone = false});
 
@@ -47,8 +48,6 @@ class LeaderboardScreen extends ConsumerStatefulWidget {
 }
 
 class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
-  bool _layoutScheduled = false;
-
   /// 当前选中的平台。
   ///
   /// 曾经可空，`null` 代表「全部」并额外渲染一颗同名胶囊。那颗胶囊去掉后
@@ -57,30 +56,18 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
   /// 算出来，由 [_resolvePlatformFilter] 落成第一个平台。
   String? _platformFilter;
 
-  /// 默认布局要等当前帧建完才能生成：它内部会写 provider 状态，在 build
-  /// 期间写会被 Riverpod 拦下来（清数据后首次进入必现红屏）。
-  void _scheduleDefaultLayout(List<LeaderboardCategory> categories) {
-    if (_layoutScheduled) return;
-    _layoutScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _layoutScheduled = false;
-      if (!mounted) return;
-      ref
-          .read(leaderboardLayoutProvider.notifier)
-          .ensureDefaultLayout(categories);
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(leaderboardCategoriesProvider);
-    ref.watch(leaderboardLayoutProvider);
+    final layout = ref.watch(leaderboardLayoutProvider);
 
     // 按布局过滤出可见/隐藏
     final categoryByKey = <String, LeaderboardCategory>{};
+    final activePlatforms = <String?>{};
     for (final category
         in categoriesAsync.valueOrNull ?? const <LeaderboardCategory>[]) {
       categoryByKey['category:${category.id}'] = category;
+      activePlatforms.add(category.platform);
     }
 
     final s = S.of(context);
@@ -164,14 +151,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                               ),
                             );
                           }
-                          // 首次进入时还没有本地布局。生成默认布局会改 provider
-                          // 状态，不能在 build 期间做——清空数据后第一次打开这
-                          // 一页，Riverpod 会抛「Tried to modify a provider
-                          // while the widget tree was building」并整页红屏。
-                          // 放到这一帧结束之后再生成，当前帧先显示加载态。
-                          final layout = ref.watch(leaderboardLayoutProvider);
+                          // 等布局状态恢复并补齐新分类。
                           if (layout.isEmpty) {
-                            _scheduleDefaultLayout(categories);
                             return Center(
                               child: SizedBox(
                                 width: 24,
@@ -187,7 +168,12 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                           }
                           final visible = <LeaderboardLayoutItem>[];
                           for (final item in layout) {
-                            if (!item.hidden) visible.add(item);
+                            if (!item.hidden &&
+                                (item.isPlatform
+                                    ? activePlatforms.contains(item.platformId)
+                                    : categoryByKey.containsKey(item.key))) {
+                              visible.add(item);
+                            }
                           }
 
                           if (visible.isEmpty) {
@@ -1302,8 +1288,8 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
     return old.topInset != topInset ||
         old.tabOverlap != tabOverlap ||
         old.selected != selected ||
-        old.platforms.length != platforms.length ||
-        old.counts.length != counts.length;
+        !listEquals(old.platforms, platforms) ||
+        !mapEquals(old.counts, counts);
   }
 }
 

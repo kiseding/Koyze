@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/music_source/platform/music_platform.dart';
 import '../../../core/music_source/platform/built_in_source_manager.dart';
+import '../../../core/music_source/platform/configured_platform.dart';
 import '../../../core/state/buildless_notifier.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../search/presentation/search_provider.dart';
@@ -23,99 +24,109 @@ final leaderboardCategoriesProvider =
     >(LeaderboardCategoriesNotifier.new);
 
 class LeaderboardCategoriesNotifier
-    extends BuildlessNotifier<AsyncValue<List<LeaderboardCategory>>> {
+    extends Notifier<AsyncValue<List<LeaderboardCategory>>> {
   LeaderboardCategoriesNotifier([StorageLoader? storage])
-    : _storage = storage ?? (() => StorageService.instance),
-      super(const AsyncValue.loading()) {
-    // A directly-constructed instance has no `build()`, so the load starts
-    // here. Provider-hosted instances skip this and start in [build].
-    if (storage != null) _startInit();
-  }
+    : _storage = storage ?? (() => StorageService.instance);
 
   static const _cacheKey = 'leaderboard_categories_cache_v1';
 
   final StorageLoader _storage;
-  Ref? _ref;
-  bool _refreshing = false;
-  bool _initStarted = false;
-  Object? _lastSourceService;
+  BuiltInSourceManager? _sources;
+  Map<String, List<LeaderboardCategory>> _local = const {};
+  List<LeaderboardCategory>? _remote;
+  Future<void>? _refreshing;
+  int _generation = 0;
 
   @override
   AsyncValue<List<LeaderboardCategory>> build() {
-    _ref = ref;
-    // 导入 / 删除平台（或修改内置配置）会重建音源服务。榜单分类也要跟着
-    // 重取，否则用户在设置里导入汽水后回到榜单页仍只有原来四家，得重启。
-    final service = ref.watch(musicSourceServiceProvider);
-    if (_initStarted && !identical(service, _lastSourceService)) {
-      unawaited(_refresh());
+    final sources = ref.watch(builtInSourcesProvider);
+    // This notifier is kept alive when a watched dependency changes. Invalidate
+    // requests started with the previous platform configuration before starting
+    // a refresh for the new source set.
+    _generation++;
+    _refreshing = null;
+    _sources = sources;
+    // 本地目录以当前配置为准，无需等其它平台的网络请求；删除后也不从缓存补回。
+    _local = {
+      for (final platform in sources.all)
+        if (platform case ConfiguredPlatform(
+          :final localLeaderboardCategories?,
+        ))
+          platform.id: localLeaderboardCategories,
+    };
+    final previous = _remote;
+    if (previous != null) _remote = _activeRemote(previous, sources);
+    ref.onDispose(() {
+      _generation++;
+      _sources = null;
+      _refreshing = null;
+    });
+    unawaited(refresh());
+    return _currentData ?? const AsyncValue.loading();
+  }
+
+  AsyncValue<List<LeaderboardCategory>>? get _currentData {
+    if (_remote == null && _local.values.every((list) => list.isEmpty)) {
+      return null;
     }
-    _lastSourceService = service;
-    _startInit();
-    return super.build();
+    return AsyncValue.data([
+      ...?_remote,
+      for (final list in _local.values) ...list,
+    ]);
   }
 
-  void _startInit() {
-    if (_initStarted) return;
-    _initStarted = true;
-    unawaited(_init());
+  List<LeaderboardCategory> _activeRemote(
+    List<LeaderboardCategory> categories,
+    BuiltInSourceManager sources,
+  ) {
+    final ids = sources.allIds.toSet()..removeAll(_local.keys);
+    return categories.where((c) => ids.contains(c.platform)).toList();
   }
 
-  Future<void> _init() async {
-    final cached = await _loadCache();
-    if (!mounted) return;
-    if (cached.isNotEmpty) {
-      publish(AsyncValue.data(cached));
-      unawaited(_refresh());
-    } else {
-      await _refresh();
-    }
+  /// 手动刷新并等待同一代的平台请求，不让较旧的结果覆盖新配置。
+  Future<void> refresh() {
+    final sources = _sources;
+    if (sources == null) return Future.value();
+    final generation = _generation;
+    return _refreshing ??= Future.microtask(
+      () => _refresh(sources, generation),
+    );
   }
 
-  /// 拉取最新榜单：成功覆盖状态并落盘；失败时若已有缓存则静默保留。
-  Future<void> _refresh() async {
-    if (_refreshing) return;
-    _refreshing = true;
+  Future<void> _refresh(BuiltInSourceManager sources, int generation) async {
+    if (generation != _generation) return;
     try {
-      final builtIn = _ref?.read(builtInSourcesProvider);
-      if (builtIn == null) return;
-      final fresh = await builtIn.getAllLeaderboardCategories();
-      if (!mounted) return;
-      // getAllLeaderboardCategories 把单个平台的超时或异常当成空列表吞掉
-      // （每个平台 12 秒）。如果拿回来的结果直接覆盖并落盘，一次网络抖动
-      // 就会把那个平台的榜单从缓存里抹掉——酷我 41 个榜曾经因此整段消失，
-      // 而且之后再启动永远只有另外两个平台。没拿到的平台沿用上一次的数据。
-      final merged = _keepPlatformsMissingFrom(fresh);
-      publish(AsyncValue.data(merged));
-      await _persist(merged);
+      if (_remote == null) {
+        final cached = await _loadCache();
+        if (generation != _generation) return;
+        final retained = _activeRemote(cached, sources);
+        if (retained.isNotEmpty) {
+          _remote = retained;
+          state = _currentData!;
+        }
+      }
+      final fresh = await sources.getAllLeaderboardCategories();
+      if (generation != _generation) return;
+      final remote = _activeRemote(fresh, sources);
+      final freshIds = {for (final category in remote) category.platform};
+      // 单个平台超时只返回空列表：保留仍启用的平台上次拿到的榜单。
+      final merged = [
+        ...remote,
+        for (final category in _remote ?? const <LeaderboardCategory>[])
+          if (!freshIds.contains(category.platform)) category,
+      ];
+      _remote = merged;
+      state = _currentData!;
+      // 静态目录已随平台配置保存，分类缓存只保存需要从接口取回的榜单。
+      await _persist(merged, generation);
     } catch (error, stackTrace) {
-      if (!mounted) return;
-      if (value is! AsyncData) {
-        publish(AsyncValue.error(error, stackTrace));
+      if (generation == _generation && _currentData == null) {
+        state = AsyncValue.error(error, stackTrace);
       }
     } finally {
-      _refreshing = false;
+      if (generation == _generation) _refreshing = null;
     }
   }
-
-  /// 这次没返回的平台，用上一次已经拿到的补回来。
-  List<LeaderboardCategory> _keepPlatformsMissingFrom(
-    List<LeaderboardCategory> fresh,
-  ) {
-    final previous = value.valueOrNull ?? const <LeaderboardCategory>[];
-    if (previous.isEmpty) return fresh;
-    if (fresh.isEmpty) return previous;
-    final freshPlatforms = <String?>{
-      for (final category in fresh) category.platform,
-    };
-    final missing = previous
-        .where((category) => !freshPlatforms.contains(category.platform))
-        .toList(growable: false);
-    if (missing.isEmpty) return fresh;
-    return [...fresh, ...missing];
-  }
-
-  /// 手动刷新入口（重试按钮 / 刷新按钮经 invalidate 重建也可）。
-  Future<void> refresh() => _refresh();
 
   Future<List<LeaderboardCategory>> _loadCache() async {
     try {
@@ -141,9 +152,13 @@ class LeaderboardCategoriesNotifier
     }
   }
 
-  Future<void> _persist(List<LeaderboardCategory> categories) async {
+  Future<void> _persist(
+    List<LeaderboardCategory> categories,
+    int generation,
+  ) async {
     try {
       final storage = await _storage();
+      if (generation != _generation) return;
       await storage.setJsonList(_cacheKey, [
         for (final c in categories)
           {
@@ -222,18 +237,27 @@ class LeaderboardLayoutNotifier
   final StorageLoader _storage;
   int _generation = 0;
   bool _needsOrderMigration = false;
-  bool _loadStarted = false;
+  Future<void>? _loading;
 
   @override
   List<LeaderboardLayoutItem> build() {
     _startLoad();
+    ref.listen(leaderboardCategoriesProvider, (_, next) {
+      if (next.hasValue) unawaited(_syncWithCategories());
+    }, fireImmediately: true);
     return super.build();
   }
 
   void _startLoad() {
-    if (_loadStarted) return;
-    _loadStarted = true;
-    unawaited(_load());
+    _loading ??= _load();
+  }
+
+  Future<void> _syncWithCategories() async {
+    // 先恢复用户设置；等待期间收到多次更新时，统一使用最新的分类。
+    await _loading;
+    if (!mounted) return;
+    final categories = ref.read(leaderboardCategoriesProvider).valueOrNull;
+    if (categories != null) ensureDefaultLayout(categories);
   }
 
   Future<void> _load() async {
@@ -273,38 +297,50 @@ class LeaderboardLayoutNotifier
     }
   }
 
-  /// 用最新分类生成默认布局（仅当尚无布局时）。
+  /// 补齐新平台和榜单，保留已有布局记录及其显隐设置。
   void ensureDefaultLayout(List<LeaderboardCategory> categories) {
-    if (value.isNotEmpty) {
-      _migrateOldDefaultOrder();
-      _appendMissingPlatforms(categories);
-      return;
-    }
-    const platformOrder = defaultPlatformOrder;
-    final items = <LeaderboardLayoutItem>[];
-    for (final platform in platformOrder) {
-      final platformCategories = categories
-          .where((c) => c.platform == platform)
-          .toList();
-      if (platformCategories.isEmpty) continue;
-      items.add(
-        LeaderboardLayoutItem(key: 'platform:$platform', hidden: false),
-      );
-      for (final category in platformCategories) {
-        items.add(
-          LeaderboardLayoutItem(key: 'category:${category.id}', hidden: false),
-        );
+    if (categories.isEmpty) return;
+    if (value.isNotEmpty) _migrateOldDefaultOrder();
+    final grouped = <String, List<LeaderboardCategory>>{};
+    for (final category in categories) {
+      final platform = category.platform;
+      if (platform != null) {
+        grouped.putIfAbsent(platform, () => []).add(category);
       }
     }
-    for (final platform in {
-      for (final c in categories) c.platform,
-    }.where((p) => p != null && !platformOrder.contains(p))) {
-      items.add(
-        LeaderboardLayoutItem(key: 'platform:$platform', hidden: false),
-      );
+    final keys = {for (final item in value) item.key};
+    final items = <LeaderboardLayoutItem>[];
+
+    void appendCharts(LeaderboardLayoutItem? header) {
+      if (header == null) return;
+      for (final category in grouped[header.platformId] ?? const []) {
+        final key = 'category:${category.id}';
+        if (keys.add(key)) {
+          items.add(LeaderboardLayoutItem(key: key, hidden: header.hidden));
+        }
+      }
     }
+
+    LeaderboardLayoutItem? header;
+    for (final item in value) {
+      if (item.isPlatform) {
+        appendCharts(header);
+        header = item;
+      }
+      items.add(item);
+    }
+    appendCharts(header);
+
+    for (final platform in {...defaultPlatformOrder, ...grouped.keys}) {
+      final key = 'platform:$platform';
+      if (!grouped.containsKey(platform) || !keys.add(key)) continue;
+      final header = LeaderboardLayoutItem(key: key, hidden: false);
+      items.add(header);
+      appendCharts(header);
+    }
+    if (items.length == value.length) return;
     publish(items);
-    _persist();
+    unawaited(_persist());
   }
 
   void _migrateOldDefaultOrder() {
@@ -337,50 +373,6 @@ class LeaderboardLayoutNotifier
       reordered.addAll(block);
     }
     if (reordered.length == value.length) publish(reordered);
-    _persist();
-  }
-
-  /// 已有布局时，把这次新出现的平台整块补到末尾。
-  ///
-  /// 新增音源（例如酷狗）不能让老用户看不到对应榜单，同时也不能打乱用户
-  /// 自己调过的顺序与隐藏状态，所以只追加、不重排。
-  void _appendMissingPlatforms(List<LeaderboardCategory> categories) {
-    final known = value
-        .where((item) => item.isPlatform)
-        .map((item) => item.platformId)
-        .whereType<String>()
-        .toSet();
-    final additions = <LeaderboardLayoutItem>[];
-
-    void addPlatform(String platform) {
-      if (known.contains(platform)) return;
-      final platformCategories = categories
-          .where((category) => category.platform == platform)
-          .toList();
-      if (platformCategories.isEmpty) return;
-      known.add(platform);
-      additions.add(
-        LeaderboardLayoutItem(key: 'platform:$platform', hidden: false),
-      );
-      for (final category in platformCategories) {
-        additions.add(
-          LeaderboardLayoutItem(key: 'category:${category.id}', hidden: false),
-        );
-      }
-    }
-
-    for (final platform in defaultPlatformOrder) {
-      addPlatform(platform);
-    }
-    for (final platform in {
-      for (final category in categories)
-        if (category.platform != null) category.platform!,
-    }) {
-      addPlatform(platform);
-    }
-
-    if (additions.isEmpty) return;
-    publish([...value, ...additions]);
     _persist();
   }
 
