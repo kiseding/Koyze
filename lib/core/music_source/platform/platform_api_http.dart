@@ -30,10 +30,17 @@ extension PlatformApiHttp on Dio {
       } else {
         // 由配置参数拼出的查询串拆成 path + queryParameters：Dio 的日志、
         // 拦截器与测试都按后者读取参数。
-        final base = request.uri.replace(query: '');
+        //
+        // `Uri.replace(query: '')` 留下的是一个空查询，`toString()` 会带个
+        // 尾巴 `?`，Dio 再拼参数就成了 `...?&w=`。QQ 的 fcgi 见到首个键为
+        // 空的查询串会当没收到关键词，回 `query error`（subcode -10003）。
+        final base = request.uri.replace(query: '').toString();
+        final endpoint = base.endsWith('?')
+            ? base.substring(0, base.length - 1)
+            : base;
         final query = request.uri.queryParameters;
         future = get<dynamic>(
-          base.toString(),
+          endpoint,
           queryParameters: query.isEmpty ? null : query,
           options: options,
         );
