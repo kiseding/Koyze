@@ -35,6 +35,35 @@ void main() {
     PlatformApiOverrideRegistry.clearForTesting();
   });
 
+  testWidgets('换 API 按钮位于平台信息右侧，窄屏不溢出', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PlatformApiScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final name = tester.getRect(find.text('QQ音乐'));
+    final details = tester.getRect(find.textContaining('https://'));
+    final replace = tester.getRect(find.text('换 API'));
+
+    expect(replace.left, greaterThan(name.right));
+    expect(replace.left, greaterThan(details.right));
+    expect(replace.bottom, greaterThan(name.top));
+    expect(replace.top, lessThan(details.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('平台接口页按平台切换并展开接口详情', (tester) async {
     await tester.pumpWidget(
       ProviderScope(

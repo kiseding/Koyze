@@ -723,49 +723,62 @@ class _PlatformSummary extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Flexible(
-                child: Text(
-                  api.name,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.onScaffold(context),
-                  ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            api.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.onScaffold(context),
+                            ),
+                          ),
+                        ),
+                        if (imported != null) ...[
+                          const SizedBox(width: 8),
+                          _ImportedBadge(label: s.platformApiImported),
+                        ],
+                        if (replaced) ...[
+                          const SizedBox(width: 8),
+                          _ImportedBadge(label: s.platformApiEditReplaced),
+                        ] else if (modified) ...[
+                          const SizedBox(width: 8),
+                          _ImportedBadge(label: s.platformApiEditModified),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${api.baseUrl} · ${s.platformApiCallsCount(api.calls.length)}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontFamily: 'monospace',
+                        color: AppColors.mutedText(context),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              if (imported != null) ...[
+              if (onReplace != null) ...[
                 const SizedBox(width: 8),
-                _ImportedBadge(label: s.platformApiImported),
-              ],
-              if (replaced) ...[
-                const SizedBox(width: 8),
-                _ImportedBadge(label: s.platformApiEditReplaced),
-              ] else if (modified) ...[
-                const SizedBox(width: 8),
-                _ImportedBadge(label: s.platformApiEditModified),
+                _ReplaceButton(
+                  label: s.platformApiReplace,
+                  onPressed: onReplace!,
+                ),
               ],
             ],
           ),
-          const SizedBox(height: 2),
-          Text(
-            '${api.baseUrl} · ${s.platformApiCallsCount(api.calls.length)}',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontFamily: 'monospace',
-              color: AppColors.mutedText(context),
-            ),
-          ),
-          if (onReplace != null) ...[
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _ReplaceButton(
-                label: s.platformApiReplace,
-                onPressed: onReplace!,
-              ),
-            ),
-          ],
           if (origin.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(
