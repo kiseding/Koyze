@@ -4,12 +4,17 @@
 /// 发给别人，再从文件或链接导回来。导入不是「信任的代码」——它只描述
 /// 明文 HTTP 请求，因此这里把范围卡死：
 ///
-/// * 只接受 HTTPS 绝对地址，避免明文与内网地址被写进配置；
+/// * 只接受 HTTPS 绝对地址（或以 `/` 开头、配合 `baseUrl` 的相对地址），
+///   避免明文与内网地址被写进配置；
 /// * 只接受 `none` / `form` / `json` 三种请求体编码。eapi / weapi / wbd
 ///   需要各平台的私钥与算法，导入的配置没有地方放密钥，也不该把密钥
 ///   跟着文件传播；
+/// * 签名（`sign`）是例外：它是配置作者自己声明的摘要规则，密钥也由作者
+///   提供。这类配置导出时会带着密钥，界面上有提示；
 /// * 必须有 `search`，否则这个平台无法出现在搜索里；
-/// * 列表型接口必须声明响应字段映射，否则拿不到歌名与 id。
+/// * 列表型接口必须声明响应字段映射，否则拿不到歌名与 id；
+/// * 多步接口最多三步（[maxPlatformApiChainSteps]），`extract` 只能从
+///   上一步的响应或响应头里取字符串，没有条件判断、没有循环。
 ///
 /// 校验失败一律抛 [PlatformApiImportException]，消息直接展示给用户——
 /// 「导入失败」四个字帮不上忙，得说清是哪一条接口、哪个字段。
@@ -23,8 +28,11 @@ import 'platform_api_config.dart';
 /// 又能挡住把整个仓库当配置拖进来的情况。
 const int maxPlatformImportBytes = 512 * 1024;
 
-/// 一份配置最多多少条接口。
+/// 一份配置最多多少条接口（多步调用按步数计）。
 const int maxImportedPlatformCalls = 40;
+
+/// 一条接口最多声明几个上游取值。
+const int maxPlatformApiExtractKeys = 8;
 
 /// 内置平台与搜索里的虚拟来源占用的 id，导入的平台不能覆盖它们。
 const Set<String> reservedPlatformIds = {
@@ -76,6 +84,7 @@ const Set<String> _listCallIds = {
 
 final RegExp _platformIdPattern = RegExp(r'^[a-z][a-z0-9_]{1,23}$');
 final RegExp _callIdPattern = RegExp(r'^[a-z][A-Za-z0-9_]{0,31}$');
+final RegExp _variablePattern = RegExp(r'^[A-Za-z_][A-Za-z0-9_]{0,31}$');
 final RegExp _headerNamePattern = RegExp(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]+$");
 final RegExp _placeholderPattern = RegExp(r'\{[A-Za-z_][A-Za-z0-9_]*\}');
 
@@ -167,23 +176,36 @@ PlatformApi parsePlatformApiMap(Map<String, dynamic> raw) {
 
   final calls = <PlatformApiCall>[];
   final seenIds = <String>{};
+  var totalSteps = 0;
   for (var index = 0; index < callsRaw.length; index++) {
     final entry = callsRaw[index];
     if (entry is! Map) {
       throw PlatformApiImportException('calls[$index] 必须是对象。');
     }
-    final call = _parseCall(entry.cast<String, dynamic>(), index);
+    final call = _parseCall(
+      entry.cast<String, dynamic>(),
+      'calls[$index]',
+      baseUrl: baseUrl,
+    );
     if (!seenIds.add(call.id)) {
       throw PlatformApiImportException('接口 id「${call.id}」重复了。');
     }
+    totalSteps += call.chainLength;
     calls.add(call);
+  }
+  if (totalSteps > maxImportedPlatformCalls) {
+    throw PlatformApiImportException(
+      '把多步接口展开后共 $totalSteps 步，超过上限 $maxImportedPlatformCalls。',
+    );
   }
 
   final searchMatches = calls.where((call) => call.id == 'search');
   if (searchMatches.isEmpty) {
     throw const PlatformApiImportException('缺少 search 接口，平台无法搜索。');
   }
-  if (searchMatches.first.response == null) {
+  final search = searchMatches.first;
+  final searchResponse = search.terminal.response ?? search.response;
+  if (searchResponse == null) {
     throw const PlatformApiImportException(
       'search 接口必须提供 response 字段映射，否则无法从响应里取出歌曲。',
     );
@@ -202,11 +224,31 @@ PlatformApi parsePlatformApiMap(Map<String, dynamic> raw) {
   );
 }
 
-PlatformApiCall _parseCall(Map<String, dynamic> raw, int index) {
-  final id = _requiredString(raw, 'id', 'calls[$index].id').trim();
-  if (!_callIdPattern.hasMatch(id)) {
-    throw PlatformApiImportException('calls[$index].id 必须以小写字母开头，只含字母、数字或下划线。');
+PlatformApiCall _parseCall(
+  Map<String, dynamic> raw,
+  String path, {
+  required String baseUrl,
+  int depth = 1,
+  bool nested = false,
+}) {
+  if (depth > maxPlatformApiChainSteps) {
+    throw PlatformApiImportException(
+      '多步接口最多 $maxPlatformApiChainSteps 步，「$path」已经是第 $depth 步。',
+    );
   }
+
+  final idRaw = _optionalString(raw, 'id')?.trim() ?? '';
+  if (!nested) {
+    if (idRaw.isEmpty) {
+      throw PlatformApiImportException('$path.id 必须是非空字符串。');
+    }
+    if (!_callIdPattern.hasMatch(idRaw)) {
+      throw PlatformApiImportException('$path.id 必须以小写字母开头，只含字母、数字或下划线。');
+    }
+  } else if (idRaw.isNotEmpty && !_callIdPattern.hasMatch(idRaw)) {
+    throw PlatformApiImportException('$path.id 必须以小写字母开头，只含字母、数字或下划线。');
+  }
+  final id = idRaw;
 
   final labelRaw = _optionalString(raw, 'label')?.trim() ?? '';
   final label = labelRaw.isEmpty ? id : labelRaw;
@@ -217,7 +259,7 @@ PlatformApiCall _parseCall(Map<String, dynamic> raw, int index) {
     'get' => PlatformApiMethod.get,
     'post' => PlatformApiMethod.post,
     _ => throw PlatformApiImportException(
-      '接口「$id」的 method「$methodRaw」不支持，只能是 GET 或 POST。',
+      '接口「$path」的 method「$methodRaw」不支持，只能是 GET 或 POST。',
     ),
   };
 
@@ -228,10 +270,10 @@ PlatformApiCall _parseCall(Map<String, dynamic> raw, int index) {
     'form' => PlatformApiBodyEncoding.form,
     'json' => PlatformApiBodyEncoding.json,
     'eapi' || 'weapi' || 'wbd' => throw PlatformApiImportException(
-      '接口「$id」需要 $encodingRaw 加密，导入的平台只支持明文请求。',
+      '接口「$path」需要 $encodingRaw 加密，导入的平台只支持明文请求。',
     ),
     _ => throw PlatformApiImportException(
-      '接口「$id」的 bodyEncoding「$encodingRaw」不支持。',
+      '接口「$path」的 bodyEncoding「$encodingRaw」不支持。',
     ),
   };
 
@@ -242,44 +284,85 @@ PlatformApiCall _parseCall(Map<String, dynamic> raw, int index) {
     'text' => PlatformApiResponseType.text,
     'jsonp' => PlatformApiResponseType.jsonp,
     'bytes' => throw PlatformApiImportException(
-      '接口「$id」返回原始字节，需要平台私有的解码逻辑，不能由配置驱动。',
+      '接口「$path」返回原始字节，需要平台私有的解码逻辑，不能由配置驱动。',
     ),
     _ => throw PlatformApiImportException(
-      '接口「$id」的 responseType「$responseTypeRaw」不支持。',
+      '接口「$path」的 responseType「$responseTypeRaw」不支持。',
     ),
   };
 
-  if (raw['signPath'] != null) {
-    throw PlatformApiImportException('接口「$id」带签名路径，导入的平台不支持签名。');
+  final decodeRaw =
+      _optionalString(raw, 'decode')?.trim().toLowerCase() ?? 'none';
+  final textDecode = switch (decodeRaw) {
+    'none' || '' => PlatformApiTextDecode.none,
+    'base64' => PlatformApiTextDecode.base64,
+    _ => throw PlatformApiImportException(
+      '接口「$path」的 decode「$decodeRaw」不支持，只能是 base64。',
+    ),
+  };
+  if (textDecode == PlatformApiTextDecode.base64 &&
+      responseType == PlatformApiResponseType.json) {
+    throw PlatformApiImportException(
+      '接口「$path」是 JSON 响应，decode: base64 只能配合 text / jsonp 使用。',
+    );
   }
 
-  final url = _requiredString(raw, 'url', '接口「$id」的 url').trim();
-  _checkHttps(url, '接口「$id」的 url', allowPlaceholder: true);
+  if (raw['signPath'] != null) {
+    throw PlatformApiImportException('接口「$path」带签名路径，导入的平台不支持 eapi/weapi 签名。');
+  }
 
-  final query = _objectMap(raw['query'], '接口「$id」的 query');
-  final body = _objectMap(raw['body'], '接口「$id」的 body');
-  final headers = _stringMap(raw['headers'], '接口「$id」的 headers');
-  _checkHeaderLines(headers, '接口「$id」的 headers');
+  final url = _requiredString(raw, 'url', '$path.url').trim();
+  _checkUrl(url, '$path.url', baseUrl: baseUrl);
+
+  final query = _objectMap(raw['query'], '$path.query');
+  final body = _objectMap(raw['body'], '$path.body');
+  final headers = _stringMap(raw['headers'], '$path.headers');
+  _checkHeaderLines(headers, '$path.headers');
 
   final timeoutRaw = raw['timeoutSeconds'];
   final timeout = timeoutRaw is int
       ? timeoutRaw
       : int.tryParse('${timeoutRaw ?? ''}') ?? 10;
   if (timeout < 1 || timeout > 30) {
-    throw PlatformApiImportException('接口「$id」的 timeoutSeconds 必须在 1–30 之间。');
+    throw PlatformApiImportException('接口「$path」的 timeoutSeconds 必须在 1–30 之间。');
   }
+
+  final sign = _parseSign(raw['sign'], '$path.sign');
+
+  final thenRaw = raw['then'];
+  final hasThen = thenRaw != null;
+  if (hasThen && thenRaw is! Map) {
+    throw PlatformApiImportException('$path.then 必须是对象。');
+  }
+  final then = hasThen
+      ? _parseCall(
+          (thenRaw as Map).cast<String, dynamic>(),
+          '$path.then',
+          baseUrl: baseUrl,
+          depth: depth + 1,
+          nested: true,
+        )
+      : null;
+
+  final extract = _parseExtract(
+    raw['extract'],
+    '$path.extract',
+    hasThen: hasThen,
+  );
 
   final responseRaw = raw['response'];
   final response = responseRaw == null
       ? null
-      : _parseResponseMap(responseRaw, id);
+      : _parseResponseMap(responseRaw, path);
 
-  if (_listCallIds.contains(id) && response == null) {
-    throw PlatformApiImportException('接口「$id」是列表接口，必须提供 response 映射。');
-  }
-  if (id == 'lyric' && responseType == PlatformApiResponseType.json) {
-    final lyricPath = response?.fields['lyric'];
-    if (lyricPath == null || lyricPath.isEmpty) {
+  if (!nested) {
+    if (_listCallIds.contains(id) && response == null && then == null) {
+      throw PlatformApiImportException('接口「$id」是列表接口，必须提供 response 映射。');
+    }
+    if (id == 'lyric' &&
+        responseType == PlatformApiResponseType.json &&
+        then == null &&
+        response?.fields['lyric'] == null) {
       throw const PlatformApiImportException(
         'lyric 接口返回 JSON 时，response.fields 里必须用 lyric 指明歌词文本的路径。',
       );
@@ -297,10 +380,122 @@ PlatformApiCall _parseCall(Map<String, dynamic> raw, int index) {
     headers: headers,
     bodyEncoding: bodyEncoding,
     responseType: responseType,
+    textDecode: textDecode,
+    sign: sign,
+    extract: extract,
+    then: then,
     response: response,
     timeoutSeconds: timeout,
-    notes: _stringList(raw['notes'], '接口「$id」的 notes'),
+    notes: _stringList(raw['notes'], '$path.notes'),
   );
+}
+
+PlatformApiSign? _parseSign(Object? raw, String field) {
+  if (raw == null) return null;
+  if (raw is! Map) {
+    throw PlatformApiImportException('$field 必须是对象。');
+  }
+  final map = raw.cast<String, dynamic>();
+
+  final algorithmRaw = _requiredString(map, 'algorithm', '$field.algorithm');
+  final algorithm = switch (algorithmRaw.trim().toLowerCase()) {
+    'md5' => PlatformApiSignAlgorithm.md5,
+    'sha1' => PlatformApiSignAlgorithm.sha1,
+    'sha256' => PlatformApiSignAlgorithm.sha256,
+    'hmac-md5' || 'hmacmd5' => PlatformApiSignAlgorithm.hmacMd5,
+    'hmac-sha1' || 'hmacsha1' => PlatformApiSignAlgorithm.hmacSha1,
+    'hmac-sha256' || 'hmacsha256' => PlatformApiSignAlgorithm.hmacSha256,
+    _ => throw PlatformApiImportException(
+      '$field.algorithm「$algorithmRaw」不支持；可用：md5、sha1、sha256、'
+      'hmac-md5、hmac-sha1、hmac-sha256。',
+    ),
+  };
+
+  final template = _requiredString(map, 'template', '$field.template');
+  if (template.length > 512) {
+    throw PlatformApiImportException('$field.template 最长 512 个字符。');
+  }
+  if (template.contains('\r') || template.contains('\n')) {
+    throw PlatformApiImportException('$field.template 不能包含换行。');
+  }
+
+  final signField = _requiredString(map, 'field', '$field.field').trim();
+  if (!_headerNamePattern.hasMatch(signField)) {
+    throw PlatformApiImportException('$field.field「$signField」不合法。');
+  }
+
+  final targetRaw = _optionalString(map, 'target')?.trim().toLowerCase() ?? '';
+  final target = switch (targetRaw) {
+    '' || 'query' => PlatformApiSignTarget.query,
+    'body' => PlatformApiSignTarget.body,
+    'header' => PlatformApiSignTarget.header,
+    _ => throw PlatformApiImportException(
+      '$field.target「$targetRaw」不支持，只能是 query、body 或 header。',
+    ),
+  };
+
+  final encodingRaw =
+      _optionalString(map, 'encoding')?.trim().toLowerCase() ?? '';
+  final encoding = switch (encodingRaw) {
+    '' || 'hex' => PlatformApiSignEncoding.hex,
+    'base64' => PlatformApiSignEncoding.base64,
+    _ => throw PlatformApiImportException(
+      '$field.encoding「$encodingRaw」不支持，只能是 hex 或 base64。',
+    ),
+  };
+
+  final key = _optionalString(map, 'key')?.trim() ?? '';
+  if (key.length > 512) {
+    throw PlatformApiImportException('$field.key 最长 512 个字符。');
+  }
+  if (algorithm.isHmac && key.isEmpty) {
+    throw PlatformApiImportException('${algorithm.apiName} 需要提供 $field.key。');
+  }
+
+  return PlatformApiSign(
+    algorithm: algorithm,
+    template: template,
+    field: signField,
+    target: target,
+    encoding: encoding,
+    uppercase: map['uppercase'] == true,
+    key: key,
+  );
+}
+
+Map<String, String> _parseExtract(
+  Object? raw,
+  String field, {
+  required bool hasThen,
+}) {
+  if (raw == null) return const {};
+  if (raw is! Map) {
+    throw PlatformApiImportException('$field 必须是对象。');
+  }
+  if (!hasThen) {
+    throw PlatformApiImportException('$field 只有在声明了 then（多步接口）时才有意义。');
+  }
+  if (raw.length > maxPlatformApiExtractKeys) {
+    throw PlatformApiImportException('$field 最多 $maxPlatformApiExtractKeys 项。');
+  }
+  final result = <String, String>{};
+  for (final entry in raw.entries) {
+    final key = '${entry.key}'.trim();
+    if (!_variablePattern.hasMatch(key)) {
+      throw PlatformApiImportException(
+        '$field 里的变量名「$key」不合法：字母或下划线开头，只含字母、数字和下划线。',
+      );
+    }
+    final value = entry.value;
+    if (value is! String || value.trim().isEmpty) {
+      throw PlatformApiImportException('$field 里的「$key」必须是非空字符串路径。');
+    }
+    if (value.contains('\r') || value.contains('\n')) {
+      throw PlatformApiImportException('$field 里的「$key」包含换行。');
+    }
+    result[key] = value.trim();
+  }
+  return result;
 }
 
 PlatformApiResponseMap _parseResponseMap(Object raw, String callId) {
@@ -324,11 +519,38 @@ PlatformApiResponseMap _parseResponseMap(Object raw, String callId) {
           '${_knownFieldKeys.join('、')}。',
         );
       }
-      final path = entry.value;
-      if (path is! String || path.trim().isEmpty) {
-        throw PlatformApiImportException('接口「$callId」的字段「$key」必须是非空字符串路径。');
+      final value = entry.value;
+      final paths = switch (value) {
+        final String text => [text],
+        final List items => [
+          for (final item in items)
+            if (item is String)
+              item
+            else
+              throw PlatformApiImportException(
+                '接口「$callId」的字段「$key」里每一项都必须是路径字符串。',
+              ),
+        ],
+        _ => throw PlatformApiImportException(
+          '接口「$callId」的字段「$key」必须是字符串路径或路径数组。',
+        ),
+      };
+      final cleaned = <String>[];
+      for (final path in paths) {
+        final trimmed = path.trim();
+        if (trimmed.isEmpty) {
+          throw PlatformApiImportException('接口「$callId」的字段「$key」含空路径。');
+        }
+        if (trimmed.contains('\r') || trimmed.contains('\n')) {
+          throw PlatformApiImportException('接口「$callId」的字段「$key」含换行。');
+        }
+        cleaned.add(trimmed);
       }
-      fields[key] = path.trim();
+      if (cleaned.isEmpty) {
+        throw PlatformApiImportException('接口「$callId」的字段「$key」必须至少给一条路径。');
+      }
+      // 内部统一成 `||` 分隔的候选路径，导出的 JSON 也就只有这一种写法。
+      fields[key] = cleaned.join('||');
     }
   }
 
@@ -418,6 +640,23 @@ void _checkHeaderLines(Map<String, String> headers, String field) {
       throw PlatformApiImportException('$field 里的请求头「${entry.key}」包含换行。');
     }
   }
+}
+
+/// 地址校验：绝对 HTTPS，或以 `/` 开头且平台填了 baseUrl 的相对路径。
+void _checkUrl(String value, String field, {required String baseUrl}) {
+  if (value.startsWith('//')) {
+    throw PlatformApiImportException('$field 不能是协议相对地址，请写完整 https://。');
+  }
+  if (value.startsWith('/')) {
+    if (baseUrl.isEmpty) {
+      throw PlatformApiImportException('$field 是相对地址，平台必须先填 baseUrl。');
+    }
+    if (value.contains('\r') || value.contains('\n')) {
+      throw PlatformApiImportException('$field 包含换行。');
+    }
+    return;
+  }
+  _checkHttps(value, field, allowPlaceholder: true);
 }
 
 void _checkHttps(

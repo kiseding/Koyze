@@ -6626,18 +6626,6 @@ abstract class AppLocalizations {
   /// **'Built-in requests, plus platforms you import'**
   String get platformApisSubtitle;
 
-  /// No description provided for @platformApiIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'These are the platform requests the app actually sends. URLs, parameters, headers and response fields come from one shared configuration. Any platform can be copied as JSON, and a new platform can be imported from a file or link.'**
-  String get platformApiIntro;
-
-  /// No description provided for @platformApiReadOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'Built-in endpoints are fixed. Imported platforms can be viewed and removed; to change one, import it again. Only plain HTTPS requests work — encrypted endpoints cannot be imported.'**
-  String get platformApiReadOnly;
-
   /// No description provided for @platformApiCopyAll.
   ///
   /// In en, this message translates to:
@@ -6811,6 +6799,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove failed: {reason}'**
   String platformApiDeleteFailed(String reason);
+
+  /// No description provided for @platformApiEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit endpoints'**
+  String get platformApiEdit;
+
+  /// No description provided for @platformApiEditHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename {name}, and edit each endpoint\'s name, method, URL, query, body, headers and timeout. Responses are still parsed by the built-in parser.'**
+  String platformApiEditHint(String name);
+
+  /// No description provided for @platformApiEditName.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform name'**
+  String get platformApiEditName;
+
+  /// No description provided for @platformApiEditShortName.
+  ///
+  /// In en, this message translates to:
+  /// **'Short name'**
+  String get platformApiEditShortName;
+
+  /// No description provided for @platformApiEditShortNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Shown in the search source chip, up to 16 characters'**
+  String get platformApiEditShortNameHint;
+
+  /// No description provided for @platformApiEditCallName.
+  ///
+  /// In en, this message translates to:
+  /// **'Endpoint name'**
+  String get platformApiEditCallName;
+
+  /// No description provided for @platformApiEditMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Method'**
+  String get platformApiEditMethod;
+
+  /// No description provided for @platformApiEditUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'URL'**
+  String get platformApiEditUrl;
+
+  /// No description provided for @platformApiEditQuery.
+  ///
+  /// In en, this message translates to:
+  /// **'Query (JSON)'**
+  String get platformApiEditQuery;
+
+  /// No description provided for @platformApiEditBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Body (JSON)'**
+  String get platformApiEditBody;
+
+  /// No description provided for @platformApiEditHeaders.
+  ///
+  /// In en, this message translates to:
+  /// **'Headers (JSON)'**
+  String get platformApiEditHeaders;
+
+  /// No description provided for @platformApiEditTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeout (seconds)'**
+  String get platformApiEditTimeout;
+
+  /// No description provided for @platformApiEditSaveDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved endpoints for {name}'**
+  String platformApiEditSaveDone(String name);
+
+  /// No description provided for @platformApiEditSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Save failed: {reason}'**
+  String platformApiEditSaveFailed(String reason);
+
+  /// No description provided for @platformApiEditReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore default endpoints'**
+  String get platformApiEditReset;
+
+  /// No description provided for @platformApiEditResetConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard every change to {name} and restore the built-in endpoints.'**
+  String platformApiEditResetConfirm(String name);
+
+  /// No description provided for @platformApiEditResetDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Default endpoints restored'**
+  String get platformApiEditResetDone;
+
+  /// No description provided for @platformApiEditModified.
+  ///
+  /// In en, this message translates to:
+  /// **'Modified'**
+  String get platformApiEditModified;
+
+  /// No description provided for @platformApiEditInvalidJson.
+  ///
+  /// In en, this message translates to:
+  /// **'{field} must be a JSON object'**
+  String platformApiEditInvalidJson(String field);
+
+  /// No description provided for @platformApiEditOpenCall.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit this endpoint'**
+  String get platformApiEditOpenCall;
 }
 
 class _AppLocalizationsDelegate

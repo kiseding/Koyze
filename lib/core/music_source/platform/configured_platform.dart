@@ -8,8 +8,8 @@
 /// 边界：
 ///
 /// * 只做明文请求。加密接口在导入时就被拒绝，这里不处理 eapi / weapi / wbd；
-/// * 只做一次请求。像酷狗「先搜歌词 id 再下载」、网易「先 trackIds 再详情」
-///   这种两步接口不在导入配置的能力范围内；
+/// * 一次操作最多三步（[maxPlatformApiChainSteps]）：上一步可以用 `extract`
+///   从响应或响应头里取值，下一步的模板拿去用。没有条件判断，也没有循环；
 /// * 拿不到音频地址。播放仍由用户导入的音源脚本解析，与内置平台一致。
 library;
 
@@ -22,6 +22,24 @@ import 'music_platform.dart';
 import 'platform_api_config.dart';
 import 'platform_api_http.dart';
 import 'platform_api_json.dart';
+
+/// 一次（可能多步的）调用结果：链头、链尾与实际响应。
+///
+/// 响应映射按「链尾优先、链头兜底」取：多步接口的映射常写在链头（作者眼里
+/// 那是「这个接口」），单步接口两者相同。
+class _SentCall {
+  const _SentCall({
+    required this.head,
+    required this.call,
+    required this.response,
+  });
+
+  final PlatformApiCall head;
+  final PlatformApiCall call;
+  final Response<dynamic> response;
+
+  PlatformApiResponseMap? get responseMap => call.response ?? head.response;
+}
 
 class ConfiguredPlatform extends MusicPlatform {
   ConfiguredPlatform({required this.api, Dio? dio}) {
@@ -117,31 +135,29 @@ class ConfiguredPlatform extends MusicPlatform {
 
   @override
   Future<List<LeaderboardCategory>> getLeaderboardCategories() async {
-    final call = api.call('rankCategories');
-    if (call == null) return const [];
+    final head = api.call('rankCategories');
+    if (head == null) return const [];
     try {
-      final response = await _dio.sendPlatformApi(
-        api.resolve('rankCategories', _pagedValues(limit: 100)),
-      );
-      final payload = _decodePayload(response.data, call);
-      final map = call.response;
-      if (payload == null || map == null) return const [];
+      final sent = await _send('rankCategories', _pagedValues(limit: 100));
+      final map = sent?.responseMap;
+      if (sent == null || map == null) return const [];
+      final payload = _decodePayload(sent.response.data, sent.call);
+      if (payload == null) return const [];
       final categories = <LeaderboardCategory>[];
       for (final raw in readPlatformApiList(payload, map.listPath)) {
         if (raw is! Map) continue;
         final id = _mapped(raw, map, 'id');
         final name = _mapped(raw, map, 'name');
         if (id.isEmpty || name.isEmpty) continue;
+        final cover = _mapped(raw, map, 'cover').isEmpty
+            ? _mapped(raw, map, 'artwork')
+            : _mapped(raw, map, 'cover');
         categories.add(
           LeaderboardCategory(
             id: id,
             name: name,
             platform: api.platformId,
-            coverUrl: normalizePlatformArtworkUrl(
-              _mapped(raw, map, 'cover').isEmpty
-                  ? _mapped(raw, map, 'artwork')
-                  : _mapped(raw, map, 'cover'),
-            ),
+            coverUrl: normalizePlatformArtworkUrl(cover),
           ),
         );
       }
@@ -179,23 +195,23 @@ class ConfiguredPlatform extends MusicPlatform {
 
   @override
   Future<String?> getLyric(MusicItem music) async {
-    final call = api.call('lyric');
-    if (call == null) return null;
+    final head = api.call('lyric');
+    if (head == null) return null;
     try {
-      final response = await _dio.sendPlatformApi(
-        api.resolve('lyric', _songValues(music)),
-      );
+      final sent = await _send('lyric', _songValues(music));
+      if (sent == null) return null;
       clearFailure();
-      final data = response.data;
+      final call = sent.call;
+      final data = sent.response.data;
       if (call.responseType == PlatformApiResponseType.text ||
           call.responseType == PlatformApiResponseType.jsonp) {
-        final text = data is String ? data.trim() : '';
+        final text = _textOf(data, call);
         return text.isEmpty ? null : text;
       }
       final payload = _decodePayload(data, call);
-      final path = call.response?.fields['lyric'];
+      final path = sent.responseMap?.fields['lyric'];
       if (payload == null || path == null) return null;
-      final text = readPlatformApiString(payload, path).trim();
+      final text = _textOf(readPlatformApiStringAny(payload, path), call);
       return text.isEmpty ? null : text;
     } catch (error) {
       noteFailure('lyric', error);
@@ -205,23 +221,22 @@ class ConfiguredPlatform extends MusicPlatform {
 
   @override
   Future<String?> getArtwork(MusicItem music) async {
-    final call = api.call('artwork');
-    if (call == null) return music.artwork;
+    final head = api.call('artwork');
+    if (head == null) return music.artwork;
     try {
-      final response = await _dio.sendPlatformApi(
-        api.resolve('artwork', _songValues(music)),
-      );
+      final sent = await _send('artwork', _songValues(music));
+      if (sent == null) return music.artwork;
       clearFailure();
-      final payload = _decodePayload(response.data, call);
-      final path = call.response?.fields['artwork'];
+      final payload = _decodePayload(sent.response.data, sent.call);
+      final path = sent.responseMap?.fields['artwork'];
       if (payload != null && path != null) {
         final url = normalizePlatformArtworkUrl(
-          readPlatformApiString(payload, path),
+          readPlatformApiStringAny(payload, path),
         );
         if (url != null) return url;
       }
-      if (response.data is String) {
-        final url = normalizePlatformArtworkUrl(response.data as String);
+      if (sent.response.data is String) {
+        final url = normalizePlatformArtworkUrl(sent.response.data as String);
         if (url != null) return url;
       }
       return music.artwork;
@@ -237,7 +252,8 @@ class ConfiguredPlatform extends MusicPlatform {
 
   @override
   MusicItem parseItem(Map<String, dynamic> raw, String source) {
-    final map = api.call('search')?.response;
+    final head = api.call('search');
+    final map = head == null ? null : (head.terminal.response ?? head.response);
     final item = map == null ? null : _itemFromMap(raw, map, true);
     return item ??
         MusicItem(
@@ -247,6 +263,66 @@ class ConfiguredPlatform extends MusicPlatform {
           source: api.platformId,
           platform: api.platformId,
         );
+  }
+
+  /// 按接口配置发请求，必要时执行后续步骤。
+  ///
+  /// 上一步的 `extract` 取到的值并入变量表，下一步的模板就能引用；取不到
+  /// 值直接抛错——带着空 id 去请求只会拿到空列表，查起来更费劲。
+  Future<_SentCall?> _send(String callId, Map<String, Object?> values) async {
+    final head = api.call(callId);
+    if (head == null) return null;
+    var step = head;
+    final vars = <String, Object?>{...values};
+    var sent = 1;
+    while (true) {
+      final response = await _dio.sendPlatformApi(api.resolveCall(step, vars));
+      final next = step.then;
+      if (next == null) {
+        return _SentCall(head: head, call: step, response: response);
+      }
+      if (++sent > maxPlatformApiChainSteps) {
+        throw StateError('接口「$callId」超过 $maxPlatformApiChainSteps 步');
+      }
+      for (final entry in step.extract.entries) {
+        vars[entry.key] = _extractValue(step, response, entry.key, entry.value);
+      }
+      step = next;
+    }
+  }
+
+  static String _extractValue(
+    PlatformApiCall step,
+    Response<dynamic> response,
+    String key,
+    String spec,
+  ) {
+    final trimmed = spec.trim();
+    final String value;
+    if (trimmed.startsWith('@header.')) {
+      value = response.headers.value(trimmed.substring(8).trim())?.trim() ?? '';
+    } else if (trimmed == '@status') {
+      value = '${response.statusCode ?? ''}';
+    } else {
+      value = readPlatformApiStringAny(
+        _decodePayload(response.data, step),
+        trimmed,
+      );
+    }
+    if (value.isEmpty) {
+      throw ArgumentError('接口「${step.id}」的 extract.$key 没有从 $trimmed 取到值');
+    }
+    return value;
+  }
+
+  /// 文本响应按配置解码（目前只有 Base64）。
+  static String _textOf(Object? data, PlatformApiCall call) {
+    var text = data is String ? data.trim() : '';
+    if (text.isEmpty) return '';
+    if (call.textDecode == PlatformApiTextDecode.base64) {
+      text = decodePlatformApiBase64(text)?.trim() ?? '';
+    }
+    return text;
   }
 
   Future<List<MusicItem>> _fetchItemsSafely(
@@ -267,13 +343,12 @@ class ConfiguredPlatform extends MusicPlatform {
     Map<String, Object?> values, {
     required bool playable,
   }) async {
-    final call = api.call(callId);
-    if (call == null) return const [];
-    final map = call.response;
+    final sent = await _send(callId, values);
+    if (sent == null) return const [];
+    final map = sent.responseMap;
     if (map == null) return const [];
 
-    final response = await _dio.sendPlatformApi(api.resolve(callId, values));
-    final payload = _decodePayload(response.data, call);
+    final payload = _decodePayload(sent.response.data, sent.call);
     if (payload == null) return const [];
 
     final items = <MusicItem>[];
@@ -296,7 +371,7 @@ class ConfiguredPlatform extends MusicPlatform {
     String mapped(String key) {
       final path = map.fields[key];
       if (path == null || path.isEmpty) return '';
-      return readPlatformApiString(raw, path);
+      return readPlatformApiStringAny(raw, path);
     }
 
     final name = mapped('name');
@@ -315,7 +390,7 @@ class ConfiguredPlatform extends MusicPlatform {
         normalizePlatformArtworkUrl(mapped('artwork')) ??
         renderPlatformApiArtwork(map.artworkTemplate, {
           for (final entry in map.fields.entries)
-            entry.key: readPlatformApiString(raw, entry.value),
+            entry.key: readPlatformApiStringAny(raw, entry.value),
         });
 
     return MusicItem(
@@ -326,7 +401,7 @@ class ConfiguredPlatform extends MusicPlatform {
       duration: _durationOf(
         map.fields['duration'] == null
             ? null
-            : readPlatformApiFirst(raw, map.fields['duration']!),
+            : readPlatformApiFirstAny(raw, map.fields['duration']!),
         map.durationUnit,
       ),
       source: api.platformId,
@@ -393,7 +468,7 @@ class ConfiguredPlatform extends MusicPlatform {
   static String _mapped(Map raw, PlatformApiResponseMap map, String key) {
     final path = map.fields[key];
     if (path == null || path.isEmpty) return '';
-    return readPlatformApiString(raw, path);
+    return readPlatformApiStringAny(raw, path);
   }
 
   /// 把响应变成 Map / List。

@@ -4,12 +4,15 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/music_source/platform/platform_api_catalog.dart';
 import '../../../core/music_source/platform/platform_api_config.dart';
+import '../../../core/music_source/platform/platform_api_edit.dart';
 import '../../../core/music_source/platform/platform_api_import.dart';
 import '../../../core/music_source/platform/platform_api_import_source.dart';
+import '../../../core/music_source/platform/platform_api_override_store.dart';
 import '../../../core/platform/app_clipboard.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/platform_colors.dart';
@@ -23,6 +26,7 @@ import '../../../core/widgets/loading_widget.dart';
 import '../../../l10n/app_strings.dart';
 import '../../search/presentation/search_provider.dart';
 import 'imported_platform_provider.dart';
+import 'platform_override_provider.dart';
 import 'settings_provider.dart';
 
 /// 平台接口一览。
@@ -32,9 +36,10 @@ import 'settings_provider.dart';
 /// 配置直接摊开：按平台切换，逐条展开看请求、示例、参数、请求头、响应字段
 /// 与实现备注，并能把单条接口或整份配置复制成 JSON。
 ///
-/// 内置配置是编译期常量，页面不提供逐字段编辑——改内置接口仍然要改代码里的
-/// `platform_api_catalog.dart`，这样接口变更一定会走代码审查和测试。导入的
-/// 平台是另一回事：它本来就是数据，可以整份删除，也可以重新导入来更新。
+/// 酷狗的接口可以在应用内编辑：名称、方法、地址、参数、请求体、请求头与
+/// 超时都能改，改动以补丁形式保存在本地。其余内置平台仍是编译期常量，
+/// 改接口要改 `platform_api_catalog.dart`，这样变更一定会走代码审查和测试。
+/// 导入的平台可以整份删除，也可以重新导入来更新。
 class PlatformApiScreen extends ConsumerStatefulWidget {
   const PlatformApiScreen({super.key, this.apis});
 
@@ -52,7 +57,10 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
   List<PlatformApi> _apisOf(List<ImportedPlatform> imported) {
     final injected = widget.apis;
     if (injected != null) return injected;
-    return [...builtInPlatformApis, for (final item in imported) item.api];
+    return [
+      ...effectiveBuiltInPlatformApis(),
+      for (final item in imported) item.api,
+    ];
   }
 
   PlatformApi _currentOf(List<PlatformApi> apis) {
@@ -87,9 +95,14 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     final imported = widget.apis == null
         ? ref.watch(importedPlatformsProvider)
         : const <ImportedPlatform>[];
+    // 酷狗的补丁保存后要立即反映到名称与接口列表上。
+    if (widget.apis == null) ref.watch(platformApiOverridesProvider);
     final apis = _apisOf(imported);
     final api = _currentOf(apis);
     final importedEntry = _importedOf(imported, api.platformId);
+    final editable =
+        widget.apis == null &&
+        editableBuiltInPlatformIds.contains(api.platformId);
     return Scaffold(
       backgroundColor: AppColors.scaffold(context),
       appBar: KoyzePageAppBar(
@@ -100,6 +113,13 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
             tooltip: s.platformApiCopyAll,
             onPressed: () => _copy(api.toPrettyJson()),
           ),
+          if (editable)
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              tooltip: s.platformApiEdit,
+              onPressed: () =>
+                  context.push('/platform-apis/edit?id=${api.platformId}'),
+            ),
           if (widget.apis == null)
             IconButton(
               icon: const Icon(Icons.add_rounded),
@@ -125,11 +145,6 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
             40,
           ),
           children: [
-            _IntroCard(
-              intro: s.platformApiIntro,
-              readOnly: s.platformApiReadOnly,
-            ),
-            const SizedBox(height: 16),
             _PlatformChips(
               apis: apis,
               selected: apis.indexOf(api),
@@ -139,7 +154,11 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
               }),
             ),
             const SizedBox(height: 14),
-            _PlatformSummary(api: api, imported: importedEntry),
+            _PlatformSummary(
+              api: api,
+              imported: importedEntry,
+              modified: PlatformApiOverrideRegistry.contains(api.platformId),
+            ),
             const SizedBox(height: 8),
             for (final call in api.calls)
               _ApiCallCard(
@@ -520,55 +539,16 @@ PlatformApiRequest? _exampleOf(PlatformApi api, PlatformApiCall call) {
   }
 }
 
-class _IntroCard extends StatelessWidget {
-  const _IntroCard({required this.intro, required this.readOnly});
-
-  final String intro;
-  final String readOnly;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppColors.accentOf(context);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: accent.withValues(alpha: 0.18)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.hub_rounded, size: 18, color: accent),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  intro,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.45,
-                    color: AppColors.secondaryText(context),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  readOnly,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    height: 1.4,
-                    color: AppColors.mutedText(context),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+/// 把后续步骤写成「GET /lyric?songid={songId} → POST /detail」这样一行。
+String _chainSummary(PlatformApiCall call) {
+  final steps = <String>[];
+  var step = call.then;
+  while (step != null) {
+    final method = step.method == PlatformApiMethod.post ? 'POST' : 'GET';
+    steps.add('$method ${step.url}');
+    step = step.then;
   }
+  return steps.join('  →  ');
 }
 
 class _PlatformChips extends StatelessWidget {
@@ -665,10 +645,15 @@ class _PlatformChip extends StatelessWidget {
 }
 
 class _PlatformSummary extends StatelessWidget {
-  const _PlatformSummary({required this.api, this.imported});
+  const _PlatformSummary({
+    required this.api,
+    this.imported,
+    this.modified = false,
+  });
 
   final PlatformApi api;
   final ImportedPlatform? imported;
+  final bool modified;
 
   @override
   Widget build(BuildContext context) {
@@ -694,6 +679,10 @@ class _PlatformSummary extends StatelessWidget {
               if (imported != null) ...[
                 const SizedBox(width: 8),
                 _ImportedBadge(label: s.platformApiImported),
+              ],
+              if (modified) ...[
+                const SizedBox(width: 8),
+                _ImportedBadge(label: s.platformApiEditModified),
               ],
             ],
           ),
@@ -969,6 +958,42 @@ class _CallDetails extends StatelessWidget {
           ],
           const SizedBox(height: 11),
           _CodeBox(text: call.url),
+          if (call.chainLength > 1) ...[
+            const SizedBox(height: 8),
+            _LabelValue(
+              label: '后续步骤',
+              value: _chainSummary(call),
+              monospace: true,
+            ),
+          ],
+          if (call.sign != null) ...[
+            const SizedBox(height: 8),
+            _LabelValue(
+              label: '签名',
+              value:
+                  '${call.sign!.algorithm.apiName} → '
+                  '${call.sign!.target.name}.${call.sign!.field}',
+              monospace: true,
+            ),
+          ],
+          if (call.textDecode != PlatformApiTextDecode.none) ...[
+            const SizedBox(height: 8),
+            _LabelValue(
+              label: '文本解码',
+              value: call.textDecode.name,
+              monospace: true,
+            ),
+          ],
+          if (call.extract.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _LabelValue(
+              label: '上游取值',
+              value: call.extract.entries
+                  .map((entry) => '${entry.key} = ${entry.value}')
+                  .join('，'),
+              monospace: true,
+            ),
+          ],
           if (example != null) ...[
             const SizedBox(height: 8),
             _LabelValue(

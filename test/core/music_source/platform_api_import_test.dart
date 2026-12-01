@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koyze/core/music_source/platform/platform_api_config.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 
 Map<String, dynamic> _sample({
@@ -269,6 +270,258 @@ void main() {
             (error) => error.message,
             'message',
             contains('换行'),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('通用接口描述', () {
+    Map<String, dynamic> chainSample({
+      Map<String, dynamic>? searchOverride,
+      Map<String, dynamic>? then,
+      String url = '/search',
+    }) {
+      return _sample(
+        calls: [
+          {
+            'id': 'search',
+            'label': '搜索',
+            'method': 'GET',
+            'url': url,
+            'query': {'kw': '{keyword}'},
+            'sign': {
+              'algorithm': 'md5',
+              'template': '{keyword}{now}',
+              'field': 'sign',
+              'uppercase': true,
+            },
+            'extract': {'token': 'data.token'},
+            'then':
+                then ??
+                {
+                  'method': 'GET',
+                  'url': '/detail',
+                  'query': {'token': '{token}'},
+                  'response': {
+                    'listPath': 'result.list',
+                    'fields': {'id': 'sid', 'name': 'sname'},
+                  },
+                },
+            ...?searchOverride,
+          },
+        ],
+      );
+    }
+
+    test('相对地址、签名、多步与解码都能导入并原样导出', () {
+      final api = parsePlatformApiMap({
+        ...chainSample(),
+        'calls': [
+          {
+            'id': 'search',
+            'label': '搜索',
+            'method': 'GET',
+            'url': '/search',
+            'query': {'kw': '{keyword}'},
+            'sign': {
+              'algorithm': 'hmac-sha1',
+              'template': '{signQuery}',
+              'field': 'X-Sign',
+              'target': 'header',
+              'encoding': 'base64',
+              'key': 'secret',
+            },
+            'extract': {'token': 'data.token'},
+            'then': {
+              'method': 'GET',
+              'url': '/detail',
+              'query': {'token': '{token}'},
+              'response': {
+                'listPath': 'result.list',
+                'fields': {
+                  'id': 'sid',
+                  'name': ['sname', 'title'],
+                },
+              },
+            },
+          },
+        ],
+      });
+
+      final search = api.call('search')!;
+      expect(search.chainLength, 2);
+      expect(search.sign!.algorithm, PlatformApiSignAlgorithm.hmacSha1);
+      expect(search.sign!.carriesSecret, isTrue);
+      expect(search.then!.url, '/detail');
+      expect(api.baseUrl, 'https://api.example.com');
+
+      // 字段候选路径统一成 `||`，导出后仍是同一个形状。
+      expect(search.then!.response!.fields['name'], 'sname||title');
+      final roundTrip = parsePlatformApiJson(api.toPrettyJson());
+      expect(roundTrip.toJson(), api.toJson());
+    });
+
+    test('超过三步的调用链被拒绝', () {
+      final payload = jsonEncode(
+        chainSample(
+          then: {
+            'method': 'GET',
+            'url': '/step2',
+            'then': {
+              'method': 'GET',
+              'url': '/step3',
+              'then': {
+                'method': 'GET',
+                'url': '/step4',
+                'response': {
+                  'listPath': 'list',
+                  'fields': {'id': 'id', 'name': 'name'},
+                },
+              },
+            },
+          },
+        ),
+      );
+      expect(
+        () => parsePlatformApiJson(payload),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('最多'),
+          ),
+        ),
+      );
+    });
+
+    test('extract 没有 then 时被拒绝', () {
+      final payload = jsonEncode(
+        _sample(
+          calls: [
+            _searchCall(
+              override: {
+                'extract': {'token': 'data.token'},
+              },
+            ),
+          ],
+        ),
+      );
+      expect(
+        () => parsePlatformApiJson(payload),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('then'),
+          ),
+        ),
+      );
+    });
+
+    test('hmac 缺密钥被拒绝', () {
+      final payload = jsonEncode(
+        _sample(
+          calls: [
+            _searchCall(
+              override: {
+                'sign': {
+                  'algorithm': 'hmac-sha256',
+                  'template': '{keyword}',
+                  'field': 'sign',
+                },
+              },
+            ),
+          ],
+        ),
+      );
+      expect(
+        () => parsePlatformApiJson(payload),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('key'),
+          ),
+        ),
+      );
+    });
+
+    test('相对地址缺 baseUrl 被拒绝', () {
+      final payload = jsonEncode({
+        ..._sample(
+          calls: [
+            _searchCall(override: {'url': '/search'}),
+          ],
+        ),
+        'baseUrl': '',
+      });
+      expect(
+        () => parsePlatformApiJson(payload),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('baseUrl'),
+          ),
+        ),
+      );
+    });
+
+    test('JSON 响应不能声明 base64 解码', () {
+      final payload = jsonEncode(
+        _sample(
+          calls: [
+            _searchCall(override: {'decode': 'base64'}),
+          ],
+        ),
+      );
+      expect(
+        () => parsePlatformApiJson(payload),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('base64'),
+          ),
+        ),
+      );
+    });
+
+    test('多步展开后仍受接口条数上限约束', () {
+      final calls = <Map<String, dynamic>>[];
+      for (var index = 0; index < 39; index++) {
+        calls.add({
+          'id': index == 0 ? 'search' : 'call$index',
+          'label': '接口 $index',
+          'method': 'GET',
+          'url': '/call$index',
+          'response': {
+            'listPath': 'list',
+            'fields': {'id': 'id', 'name': 'name'},
+          },
+          if (index == 0)
+            'then': {
+              'method': 'GET',
+              'url': '/search-detail',
+              'then': {
+                'method': 'GET',
+                'url': '/search-detail-2',
+                'response': {
+                  'listPath': 'list',
+                  'fields': {'id': 'id', 'name': 'name'},
+                },
+              },
+            },
+        });
+      }
+      expect(
+        () => parsePlatformApiMap(_sample(calls: calls)),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('步'),
           ),
         ),
       );

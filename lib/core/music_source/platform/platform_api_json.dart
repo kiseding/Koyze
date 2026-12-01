@@ -5,13 +5,26 @@
 /// * `data.lists` —— 逐层取对象字段；
 /// * `Singers[].name` —— `[]` 表示「这一层是数组，逐项取后面的路径」，
 ///   多个结果拼成 `A/B`（歌手列表），空值自动丢掉；
-/// * `data.info[0]` —— 方括号里是数字时取指定下标。
+/// * `data.info[0]` —— 方括号里是数字时取指定下标；
+/// * `data.name || data.title` —— 候选路径，按顺序取第一个非空值。
 ///
 /// 只认识对象与数组，不认识 JSONPath 的过滤、通配等语法：接口目录里没用到，
 /// 多支持一种语法就多一处要解释的行为。
 library;
 
+import 'dart:convert';
+
 final RegExp _segmentPattern = RegExp(r'^(.*?)\[(\d*)\]$');
+
+/// 把 `a.b || c.d` 拆成候选路径。单个路径原样返回。
+List<String> splitPlatformApiPaths(String path) {
+  final parts = path
+      .split('||')
+      .map((item) => item.trim())
+      .where((item) => item.isNotEmpty)
+      .toList(growable: false);
+  return parts.isEmpty ? const [''] : parts;
+}
 
 /// 取出一组值（数组路径会展开成多个）。
 List<Object?> readPlatformApiValues(Object? root, String path) {
@@ -78,12 +91,49 @@ String readPlatformApiString(Object? root, String path) {
   return parts.join('/');
 }
 
+/// 按候选路径依次尝试，返回第一个非空文本。
+///
+/// 字段映射允许 `a.b || a.c`：接口改版把 `name` 换成 `title` 时，旧路径先命中
+/// 就继续用，两个都没有才当缺失——比整行消失好查。
+String readPlatformApiStringAny(Object? root, String path) {
+  for (final candidate in splitPlatformApiPaths(path)) {
+    final text = readPlatformApiString(root, candidate);
+    if (text.isNotEmpty) return text;
+  }
+  return '';
+}
+
 /// 路径指向的第一个原始值（保留数字类型，用于时长）。
 Object? readPlatformApiFirst(Object? root, String path) {
   for (final value in readPlatformApiValues(root, path)) {
     if (value != null) return value;
   }
   return null;
+}
+
+/// 候选路径版本：逐条尝试，返回第一个取到的原始值。
+Object? readPlatformApiFirstAny(Object? root, String path) {
+  for (final candidate in splitPlatformApiPaths(path)) {
+    final value = readPlatformApiFirst(root, candidate);
+    if (value != null) return value;
+  }
+  return null;
+}
+
+/// 解 Base64 文本（支持 URL-safe 变体与省略的补位）。
+///
+/// 只做解码，不做猜测：解不出来就返回 null，让调用方把歌词当缺失处理。
+String? decodePlatformApiBase64(String raw) {
+  var text = raw.trim().replaceAll(RegExp(r'\s+'), '');
+  if (text.isEmpty) return null;
+  text = text.replaceAll('-', '+').replaceAll('_', '/');
+  final remainder = text.length % 4;
+  if (remainder > 0) text = text.padRight(text.length + 4 - remainder, '=');
+  try {
+    return utf8.decode(base64.decode(text), allowMalformed: true);
+  } on FormatException {
+    return null;
+  }
 }
 
 String platformApiScalarToString(Object? value) {

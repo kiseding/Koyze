@@ -56,6 +56,8 @@ import 'settings_search_layer.dart';
 import 'settings_section_card.dart';
 import 'package:koyze/core/widgets/koyze_modal.dart';
 import '../../../core/music_source/platform/imported_platform_store.dart';
+import '../../../core/music_source/platform/platform_api_override_store.dart';
+import 'platform_override_provider.dart';
 
 const double settingsOptionMaxWidth = 340;
 
@@ -146,6 +148,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
+    // 酷狗改名后，本页的「默认搜索平台」等文案要跟着换。
+    ref.watch(platformApiOverridesProvider);
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final isLandscapeShell = RootShellLayout.usesSideNavigationOf(context);
     final sections = _buildSections(context, ref, s);
@@ -2264,7 +2268,8 @@ String platformDisplayName(String id, {Locale? locale}) {
     case 'wy':
       return en ? 'NetEase' : '网易云';
     case 'kg':
-      return en ? 'Kugou' : '酷狗';
+      return PlatformApiOverrideRegistry.shortName('kg') ??
+          (en ? 'Kugou' : '酷狗');
     case 'local':
       return en ? 'Local' : '本地';
     case 'favorites':

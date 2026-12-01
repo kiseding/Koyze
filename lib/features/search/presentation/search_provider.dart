@@ -9,6 +9,7 @@ import '../../custom_source/presentation/custom_source_provider.dart';
 import '../../local_music/presentation/local_music_provider.dart';
 import '../../local_music/presentation/scrape_provider.dart';
 import '../../settings/presentation/imported_platform_provider.dart';
+import '../../settings/presentation/platform_override_provider.dart';
 import '../../settings/presentation/settings_provider.dart';
 import '../../playlist/presentation/playlist_provider.dart';
 import '../../nas/domain/nas_kind.dart';
@@ -20,6 +21,7 @@ import '../domain/local_song_search.dart';
 import '../../../core/logging/app_log.dart';
 import '../../../core/music_source/platform/built_in_source_manager.dart';
 import '../../../core/music_source/platform/configured_platform.dart';
+import '../../../core/music_source/platform/platform_api_override_store.dart';
 import '../../../core/music_source/platform/tx_source.dart';
 
 final musicSourceServiceProvider = Provider<MusicSourceService>((ref) {
@@ -28,6 +30,8 @@ final musicSourceServiceProvider = Provider<MusicSourceService>((ref) {
   // 导入的平台与内置平台一样，都是元数据源。导入/删除后这个 Provider 会
   // 重建，搜索立刻看到新的平台集合。
   final importedPlatforms = ref.watch(importedPlatformsProvider);
+  // 酷狗的本地补丁会改变地址与名称；保存后同样重建，避免继续用旧配置。
+  ref.watch(platformApiOverridesProvider);
   final nasServices = {
     for (final kind in NasKind.values)
       kind: ref.watch(nasServiceProvider(kind)),
@@ -61,12 +65,17 @@ class SearchSourceItem {
 // 所有自建音乐服务器对外只有一条 NAS，未连接时搜索会回退到全网。
 final allSearchSourcesProvider = Provider<List<SearchSourceItem>>((ref) {
   final imported = ref.watch(importedPlatformsProvider);
+  // 酷狗改名后，搜索来源胶囊与默认平台选择器要跟着换文案。
+  ref.watch(platformApiOverridesProvider);
   return [
     SearchSourceItem(id: 'all', name: '全网'),
     SearchSourceItem(id: 'tx', name: 'QQ'),
     SearchSourceItem(id: 'kw', name: '酷我'),
     SearchSourceItem(id: 'wy', name: '网易'),
-    SearchSourceItem(id: 'kg', name: '酷狗'),
+    SearchSourceItem(
+      id: 'kg',
+      name: PlatformApiOverrideRegistry.shortName('kg') ?? '酷狗',
+    ),
     for (final platform in imported)
       SearchSourceItem(
         id: platform.id,

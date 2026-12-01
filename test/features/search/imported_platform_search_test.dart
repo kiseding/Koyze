@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
+import 'package:koyze/core/music_source/platform/platform_api_edit.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
+import 'package:koyze/core/music_source/platform/platform_api_override_store.dart';
 import 'package:koyze/features/nas/domain/nas_url.dart';
 import 'package:koyze/features/search/presentation/search_provider.dart';
 
@@ -29,8 +31,14 @@ ImportedPlatform _imported() => ImportedPlatform(
 );
 
 void main() {
-  setUp(ImportedPlatformRegistry.clearForTesting);
-  tearDown(ImportedPlatformRegistry.clearForTesting);
+  setUp(() {
+    ImportedPlatformRegistry.clearForTesting();
+    PlatformApiOverrideRegistry.clearForTesting();
+  });
+  tearDown(() {
+    ImportedPlatformRegistry.clearForTesting();
+    PlatformApiOverrideRegistry.clearForTesting();
+  });
 
   test('未导入时导入平台的 id 不被接受', () {
     expect(canonicalSearchPlatform('migu'), 'tx');
@@ -51,6 +59,22 @@ void main() {
     final ids = sources.map((source) => source.id).toList();
     expect(ids.indexOf('migu'), greaterThan(ids.indexOf('kg')));
     expect(ids.indexOf('migu'), lessThan(ids.indexOf('local')));
+  });
+
+  test('酷狗改名后，搜索来源胶囊跟着换', () {
+    PlatformApiOverrideRegistry.hydrate([
+      PlatformApiOverride(
+        platformId: 'kg',
+        shortName: '酷狗A',
+        updatedAt: DateTime(2026, 12, 1),
+      ),
+    ]);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final sources = container.read(allSearchSourcesProvider);
+    final kg = sources.firstWhere((source) => source.id == 'kg');
+    expect(kg.name, '酷狗A');
   });
 
   test('导入后默认搜索平台与上次选择都能保留该 id', () {

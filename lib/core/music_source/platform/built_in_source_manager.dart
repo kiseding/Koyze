@@ -4,6 +4,7 @@ import 'configured_platform.dart';
 import 'music_platform.dart';
 import 'kg_source.dart';
 import 'kw_source.dart';
+import 'platform_api_override_store.dart';
 import 'tx_source.dart';
 import 'wy_source.dart';
 
@@ -11,11 +12,13 @@ class BuiltInSourceManager {
   final Map<String, MusicPlatform> _platforms = {};
 
   /// 四家内置平台。搜索服务在构造时会在这个列表后面接上导入的平台。
+  /// 酷狗读取本地补丁后的配置，改名或改地址后无需重启即可生效；这个
+  /// 列表由搜索服务在补丁变化时重建。
   static List<MusicPlatform> builtInPlatforms() => [
     KwSource(),
     TxSource(),
     WySource(),
-    KgSource(),
+    KgSource(api: effectiveBuiltInPlatformApi('kg')),
   ];
 
   BuiltInSourceManager({List<MusicPlatform>? platforms}) {

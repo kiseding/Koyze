@@ -16,6 +16,7 @@ import 'package:koyze/core/monitoring/monitoring_service.dart';
 import 'package:koyze/core/performance/low_memory.dart';
 import 'package:koyze/core/network/music_source_service.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
+import 'package:koyze/core/music_source/platform/platform_api_override_store.dart';
 import 'package:koyze/core/storage/cache_maintenance_service.dart';
 import 'package:koyze/core/storage/portable_mode.dart';
 import 'package:koyze/core/widgets/artwork_disk_cache.dart';
@@ -124,6 +125,12 @@ Future<void> _bootstrapUnsafe(
   ImportedPlatformRegistry.hydrate(
     decodeImportedPlatforms(
       preferences.getString(ImportedPlatformStore.storageKey),
+    ),
+  );
+  // 内置平台的本地补丁同理：酷狗源构造时立刻要读，不能等 Provider 起来。
+  PlatformApiOverrideRegistry.hydrate(
+    decodePlatformApiOverrides(
+      preferences.getString(PlatformApiOverrideStore.storageKey),
     ),
   );
   // Establish stable anonymous identity before any later sync integration.

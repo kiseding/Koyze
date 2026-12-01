@@ -3564,14 +3564,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get platformApisSubtitle => '内置平台的请求，也能导入新的';
 
   @override
-  String get platformApiIntro =>
-      '这里列的是内置平台与导入平台实际发出的请求。地址、参数、请求头与响应字段来自同一份接口配置；整份配置可以复制成 JSON，也能从文件或链接导入新平台。';
-
-  @override
-  String get platformApiReadOnly =>
-      '内置接口由应用固定使用。导入的平台可以查看、删除，修改请重新导入；只支持明文 HTTPS 请求，加密接口无法导入。';
-
-  @override
   String get platformApiCopyAll => '复制全部';
 
   @override
@@ -3675,4 +3667,74 @@ class AppLocalizationsZh extends AppLocalizations {
   String platformApiDeleteFailed(String reason) {
     return '删除失败：$reason';
   }
+
+  @override
+  String get platformApiEdit => '编辑接口';
+
+  @override
+  String platformApiEditHint(String name) {
+    return '可改「$name」的名称，以及每条接口的名称、方法、地址、参数、请求体、请求头与超时。响应解析仍由应用内置的解析器负责。';
+  }
+
+  @override
+  String get platformApiEditName => '平台名称';
+
+  @override
+  String get platformApiEditShortName => '短名';
+
+  @override
+  String get platformApiEditShortNameHint => '搜索来源里显示的名字，最多 16 字';
+
+  @override
+  String get platformApiEditCallName => '接口名称';
+
+  @override
+  String get platformApiEditMethod => '方法';
+
+  @override
+  String get platformApiEditUrl => '地址';
+
+  @override
+  String get platformApiEditQuery => '参数（JSON）';
+
+  @override
+  String get platformApiEditBody => '请求体（JSON）';
+
+  @override
+  String get platformApiEditHeaders => '请求头（JSON）';
+
+  @override
+  String get platformApiEditTimeout => '超时（秒）';
+
+  @override
+  String platformApiEditSaveDone(String name) {
+    return '已保存「$name」的接口';
+  }
+
+  @override
+  String platformApiEditSaveFailed(String reason) {
+    return '保存失败：$reason';
+  }
+
+  @override
+  String get platformApiEditReset => '恢复默认接口';
+
+  @override
+  String platformApiEditResetConfirm(String name) {
+    return '将丢弃对「$name」的全部修改，恢复成应用内置的接口。';
+  }
+
+  @override
+  String get platformApiEditResetDone => '已恢复默认接口';
+
+  @override
+  String get platformApiEditModified => '已修改';
+
+  @override
+  String platformApiEditInvalidJson(String field) {
+    return '「$field」必须是 JSON 对象';
+  }
+
+  @override
+  String get platformApiEditOpenCall => '编辑这个接口';
 }

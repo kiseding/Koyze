@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../core/music_source/platform/imported_platform_store.dart';
+import '../core/music_source/platform/platform_api_override_store.dart';
 import '../features/settings/domain/terms_section.dart';
 import '../features/settings/presentation/settings_provider.dart';
 import 'generated/app_localizations.dart';
@@ -904,12 +905,16 @@ class S {
     AppLanguage.en => 'English',
   };
 
+  /// 酷狗改过名时用它的短名；排行榜标签与播放页都只有一行位置。
+  String get _kugouName =>
+      PlatformApiOverrideRegistry.shortName('kg') ?? (en ? 'Kugou' : '酷狗音乐');
+
   String platformName(String id) => switch (id) {
     'qq' => en ? 'QQ Music' : 'QQ音乐',
     'tx' => en ? 'QQ Music' : 'QQ音乐',
     'kw' => en ? 'Kuwo' : '酷我音乐',
     'wy' => en ? 'NetEase' : '网易云',
-    'kg' => en ? 'Kugou' : '酷狗音乐',
+    'kg' => _kugouName,
     _ => ImportedPlatformRegistry.displayName(id) ?? otherPlatform,
   };
 
@@ -917,7 +922,7 @@ class S {
     'tx' => en ? 'QQ Music' : 'QQ音乐',
     'kw' => en ? 'Kuwo' : '酷我音乐',
     'wy' => en ? 'NetEase' : '网易云音乐',
-    'kg' => en ? 'Kugou' : '酷狗音乐',
+    'kg' => _kugouName,
     'mg' => en ? 'Migu' : '咪咕音乐',
     'local' => localMusic,
     'subsonic' || 'emby' || 'jellyfin' || 'plex' || 'audiostation' => 'NAS',
@@ -1277,8 +1282,6 @@ class S {
   // ---- 平台接口 ----
   String get platformApis => _l10n.platformApis;
   String get platformApisSubtitle => _l10n.platformApisSubtitle;
-  String get platformApiIntro => _l10n.platformApiIntro;
-  String get platformApiReadOnly => _l10n.platformApiReadOnly;
   String get platformApiCopyAll => _l10n.platformApiCopyAll;
   String get platformApiCopyCall => _l10n.platformApiCopyCall;
   String get platformApiCopied => _l10n.platformApiCopied;
@@ -1314,6 +1317,30 @@ class S {
       _l10n.platformApiDeleteDone(name);
   String platformApiDeleteFailed(String reason) =>
       _l10n.platformApiDeleteFailed(reason);
+  String get platformApiEdit => _l10n.platformApiEdit;
+  String platformApiEditHint(String name) => _l10n.platformApiEditHint(name);
+  String get platformApiEditName => _l10n.platformApiEditName;
+  String get platformApiEditShortName => _l10n.platformApiEditShortName;
+  String get platformApiEditShortNameHint => _l10n.platformApiEditShortNameHint;
+  String get platformApiEditCallName => _l10n.platformApiEditCallName;
+  String get platformApiEditMethod => _l10n.platformApiEditMethod;
+  String get platformApiEditUrl => _l10n.platformApiEditUrl;
+  String get platformApiEditQuery => _l10n.platformApiEditQuery;
+  String get platformApiEditBody => _l10n.platformApiEditBody;
+  String get platformApiEditHeaders => _l10n.platformApiEditHeaders;
+  String get platformApiEditTimeout => _l10n.platformApiEditTimeout;
+  String platformApiEditSaveDone(String name) =>
+      _l10n.platformApiEditSaveDone(name);
+  String platformApiEditSaveFailed(String reason) =>
+      _l10n.platformApiEditSaveFailed(reason);
+  String get platformApiEditReset => _l10n.platformApiEditReset;
+  String platformApiEditResetConfirm(String name) =>
+      _l10n.platformApiEditResetConfirm(name);
+  String get platformApiEditResetDone => _l10n.platformApiEditResetDone;
+  String get platformApiEditModified => _l10n.platformApiEditModified;
+  String platformApiEditInvalidJson(String field) =>
+      _l10n.platformApiEditInvalidJson(field);
+  String get platformApiEditOpenCall => _l10n.platformApiEditOpenCall;
 }
 
 /// Maps a runtime message produced by the audio layer (currently Chinese,

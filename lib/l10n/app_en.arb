@@ -1913,8 +1913,6 @@
   "matchingTrack": "Matching a source…",
   "platformApis": "Platform APIs",
   "platformApisSubtitle": "Built-in requests, plus platforms you import",
-  "platformApiIntro": "These are the platform requests the app actually sends. URLs, parameters, headers and response fields come from one shared configuration. Any platform can be copied as JSON, and a new platform can be imported from a file or link.",
-  "platformApiReadOnly": "Built-in endpoints are fixed. Imported platforms can be viewed and removed; to change one, import it again. Only plain HTTPS requests work — encrypted endpoints cannot be imported.",
   "platformApiCopyAll": "Copy all",
   "platformApiCopyCall": "Copy endpoint",
   "platformApiCopied": "Copied to clipboard",
@@ -2006,5 +2004,60 @@
         "type": "String"
       }
     }
-  }
+  },
+  "platformApiEdit": "Edit endpoints",
+  "platformApiEditHint": "Rename {name}, and edit each endpoint's name, method, URL, query, body, headers and timeout. Responses are still parsed by the built-in parser.",
+  "@platformApiEditHint": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "platformApiEditName": "Platform name",
+  "platformApiEditShortName": "Short name",
+  "platformApiEditShortNameHint": "Shown in the search source chip, up to 16 characters",
+  "platformApiEditCallName": "Endpoint name",
+  "platformApiEditMethod": "Method",
+  "platformApiEditUrl": "URL",
+  "platformApiEditQuery": "Query (JSON)",
+  "platformApiEditBody": "Body (JSON)",
+  "platformApiEditHeaders": "Headers (JSON)",
+  "platformApiEditTimeout": "Timeout (seconds)",
+  "platformApiEditSaveDone": "Saved endpoints for {name}",
+  "@platformApiEditSaveDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "platformApiEditSaveFailed": "Save failed: {reason}",
+  "@platformApiEditSaveFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "platformApiEditReset": "Restore default endpoints",
+  "platformApiEditResetConfirm": "Discard every change to {name} and restore the built-in endpoints.",
+  "@platformApiEditResetConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "platformApiEditResetDone": "Default endpoints restored",
+  "platformApiEditModified": "Modified",
+  "platformApiEditInvalidJson": "{field} must be a JSON object",
+  "@platformApiEditInvalidJson": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "platformApiEditOpenCall": "Edit this endpoint"
 }

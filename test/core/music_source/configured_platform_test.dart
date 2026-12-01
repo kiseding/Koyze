@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -189,6 +190,198 @@ void main() {
     final items = await _platform(adapter).search('x');
     expect(items.map((item) => item.name), ['有歌名']);
   });
+
+  group('多步请求与响应解码', () {
+    test('两步搜索：先取 token，再拿 token 查详情', () async {
+      final adapter = _QueueAdapter([
+        _FakeResponse('{"data":{"token":"tk-1"}}'),
+        _FakeResponse(
+          '{"result":{"list":[{"sid":"9","sname":"晴天","singer":"周杰伦"}]}}',
+        ),
+      ]);
+      final platform = _platformWith(_queueApi([_chainSearchCall()]), adapter);
+      final items = await platform.search('晴天');
+
+      expect(items, hasLength(1));
+      expect(items.single.id, '9');
+      expect(items.single.name, '晴天');
+      expect(items.single.platform, 'demo2');
+
+      expect(adapter.requests, hasLength(2));
+      expect(adapter.requests.first.uri.path, '/find');
+      expect(adapter.requests.first.uri.queryParameters['kw'], '晴天');
+      expect(adapter.requests.last.uri.path, '/detail');
+      expect(adapter.requests.last.uri.queryParameters['token'], 'tk-1');
+      expect(adapter.requests.last.uri.queryParameters['kw'], '晴天');
+    });
+
+    test('上一步的值可以从响应头里取', () async {
+      final adapter = _QueueAdapter([
+        _FakeResponse('{"ok":true}', headers: {'X-Lyric-Token': 'tk-9'}),
+        _FakeResponse(
+          '[00:00.00]故事的小黄花',
+          contentType: 'text/plain; charset=utf-8',
+        ),
+      ]);
+      final platform = _platformWith(
+        _queueApi([_minimalSearchCall(), _lyricChainCall()]),
+        adapter,
+      );
+
+      expect(await platform.getLyric(_music()), '[00:00.00]故事的小黄花');
+      expect(
+        adapter.requests.last.uri.toString(),
+        'https://api.example.com/lyric?t=tk-9',
+      );
+    });
+
+    test('base64 歌词自动解码', () async {
+      final adapter = _QueueAdapter([
+        _FakeResponse(
+          base64.encode(utf8.encode('[00:00.00]解码后的歌词')),
+          contentType: 'text/plain; charset=utf-8',
+        ),
+      ]);
+      final platform = _platformWith(
+        _queueApi([_minimalSearchCall(), _lyricChainCall(decode: 'base64')]),
+        adapter,
+      );
+
+      expect(await platform.getLyric(_music()), '[00:00.00]解码后的歌词');
+      expect(adapter.requests.last.uri.queryParameters['id'], '101');
+    });
+
+    test('字段候选路径按顺序回退', () async {
+      final adapter = _QueueAdapter([
+        _FakeResponse('{"data":{"songs":[{"id":1,"title":"只有备选字段"}]}}'),
+      ]);
+      final platform = _platformWith(
+        _queueApi([_minimalSearchCall(), _fallbackCall()]),
+        adapter,
+      );
+      final items = await platform.getLeaderboardSongs('r1');
+
+      expect(items.single.name, '只有备选字段');
+    });
+  });
+}
+
+PlatformApi _queueApi(List<Map<String, dynamic>> calls) => parsePlatformApiMap({
+  'platform': 'demo2',
+  'name': '示例平台',
+  'shortName': '示例',
+  'baseUrl': 'https://api.example.com',
+  'calls': calls,
+});
+
+Map<String, dynamic> _minimalSearchCall() => {
+  'id': 'search',
+  'label': '搜索',
+  'method': 'GET',
+  'url': '/search',
+  'query': {'kw': '{keyword}'},
+  'response': {
+    'listPath': 'data.songs',
+    'fields': {'id': 'id', 'name': 'name'},
+  },
+};
+
+ConfiguredPlatform _platformWith(PlatformApi api, _QueueAdapter adapter) {
+  final dio = Dio()..httpClientAdapter = adapter;
+  return ConfiguredPlatform(api: api, dio: dio);
+}
+
+Map<String, dynamic> _chainSearchCall() => {
+  'id': 'search',
+  'label': '搜索',
+  'method': 'GET',
+  'url': '/find',
+  'query': {'kw': '{keyword}'},
+  'extract': {'token': 'data.token'},
+  'then': {
+    'method': 'GET',
+    'url': '/detail',
+    'query': {'token': '{token}', 'kw': '{keyword}'},
+    'response': {
+      'listPath': 'result.list',
+      'fields': {'id': 'sid', 'name': 'sname', 'singer': 'singer'},
+    },
+  },
+};
+
+Map<String, dynamic> _lyricChainCall({String? decode}) {
+  final plain = decode != null;
+  return {
+    'id': 'lyric',
+    'label': '歌词',
+    'method': 'GET',
+    'url': plain ? '/lyric' : '/token',
+    if (plain) 'query': {'id': '{songId}'},
+    'responseType': plain ? 'text' : 'json',
+    if (plain) 'decode': decode,
+    if (!plain) 'extract': {'lyricToken': '@header.X-Lyric-Token'},
+    if (!plain)
+      'then': {
+        'method': 'GET',
+        'url': '/lyric?t={lyricToken}',
+        'responseType': 'text',
+      },
+  };
+}
+
+Map<String, dynamic> _fallbackCall() => {
+  'id': 'rankSongs',
+  'label': '榜单曲目',
+  'method': 'GET',
+  'url': '/rank',
+  'response': {
+    'listPath': 'data.songs',
+    'fields': {
+      'id': 'id',
+      'name': ['title', 'name'],
+    },
+  },
+};
+
+class _FakeResponse {
+  const _FakeResponse(
+    this.body, {
+    this.headers = const {},
+    this.contentType = 'application/json; charset=utf-8',
+  });
+
+  final String body;
+  final Map<String, String> headers;
+  final String contentType;
+}
+
+class _QueueAdapter implements HttpClientAdapter {
+  _QueueAdapter(this.responses);
+
+  final List<_FakeResponse> responses;
+  final List<RequestOptions> requests = [];
+  var _index = 0;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    final item = responses[_index++];
+    return ResponseBody.fromString(
+      item.body,
+      200,
+      headers: {
+        Headers.contentTypeHeader: [item.contentType],
+        for (final entry in item.headers.entries) entry.key: [entry.value],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
 
 MusicItem _music() => MusicItem(

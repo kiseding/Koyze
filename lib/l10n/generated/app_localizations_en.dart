@@ -3656,14 +3656,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Built-in requests, plus platforms you import';
 
   @override
-  String get platformApiIntro =>
-      'These are the platform requests the app actually sends. URLs, parameters, headers and response fields come from one shared configuration. Any platform can be copied as JSON, and a new platform can be imported from a file or link.';
-
-  @override
-  String get platformApiReadOnly =>
-      'Built-in endpoints are fixed. Imported platforms can be viewed and removed; to change one, import it again. Only plain HTTPS requests work — encrypted endpoints cannot be imported.';
-
-  @override
   String get platformApiCopyAll => 'Copy all';
 
   @override
@@ -3770,4 +3762,75 @@ class AppLocalizationsEn extends AppLocalizations {
   String platformApiDeleteFailed(String reason) {
     return 'Remove failed: $reason';
   }
+
+  @override
+  String get platformApiEdit => 'Edit endpoints';
+
+  @override
+  String platformApiEditHint(String name) {
+    return 'Rename $name, and edit each endpoint\'s name, method, URL, query, body, headers and timeout. Responses are still parsed by the built-in parser.';
+  }
+
+  @override
+  String get platformApiEditName => 'Platform name';
+
+  @override
+  String get platformApiEditShortName => 'Short name';
+
+  @override
+  String get platformApiEditShortNameHint =>
+      'Shown in the search source chip, up to 16 characters';
+
+  @override
+  String get platformApiEditCallName => 'Endpoint name';
+
+  @override
+  String get platformApiEditMethod => 'Method';
+
+  @override
+  String get platformApiEditUrl => 'URL';
+
+  @override
+  String get platformApiEditQuery => 'Query (JSON)';
+
+  @override
+  String get platformApiEditBody => 'Body (JSON)';
+
+  @override
+  String get platformApiEditHeaders => 'Headers (JSON)';
+
+  @override
+  String get platformApiEditTimeout => 'Timeout (seconds)';
+
+  @override
+  String platformApiEditSaveDone(String name) {
+    return 'Saved endpoints for $name';
+  }
+
+  @override
+  String platformApiEditSaveFailed(String reason) {
+    return 'Save failed: $reason';
+  }
+
+  @override
+  String get platformApiEditReset => 'Restore default endpoints';
+
+  @override
+  String platformApiEditResetConfirm(String name) {
+    return 'Discard every change to $name and restore the built-in endpoints.';
+  }
+
+  @override
+  String get platformApiEditResetDone => 'Default endpoints restored';
+
+  @override
+  String get platformApiEditModified => 'Modified';
+
+  @override
+  String platformApiEditInvalidJson(String field) {
+    return '$field must be a JSON object';
+  }
+
+  @override
+  String get platformApiEditOpenCall => 'Edit this endpoint';
 }
