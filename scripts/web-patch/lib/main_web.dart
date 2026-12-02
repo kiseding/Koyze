@@ -194,7 +194,7 @@ void _wirePlaybackResolver(ProviderContainer container, LxAudioHandler handler) 
       // 浏览器里流式播放，片段播完就断，用户体感就是「点了没反应」。
       return await _rejectTrialClip(music, result) ? null : result;
     },
-    fallbackPlatforms: MusicSourceService.fallbackPlatforms,
+    fallbackPlatforms: sourceService.fallbackPlatforms,
     resolveFallbackPlayableUrl:
         (music, {required platform, required preferredQuality}) async {
       final result = await sourceService.resolvePlayableUrl(
