@@ -117,7 +117,13 @@ void main() {
                       platform: 'tx',
                     ),
                   ]),
-                  _StaticLeaderboardPlatform('kw', const []),
+                  _StaticLeaderboardPlatform('kw', const [
+                    LeaderboardCategory(
+                      id: 'kw:test',
+                      name: '酷我测试榜',
+                      platform: 'kw',
+                    ),
+                  ]),
                   _StaticLeaderboardPlatform('wy', const [
                     LeaderboardCategory(
                       id: 'wy:19723756',
@@ -130,7 +136,13 @@ void main() {
                       platform: 'wy',
                     ),
                   ]),
-                  _StaticLeaderboardPlatform('kg', const []),
+                  _StaticLeaderboardPlatform('kg', const [
+                    LeaderboardCategory(
+                      id: 'kg:test',
+                      name: '酷狗测试榜',
+                      platform: 'kg',
+                    ),
+                  ]),
                   for (final platform in imported)
                     ConfiguredPlatform(api: platform.api),
                 ],
@@ -246,13 +258,11 @@ void main() {
   });
 
   testWidgets('第五个平台自动换到第二行，并随整条筛选栏吸顶', (tester) async {
+    addTearDown(ImportedPlatformRegistry.clearForTesting);
     await pumpLeaderboard(tester);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(LeaderboardScreen)),
       listen: false,
-    );
-    final storage = StorageService.forTesting(
-      await SharedPreferences.getInstance(),
     );
     final pill = find.byKey(const ValueKey('platform-tab-qishui'));
     final config = {
