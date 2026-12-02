@@ -234,8 +234,69 @@
               "同一响应还带 track_player 播放信息，但播放地址仍由音源脚本解析，本配置不使用该字段。"
             ]
           }
+        },
+        {
+          "id": "playlistDetail",
+          "label": "歌单详情",
+          "description": "按歌单 id 取歌单名与曲目；公开歌单无需登录，单次 count=50 足够覆盖当前接口上限。",
+          "method": "POST",
+          "url": "https://beta-luna.douyin.com/luna/playlist/detail",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "bodyEncoding": "json",
+          "body": {
+            "playlist_id": "{playlistId}",
+            "count": "{limit}",
+            "cursor": "{cursor}"
+          },
+          "responseType": "json",
+          "timeoutSeconds": 15,
+          "response": {
+            "listPath": "media_resources[].entity.track_wrapper.track",
+            "fields": {
+              "id": "id",
+              "name": "name",
+              "singer": "artists[].name",
+              "album": "album.name",
+              "duration": "duration",
+              "artwork": "album.url_cover.uri",
+              "songmid": "id"
+            },
+            "durationUnit": "milliseconds",
+            "artworkTemplate": "https://p3-luna.douyinpic.com/img/{artwork}~tplv-b829550vbb-resize:500:500.jpg",
+            "notes": [
+              "歌单名在 playlist.title；曲目在 media_resources[].entity.track_wrapper.track。",
+              "count=50 时当前接口会返回完整公开歌单并不再分页；会员或版权受限曲目可能只返回试听元数据。"
+            ]
+          }
         }
-      ]
+      ],
+      "playlist": {
+        "links": [
+          {
+            "hosts": ["music.douyin.com", "qishui.com", "douyin.com"],
+            "idPatterns": [
+              "[?&]playlist_id=(\\d+)",
+              "[?&]list=(\\d+)",
+              "\\/(?:playlist|list)\\/(\\d+)"
+            ]
+          },
+          {
+            "hosts": [],
+            "idPatterns": ["^(\\d{10,})$"]
+          }
+        ],
+        "detail": "playlistDetail",
+        "name": "playlist.title",
+        "paging": {
+          "pageParam": "cursor",
+          "sizeParam": "count",
+          "pageSize": 50,
+          "startPage": 0,
+          "maxPages": 1
+        }
+      }
     },
     {
       "platform": "demo",

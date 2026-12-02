@@ -1,6 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koyze/core/music_source/platform/configured_platform.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 import 'package:koyze/core/music_source/platform/platform_api_json.dart';
 
@@ -40,6 +44,32 @@ const _chartTrack = {
   },
   'duration': 189767,
 };
+
+class _QishuiAdapter implements HttpClientAdapter {
+  _QishuiAdapter(this.body);
+
+  final String body;
+  final List<RequestOptions> requests = [];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    return ResponseBody.fromString(
+      body,
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['application/json; charset=utf-8'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
 
 void main() {
   late String raw;
@@ -201,6 +231,111 @@ void main() {
       cover,
       'https://p3-luna.douyinpic.com/img/tos-cn-i-b829550vbb/cover~tplv-b829550vbb-resize:500:500.jpg',
     );
+  });
+
+  test('汽水声明了可执行的歌单分享链接导入配置', () {
+    final api = parsePlatformApiJson(raw);
+    final playlist = api.playlist;
+
+    expect(playlist, isNotNull);
+    expect(playlist!.detail, 'playlistDetail');
+    expect(playlist.name, 'playlist.title');
+    expect(playlist.paging!.pageParam, 'cursor');
+    expect(playlist.paging!.sizeParam, 'count');
+    expect(playlist.paging!.pageSize, 50);
+    expect(playlist.paging!.startPage, 0);
+    expect(playlist.paging!.maxPages, 1);
+
+    final request = api.resolve('playlistDetail', {
+      'playlistId': '7096700219496368135',
+      'limit': 50,
+      'cursor': 0,
+    });
+    expect(request.method, 'POST');
+    expect(request.uri.scheme, 'https');
+    expect(request.uri.host, 'beta-luna.douyin.com');
+    expect(request.uri.path, '/luna/playlist/detail');
+    expect(request.body['playlist_id'], '7096700219496368135');
+    expect(request.body['count'], 50);
+    expect(request.body['cursor'], 0);
+
+    final map = api.call('playlistDetail')!.response!;
+    expect(map.listPath, 'media_resources[].entity.track_wrapper.track');
+    expect(map.fields['id'], 'id');
+    expect(map.fields['name'], 'name');
+    expect(map.fields['singer'], 'artists[].name');
+    expect(map.fields['album'], 'album.name');
+    expect(map.fields['duration'], 'duration');
+    expect(map.fields['artwork'], 'album.url_cover.uri');
+    expect(map.fields['songmid'], 'id');
+    expect(map.durationUnit, 'milliseconds');
+  });
+
+  test('汽水歌单可完整走过分享链接、请求体与曲目映射链路', () async {
+    final api = parsePlatformApiJson(raw);
+    final adapter = _QishuiAdapter(
+      jsonEncode({
+        'playlist': {'title': '测试歌单'},
+        'media_resources': [
+          {
+            'entity': {
+              'track_wrapper': {
+                'track': {
+                  'id': '6732580534901278722',
+                  'name': 'Hora',
+                  'artists': [
+                    {'name': '红色公园'},
+                  ],
+                  'album': {
+                    'name': 'Nesshou Summer',
+                    'url_cover': {'uri': 'tos-cn-v-2774c002/example'},
+                  },
+                  'duration': 218133,
+                },
+              },
+            },
+          },
+        ],
+      }),
+    );
+    final platform = ConfiguredPlatform(
+      api: api,
+      dio: Dio()..httpClientAdapter = adapter,
+    );
+
+    final result = await platform.importPlaylistFromLink(
+      'https://music.douyin.com/playlist/7096700219496368135',
+    );
+
+    expect(result, isNotNull);
+    expect(result!.platformId, 'qishui');
+    expect(result.playlistId, '7096700219496368135');
+    expect(result.name, '测试歌单');
+    expect(result.songs, hasLength(1));
+    final song = result.songs.single;
+    expect(song.id, '6732580534901278722');
+    expect(song.songmid, '6732580534901278722');
+    expect(song.name, 'Hora');
+    expect(song.singer, '红色公园');
+    expect(song.album, 'Nesshou Summer');
+    expect(song.duration, const Duration(milliseconds: 218133));
+    expect(
+      song.artwork,
+      'https://p3-luna.douyinpic.com/img/tos-cn-v-2774c002/example~tplv-b829550vbb-resize:500:500.jpg',
+    );
+
+    expect(adapter.requests, hasLength(1));
+    final request = adapter.requests.single;
+    expect(request.method, 'POST');
+    expect(request.uri.host, 'beta-luna.douyin.com');
+    expect(request.uri.path, '/luna/playlist/detail');
+    expect(request.data, isA<Map>());
+    final body = (request.data as Map).cast<String, Object?>();
+    expect(body['playlist_id'], '7096700219496368135');
+    expect(body['count'], 50);
+    expect(body['cursor'], 0);
+
+    platform.dispose();
   });
 
   test('汽水声明了歌词接口，按 track_id 取 KRC 文本', () {

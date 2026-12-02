@@ -390,7 +390,7 @@ class S {
   String get platform => _l10n.platform;
   String get importTabLink => _l10n.importTabLink;
   String get importTabFile => _l10n.importTabFile;
-  String get importTabAccount => _l10n.importTabAccount;
+  String get playlistImportNoPlatforms => _l10n.playlistImportNoPlatforms;
   String get importM3uHint => _l10n.importM3uHint;
   String get importM3uPick => _l10n.importM3uPick;
   String get importM3uPickHint => _l10n.importM3uPickHint;
@@ -572,17 +572,6 @@ class S {
   String get clearFailedAction => _l10n.clearFailedAction;
   String get listeningStatsEmpty => _l10n.listeningStatsEmpty;
   String get listeningStatsEmptyHint => _l10n.listeningStatsEmptyHint;
-  String get playlistLoginIntro => _l10n.playlistLoginIntro;
-  String get playlistLoginQrWaiting => _l10n.playlistLoginQrWaiting;
-  String get playlistLoginQrScanned => _l10n.playlistLoginQrScanned;
-  String get playlistLoginQrExpired => _l10n.playlistLoginQrExpired;
-  String playlistLoginQrHint(Object app) => _l10n.playlistLoginQrHint(app);
-  String get playlistLoginCookieIntro => _l10n.playlistLoginCookieIntro;
-  String get playlistLoginCookieField => _l10n.playlistLoginCookieField;
-  String get playlistLoginCookieAction => _l10n.playlistLoginCookieAction;
-  String get playlistLoginUseQr => _l10n.playlistLoginUseQr;
-  String get playlistLoginMyPlaylists => _l10n.playlistLoginMyPlaylists;
-  String get playlistLoginNoPlaylists => _l10n.playlistLoginNoPlaylists;
   String get statsPosterGenerate => _l10n.statsPosterGenerate;
   String get statsPosterTitle => _l10n.statsPosterTitle;
   String get statsPosterPeriodWeek => _l10n.statsPosterPeriodWeek;

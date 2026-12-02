@@ -709,7 +709,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importTabFile => 'File';
 
   @override
-  String get importTabAccount => 'Sign in';
+  String get playlistImportNoPlatforms =>
+      'Import a platform JSON that declares playlist support first';
 
   @override
   String get importM3uHint => 'Choose a text playlist from your device';
@@ -1253,45 +1254,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get listeningStatsEmpty => 'No listening data yet';
-
-  @override
-  String get playlistLoginIntro =>
-      'Scan the code to import your playlists. Credentials stay in secure storage on this device.';
-
-  @override
-  String get playlistLoginQrWaiting => 'Scan this code with the matching app';
-
-  @override
-  String get playlistLoginQrScanned => 'Scanned — please confirm on your phone';
-
-  @override
-  String get playlistLoginQrExpired => 'QR code expired';
-
-  @override
-  String playlistLoginQrHint(Object app) {
-    return 'Open $app to scan';
-  }
-
-  @override
-  String get playlistLoginCookieIntro =>
-      'If QR sign-in fails, fall back to a web cookie: sign in at kuwo.cn and paste the cookie below.';
-
-  @override
-  String get playlistLoginCookieField =>
-      'Paste cookie, e.g. Hm_lvt_xxx=...; kw_token=...';
-
-  @override
-  String get playlistLoginCookieAction => 'Sign in with cookie';
-
-  @override
-  String get playlistLoginUseQr => 'Use QR sign-in';
-
-  @override
-  String get playlistLoginMyPlaylists => 'My playlists';
-
-  @override
-  String get playlistLoginNoPlaylists =>
-      'No playlists found. Add some to your account and try again.';
 
   @override
   String get statsPosterGenerate => 'Listening poster';

@@ -1430,11 +1430,11 @@ abstract class AppLocalizations {
   /// **'File'**
   String get importTabFile;
 
-  /// No description provided for @importTabAccount.
+  /// No description provided for @playlistImportNoPlatforms.
   ///
   /// In en, this message translates to:
-  /// **'Sign in'**
-  String get importTabAccount;
+  /// **'Import a platform JSON that declares playlist support first'**
+  String get playlistImportNoPlatforms;
 
   /// No description provided for @importM3uHint.
   ///
@@ -2491,72 +2491,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No listening data yet'**
   String get listeningStatsEmpty;
-
-  /// No description provided for @playlistLoginIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'Scan the code to import your playlists. Credentials stay in secure storage on this device.'**
-  String get playlistLoginIntro;
-
-  /// No description provided for @playlistLoginQrWaiting.
-  ///
-  /// In en, this message translates to:
-  /// **'Scan this code with the matching app'**
-  String get playlistLoginQrWaiting;
-
-  /// No description provided for @playlistLoginQrScanned.
-  ///
-  /// In en, this message translates to:
-  /// **'Scanned — please confirm on your phone'**
-  String get playlistLoginQrScanned;
-
-  /// No description provided for @playlistLoginQrExpired.
-  ///
-  /// In en, this message translates to:
-  /// **'QR code expired'**
-  String get playlistLoginQrExpired;
-
-  /// No description provided for @playlistLoginQrHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Open {app} to scan'**
-  String playlistLoginQrHint(Object app);
-
-  /// No description provided for @playlistLoginCookieIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'If QR sign-in fails, fall back to a web cookie: sign in at kuwo.cn and paste the cookie below.'**
-  String get playlistLoginCookieIntro;
-
-  /// No description provided for @playlistLoginCookieField.
-  ///
-  /// In en, this message translates to:
-  /// **'Paste cookie, e.g. Hm_lvt_xxx=...; kw_token=...'**
-  String get playlistLoginCookieField;
-
-  /// No description provided for @playlistLoginCookieAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign in with cookie'**
-  String get playlistLoginCookieAction;
-
-  /// No description provided for @playlistLoginUseQr.
-  ///
-  /// In en, this message translates to:
-  /// **'Use QR sign-in'**
-  String get playlistLoginUseQr;
-
-  /// No description provided for @playlistLoginMyPlaylists.
-  ///
-  /// In en, this message translates to:
-  /// **'My playlists'**
-  String get playlistLoginMyPlaylists;
-
-  /// No description provided for @playlistLoginNoPlaylists.
-  ///
-  /// In en, this message translates to:
-  /// **'No playlists found. Add some to your account and try again.'**
-  String get playlistLoginNoPlaylists;
 
   /// No description provided for @statsPosterGenerate.
   ///

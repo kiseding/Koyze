@@ -691,7 +691,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importTabFile => '文件';
 
   @override
-  String get importTabAccount => '登录';
+  String get playlistImportNoPlatforms => '请先导入声明歌单能力的平台 JSON 配置';
 
   @override
   String get importM3uHint => '选择设备上的文本歌单';
@@ -1223,43 +1223,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get listeningStatsEmpty => '暂无播放数据';
-
-  @override
-  String get playlistLoginIntro => '扫码后即可导入你在该平台的歌单。凭据只存系统安全存储，不上传。';
-
-  @override
-  String get playlistLoginQrWaiting => '请用对应 App 扫码登录';
-
-  @override
-  String get playlistLoginQrScanned => '已扫码，请在手机上确认';
-
-  @override
-  String get playlistLoginQrExpired => '二维码已过期';
-
-  @override
-  String playlistLoginQrHint(Object app) {
-    return '打开 $app 扫码';
-  }
-
-  @override
-  String get playlistLoginCookieIntro =>
-      '如果扫码登录失败，可退回网页 Cookie：在 kuwo.cn 登录后复制 Cookie 粘贴到下方。';
-
-  @override
-  String get playlistLoginCookieField =>
-      '粘贴 Cookie，例如 Hm_lvt_xxx=...; kw_token=...';
-
-  @override
-  String get playlistLoginCookieAction => '用 Cookie 登录';
-
-  @override
-  String get playlistLoginUseQr => '改用扫码登录';
-
-  @override
-  String get playlistLoginMyPlaylists => '我的歌单';
-
-  @override
-  String get playlistLoginNoPlaylists => '没读到歌单，确认账号下已有歌单后再试。';
 
   @override
   String get statsPosterGenerate => '生成听歌海报';
