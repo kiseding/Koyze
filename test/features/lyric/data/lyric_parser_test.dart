@@ -184,6 +184,30 @@ void main() {
     expect(lyrics.lines[1].words![1].time, const Duration(milliseconds: 2650));
   });
 
+  test('parseQrc 汽水 KRC 逐字行', () {
+    // 汽水 H5 SEO 返回的真实片段：行首是绝对毫秒与行时长，字标签相对行首。
+    const raw =
+        '[13760,1310]<0,280,0>哎<280,200,0>呀 <480,260,0>慌<740,260,0>啥'
+        '\n[17520,3110]<0,390,0>慌<440,220,0>啥<660,210,0>子<880,390,0>嘛';
+    final lyrics = LyricParser.parseQrc(raw);
+    expect(lyrics.lines.length, 2);
+
+    final first = lyrics.lines.first;
+    expect(first.time, const Duration(milliseconds: 13760));
+    expect(first.text, '哎呀 慌啥');
+    expect(first.hasWordTiming, isTrue);
+    expect(first.words!.length, 4);
+    expect(first.words![0].duration, const Duration(milliseconds: 280));
+    expect(first.words![2].time, const Duration(milliseconds: 14240));
+    // 标签不能漏进歌词正文。
+    expect(first.text.contains('<'), isFalse);
+
+    final second = lyrics.lines[1];
+    expect(second.time, const Duration(milliseconds: 17520));
+    expect(second.text, '慌啥子嘛');
+    expect(second.words!.last.time, const Duration(milliseconds: 18400));
+  });
+
   test('hasWordTiming detects Tencent word tags', () {
     expect(LyricParser.hasWordTiming('[0,5890]A(0,368)B(368,368)'), isTrue);
     expect(LyricParser.hasWordTiming('[00:12.00]plain'), isFalse);

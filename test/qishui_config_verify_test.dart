@@ -202,4 +202,30 @@ void main() {
       'https://p3-luna.douyinpic.com/img/tos-cn-i-b829550vbb/cover~tplv-b829550vbb-resize:500:500.jpg',
     );
   });
+
+  test('汽水声明了歌词接口，按 track_id 取 KRC 文本', () {
+    final api = parsePlatformApiJson(raw);
+    final lyric = api.call('lyric');
+    expect(lyric, isNotNull);
+
+    final req = api.resolveCall(lyric!, {'id': '7707574371884632065'});
+    expect(req.method, 'GET');
+    expect(req.uri.scheme, 'https');
+    expect(req.uri.host, 'beta-luna.douyin.com');
+    expect(req.uri.path, '/luna/h5/seo_track');
+    expect(req.uri.queryParameters['track_id'], '7707574371884632065');
+    expect(req.uri.queryParameters['aid'], '386088');
+    expect(req.uri.queryParameters['device_platform'], 'web');
+
+    final map = lyric.response!;
+    expect(map.fields['lyric'], 'lyric.content');
+
+    const payload = {
+      'lyric': {'type': 'krc', 'content': '[13760,1310]<0,280,0>哎<280,200,0>呀'},
+    };
+    expect(
+      readPlatformApiStringAny(payload, map.fields['lyric']!),
+      '[13760,1310]<0,280,0>哎<280,200,0>呀',
+    );
+  });
 }

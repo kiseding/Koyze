@@ -504,6 +504,24 @@ class LyricParser {
       var time = Duration(milliseconds: startMs) + offset;
       if (time < Duration.zero) time = Duration.zero;
       final textPart = line.substring(tencentMatch.end);
+      // 汽水 KRC：`[起始,时长]<字偏移,字时长,0>字`，字偏移相对行首。
+      // 行首时间戳与腾讯 QRC 相同，先按尖括号标签试一次，避免正文把
+      // `<0,280,0>` 这类标签当成歌词显示出来。
+      final krcWords = _parseKrcWordTags(textPart, lineStart: time - offset);
+      if (krcWords != null) {
+        final words = [
+          for (final w in krcWords)
+            LyricWord(
+              time: w.time + offset,
+              text: w.text,
+              duration: w.duration,
+            ),
+        ];
+        final text = words.map((w) => w.text).join();
+        if (text.trim().isNotEmpty) {
+          return LyricLine(time: time, text: text, words: words);
+        }
+      }
       final wordsRaw = _parseTencentWordTags(textPart);
       if (wordsRaw != null && wordsRaw.isNotEmpty) {
         final words = [
@@ -560,6 +578,36 @@ class LyricParser {
     }
     final text = words.map((w) => w.text).join();
     return LyricLine(time: time, text: text, words: words);
+  }
+
+  /// Parses Qishui KRC word tags: `<offset,dur,0>字`.
+  ///
+  /// offset 是相对行首的毫秒，行首 `[starting_ms,duration_ms]` 已是绝对时间，
+  /// 所以字时间 = 行首 + offset。
+  static List<LyricWord>? _parseKrcWordTags(
+    String body, {
+    required Duration lineStart,
+  }) {
+    final matches = RegExp(
+      r'<(-?\d+),(-?\d+)(?:,-?\d+)?>([^<]*)',
+    ).allMatches(body.replaceAll('\r', '')).toList();
+    if (matches.isEmpty) return null;
+
+    final words = <LyricWord>[];
+    for (final match in matches) {
+      final text = match.group(3) ?? '';
+      if (text.isEmpty) continue;
+      final startMs = int.tryParse(match.group(1) ?? '') ?? 0;
+      final durMs = int.tryParse(match.group(2) ?? '') ?? 0;
+      words.add(
+        LyricWord(
+          time: lineStart + Duration(milliseconds: startMs < 0 ? 0 : startMs),
+          text: text,
+          duration: durMs > 0 ? Duration(milliseconds: durMs) : null,
+        ),
+      );
+    }
+    return words.isEmpty ? null : words;
   }
 
   /// Parses Tencent QRC / Migu MRC word tags: text(start,dur)text2(start2,dur2).

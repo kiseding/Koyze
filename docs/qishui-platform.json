@@ -193,6 +193,34 @@
             "每次返回 50 首，字段结构与网页端歌曲一致。"
           ]
         }
+      },
+      {
+        "id": "lyric",
+        "label": "歌词",
+        "description": "汽水 H5 SEO 曲目接口，按 track_id 返回 KRC 逐字歌词；不需要登录或签名。",
+        "method": "GET",
+        "url": "https://beta-luna.douyin.com/luna/h5/seo_track",
+        "headers": {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+        },
+        "query": {
+          "track_id": "{id}",
+          "aid": "386088",
+          "device_platform": "web"
+        },
+        "responseType": "json",
+        "timeoutSeconds": 15,
+        "response": {
+          "listPath": "",
+          "fields": {
+            "lyric": "lyric.content"
+          },
+          "notes": [
+            "lyric.type 为 krc：每行 `[起始毫秒,时长]<字偏移,字时长,0>字`，字偏移相对行首；客户端解析器已按 KRC 处理。",
+            "纯音乐或版权受限曲目可能没有 lyric.content，此时会回退到跨平台歌词匹配。",
+            "同一响应还带 track_player 播放信息，但播放地址仍由音源脚本解析，本配置不使用该字段。"
+          ]
+        }
       }
     ]
   }
