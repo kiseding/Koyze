@@ -425,7 +425,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
               ),
               const SizedBox(height: 10),
               if (_platformsOf(sections).length >= 2)
-                _platformTabsRow(
+                _platformTabsGrid(
                   context,
                   platforms: _platformsOf(sections),
                   counts: _chartCountByPlatform(sections),
@@ -990,14 +990,14 @@ class _TilePlayButton extends ConsumerWidget {
   }
 }
 
-/// 一排平台胶囊，选中那颗就是当前平台。
+/// 平台胶囊按四列排列，平台增多时自动增加行数。
 ///
 /// 数量写进胶囊里（`QQ音乐 8`），所以页面不再需要「8 个榜单」那行摘要，
-/// 也不再需要在列表里重复一遍分组标题。
+/// 也不再需要在列表里重复一遍分组标题。末行保留空列，不拉宽剩余胶囊。
 ///
 /// 顶层函数而不是 `_LeaderboardScreenState` 的方法：吸顶头
 /// （[_PlatformTabsHeader]）要在一个没有 state 引用的地方重建这排胶囊。
-Widget _platformTabsRow(
+Widget _platformTabsGrid(
   BuildContext context, {
   required List<String> platforms,
   required Map<String, int> counts,
@@ -1005,24 +1005,49 @@ Widget _platformTabsRow(
   required ValueChanged<String> onSelect,
   bool dense = false,
 }) {
-  return Row(
-    children: [
-      for (var index = 0; index < platforms.length; index++) ...[
-        if (index > 0) const SizedBox(width: 6),
-        // 等分而不是按内容宽：四颗在 360dp 上也放得下，不需要横向滑动。
-        Expanded(
-          child: _PlatformTab(
-            key: ValueKey('platform-tab-${platforms[index]}'),
-            platform: platforms[index],
-            label: S.of(context).platformName(platforms[index]),
-            count: counts[platforms[index]] ?? 0,
-            selected: selected == platforms[index],
-            dense: dense,
-            onTap: () => onSelect(platforms[index]),
-          ),
-        ),
-      ],
-    ],
+  const columns = 4;
+  const spacing = 6.0;
+  final rowCount = (platforms.length + columns - 1) ~/ columns;
+
+  return LayoutBuilder(
+    builder: (context, constraints) {
+      final cellWidth =
+          (constraints.maxWidth - spacing * (columns - 1)) / columns;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var row = 0; row < rowCount; row++) ...[
+            if (row > 0) const SizedBox(height: spacing),
+            Row(
+              children: [
+                for (var column = 0; column < columns; column++) ...[
+                  if (column > 0) const SizedBox(width: spacing),
+                  SizedBox(
+                    width: cellWidth,
+                    child: () {
+                      final index = row * columns + column;
+                      if (index >= platforms.length) {
+                        return const SizedBox.shrink();
+                      }
+                      final platform = platforms[index];
+                      return _PlatformTab(
+                        key: ValueKey('platform-tab-$platform'),
+                        platform: platform,
+                        label: S.of(context).platformName(platform),
+                        count: counts[platform] ?? 0,
+                        selected: selected == platform,
+                        dense: dense,
+                        onTap: () => onSelect(platform),
+                      );
+                    }(),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      );
+    },
   );
 }
 
@@ -1237,12 +1262,17 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
   final ValueChanged<String> onSelect;
 
   static const double _stripHeight = 34;
-  // 根 Tab 模式下有 6 点伸入顶栏，露出来的上下留白各为 8。
+  static const double _rowSpacing = 6;
+  // 根 Tab 模式下有 6 点伸入顶栏，第一行露出的上下留白各为 8。
   static const EdgeInsets _stripPadding = EdgeInsets.fromLTRB(20, 14, 20, 8);
+
+  int get _rowCount => (platforms.length + 3) ~/ 4;
+  double get _tabsHeight =>
+      _rowCount * _stripHeight + (_rowCount - 1) * _rowSpacing;
 
   @override
   double get minExtent =>
-      topInset - tabOverlap + _stripHeight + _stripPadding.vertical;
+      topInset - tabOverlap + _tabsHeight + _stripPadding.vertical;
 
   @override
   double get maxExtent => minExtent;
@@ -1257,7 +1287,7 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
       children: [
         SizedBox(height: topInset - tabOverlap),
         SizedBox(
-          height: _stripHeight + _stripPadding.vertical,
+          height: _tabsHeight + _stripPadding.vertical,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -1268,7 +1298,7 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
               ),
               Padding(
                 padding: _stripPadding,
-                child: _platformTabsRow(
+                child: _platformTabsGrid(
                   context,
                   platforms: platforms,
                   counts: counts,

@@ -224,6 +224,16 @@ void main() {
       findsOneWidget,
     );
     expect(find.descendant(of: pill, matching: find.text('2')), findsOneWidget);
+
+    final firstRow = [
+      for (final platform in ['tx', 'kw', 'wy', 'kg'])
+        tester.getRect(find.byKey(ValueKey('platform-tab-$platform'))),
+    ];
+    final fifth = tester.getRect(pill);
+    expect(firstRow.map((rect) => rect.top).toSet(), hasLength(1));
+    expect(fifth.top, greaterThan(firstRow.first.bottom));
+    expect(fifth.width, closeTo(firstRow.first.width, 0.01));
+
     await tester.tap(pill);
     await tester.pumpAndSettle();
     expect(find.text('示例日榜'), findsOneWidget);
@@ -233,6 +243,73 @@ void main() {
     await tester.pumpAndSettle();
     expect(pill, findsNothing);
     expect(find.text('示例日榜'), findsNothing);
+  });
+
+  testWidgets('第五个平台自动换到第二行，并随整条筛选栏吸顶', (tester) async {
+    await pumpLeaderboard(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(LeaderboardScreen)),
+      listen: false,
+    );
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
+    final pill = find.byKey(const ValueKey('platform-tab-qishui'));
+    final config = {
+      'platform': 'qishui',
+      'name': '汽水音乐',
+      'shortName': '汽水',
+      'baseUrl': 'https://api.example.com',
+      'calls': [
+        {
+          'id': 'search',
+          'method': 'GET',
+          'url': '/search',
+          'query': {'q': '{keyword}'},
+          'response': {
+            'listPath': 'data.songs',
+            'fields': {'id': 'id', 'name': 'name'},
+          },
+        },
+      ],
+      'leaderboards': [
+        {'id': 'daily', 'name': '汽水日榜'},
+      ],
+    };
+    await container
+        .read(importedPlatformStoreProvider)
+        .importJson(jsonEncode(config), source: 'file');
+    container.read(importedPlatformsProvider.notifier).reload();
+    await tester.pumpAndSettle();
+
+    final firstRow = [
+      for (final platform in ['tx', 'kw', 'wy', 'kg'])
+        tester.getRect(find.byKey(ValueKey('platform-tab-$platform'))),
+    ];
+    var fifth = tester.getRect(pill);
+    expect(pill, findsOneWidget);
+    expect(firstRow.map((rect) => rect.top).toSet(), hasLength(1));
+    expect(fifth.top, greaterThan(firstRow.first.bottom));
+    expect(fifth.width, closeTo(firstRow.first.width, 0.01));
+
+    final context = tester.element(find.byType(SliverPersistentHeader));
+    final topInset = FrostedTabHeader.extent(context);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+
+    fifth = tester.getRect(pill);
+    final tabs = [
+      for (final platform in ['tx', 'kw', 'wy', 'kg', 'qishui'])
+        tester.getRect(find.byKey(ValueKey('platform-tab-$platform'))),
+    ];
+    expect(tabs.map((rect) => rect.top).toSet(), hasLength(2));
+    expect(tabs.map((rect) => rect.top).toSet().last, fifth.top);
+    expect(
+      fifth.top + fifth.height,
+      lessThanOrEqualTo(tester.getSize(find.byType(CustomScrollView)).height),
+    );
+    expect(pill, findsOneWidget, reason: '第二行筛选标签应与整条栏一起吸顶');
+    expect(topInset, greaterThan(0));
   });
 
   testWidgets('已有布局时导入汽水，显示四个榜；删除后移除标签', (tester) async {
