@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/card_expand.dart';
+import 'package:koyze/core/theme/glass_config.dart';
+import 'package:koyze/core/widgets/koyze_page_app_bar.dart';
+import 'package:koyze/core/widgets/liquid_glass_filter.dart';
 
 /// 卡片展开 / 收拢的**画面正确性**契约。
 ///
@@ -36,13 +39,21 @@ void main() {
     WidgetTester tester, {
     required ValueKey<String> pageKey,
     Rect? sourceRect,
+    bool fullWidthSwipe = false,
     Widget body = const ColoredBox(color: Color(0xFF2B7A3D)),
     Widget? backdrop,
     Key? captureKey,
+    ThemeData? theme,
   }) async {
-    final page = expandablePage(pageKey, body, expandRect: sourceRect);
+    final page = expandablePage(
+      pageKey,
+      body,
+      expandRect: sourceRect,
+      fullWidthSwipe: fullWidthSwipe,
+    );
     await tester.pumpWidget(
       MaterialApp(
+        theme: theme,
         builder: captureKey == null
             ? null
             : (context, child) =>
@@ -239,7 +250,7 @@ void main() {
       reason:
           '目的页应顶对齐（topCenter）。用 center 时窗口一矮就先把'
           '标题栏和返回键裁掉，收拢过程看起来像页面散架'
-          '（center 对齐的发现 ${centerAlignedContent} 处）',
+          '（center 对齐的发现 $centerAlignedContent 处）',
     );
   });
 
@@ -318,6 +329,120 @@ void main() {
     expect(red.$1, blue.$1, reason: '收拢页的玻璃不能读到下层 Tab 栏');
     await tester.pumpAndSettle();
   });
+
+  for (final (name, sourceRect, fullWidthSwipe, elapsed) in [
+    ('普通子页', null, false, 175),
+    ('整页右滑子页', null, true, 175),
+    ('卡片子页', const Rect.fromLTWH(16, 260, 368, 90), false, 80),
+  ]) {
+    testWidgets('$name返回时玻璃下缘跟随标题栏和正文', (tester) async {
+      await tester.runAsync(LiquidGlassShader.init);
+      expect(LiquidGlassShader.available, isTrue);
+      final oldLiquidGlass = GlassEffectConfig.liquidGlass;
+      final oldBlur = GlassEffectConfig.surfaceBlur;
+      final oldOpacity = GlassEffectConfig.surfaceOpacity;
+      addTearDown(() {
+        GlassEffectConfig.setLiquidGlass(oldLiquidGlass);
+        GlassEffectConfig.setSurfaceBlur(oldBlur);
+        GlassEffectConfig.setSurfaceOpacity(oldOpacity);
+      });
+      GlassEffectConfig.setLiquidGlass(true);
+      GlassEffectConfig.setSurfaceBlur(GlassEffectConfig.defaultSurfaceBlur);
+      GlassEffectConfig.setSurfaceOpacity(0);
+      const dpr = 3.0;
+      tester.view.devicePixelRatio = dpr;
+      tester.view.physicalSize = const Size(400, 800) * dpr;
+      tester.view.padding = const FakeViewPadding(top: 48 * dpr);
+      addTearDown(tester.view.reset);
+      debugResetCardExpandOrigins();
+      const captureKey = ValueKey('return-title-frame');
+      const titleKey = ValueKey('return-title');
+      const bodyKey = ValueKey('return-body');
+      const background = Color(0xFF202020);
+      await pushExpandable(
+        tester,
+        pageKey: ValueKey(name),
+        sourceRect: sourceRect,
+        fullWidthSwipe: fullWidthSwipe,
+        captureKey: captureKey,
+        theme: ThemeData.dark(),
+        body: const Scaffold(
+          backgroundColor: background,
+          extendBodyBehindAppBar: true,
+          appBar: KoyzePageAppBar(key: titleKey, title: 'Detail'),
+          body: SizedBox.expand(
+            key: bodyKey,
+            child: ColoredBox(color: background),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> expectAlignedEdge() async {
+        final bar = tester.getRect(find.byKey(titleKey));
+        final body = tester.getRect(find.byKey(bodyKey));
+        expect(bar.topLeft, body.topLeft);
+        expect(bar.width, closeTo(body.width, 0.01));
+        final x = ((bar.left + 85) * dpr).floor();
+        final edge = ((bar.bottom - 2) * dpr).floor();
+        final below = ((bar.bottom + 10) * dpr).floor();
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(captureKey),
+        );
+        final colors = await tester.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: dpr);
+          try {
+            final rgba = (await image.toByteData())!;
+            int red(int y) => rgba.getUint8((y * image.width + x) * 4);
+            return (red(edge), red(below));
+          } finally {
+            image.dispose();
+          }
+        });
+        expect(
+          colors!.$1,
+          greaterThan(colors.$2 + 5),
+          reason: '玻璃下缘应该画在标题栏底部，位置 $bar，取样 x=$x，颜色 $colors',
+        );
+      }
+
+      await expectAlignedEdge();
+
+      final gestureStart = Offset(fullWidthSwipe ? 140 : 4, 240);
+      final cancelled = await tester.startGesture(gestureStart);
+      await cancelled.moveBy(const Offset(30, 0));
+      await cancelled.moveBy(const Offset(42, 0));
+      await tester.pump();
+      expect(tester.getTopLeft(find.byKey(bodyKey)).dx, greaterThan(0));
+      await expectAlignedEdge();
+      await cancelled.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byKey(bodyKey)), Offset.zero);
+      await expectAlignedEdge();
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pump();
+      await tester.pump(Duration(milliseconds: elapsed));
+      expect(tester.getTopLeft(find.byKey(bodyKey)).dx, greaterThan(0));
+      await expectAlignedEdge();
+      await tester.pumpAndSettle();
+      expect(find.byKey(titleKey), findsNothing);
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      final committed = await tester.startGesture(gestureStart);
+      await committed.moveBy(const Offset(30, 0));
+      await committed.moveBy(const Offset(110, 0));
+      await tester.pump();
+      await committed.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.getTopLeft(find.byKey(bodyKey)).dx, greaterThan(0));
+      await expectAlignedEdge();
+      await tester.pumpAndSettle();
+      expect(find.byKey(titleKey), findsNothing);
+    }, skip: !ui.ImageFilter.isShaderFilterSupported);
+  }
 
   testWidgets('收拢全程窗口宽度单调收缩，不反向增长', (tester) async {
     debugResetCardExpandOrigins();

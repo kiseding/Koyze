@@ -159,8 +159,7 @@ class RenderLiquidGlass extends RenderProxyBox {
   bool _dark = false;
 
   @visibleForTesting
-  Rect get shaderBounds =>
-      MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size);
+  Rect? get debugShaderBounds => _glass.layer?._bounds;
 
   ui.FragmentShader? _shader;
   final _clip = LayerHandle<ClipRectLayer>();
@@ -243,7 +242,7 @@ class RenderLiquidGlass extends RenderProxyBox {
     final layer = _glass.layer ??= _LiquidGlassLayer(this);
     layer
       ..backdropKey = _backdropKey
-      ..invalidateFilter();
+      ..invalidateFilter(offset & size);
     _clip.layer = context.pushClipRect(
       needsCompositing,
       offset,
@@ -314,17 +313,85 @@ class _LiquidGlassLayer extends BackdropFilterLayer {
   _LiquidGlassLayer(this.renderGlass);
 
   final RenderLiquidGlass renderGlass;
+  Rect _paintBounds = Rect.zero;
   Rect? _bounds;
+  bool _resolveAfterFollower = false;
 
-  void invalidateFilter() => _bounds = null;
+  void invalidateFilter(Rect paintBounds) {
+    _paintBounds = paintBounds;
+    _bounds = null;
+  }
+
+  Rect? _boundsInBackdrop({bool followerResolved = false}) {
+    // A route snapshot paints into a detached layer tree. Its transforms are
+    // local to the image even while the render tree is moving on screen.
+    var bounds = _paintBounds;
+    Rect? passBounds;
+    ContainerLayer child = this;
+    for (var layer = parent; layer != null; layer = layer.parent) {
+      final clip = layer.describeClipBounds();
+      if (passBounds != null && clip != null) {
+        passBounds = passBounds.intersect(clip);
+      } else if (layer is ClipRectLayer &&
+          layer.clipBehavior == Clip.antiAliasWithSaveLayer) {
+        // Card collapse isolates the page so its glass cannot read the parent
+        // route. The input texture starts at the isolated clip's origin.
+        passBounds = clip;
+      }
+
+      Matrix4? transform;
+      var offset = Offset.zero;
+      if (layer is FollowerLayer) {
+        if (!followerResolved) return null;
+        transform = Matrix4.identity();
+        layer.applyTransform(child, transform);
+      } else if (layer is LeaderLayer) {
+        offset = layer.offset;
+      } else if (layer is OffsetLayer) {
+        offset = layer.offset;
+        // The root TransformLayer supplies the DPR already applied by the
+        // shader uniforms. All other transforms are in logical pixels.
+        if (layer is TransformLayer && layer.parent != null) {
+          transform = layer.transform;
+        }
+      }
+      if (transform != null) {
+        bounds = MatrixUtils.transformRect(transform, bounds);
+        if (passBounds != null) {
+          passBounds = MatrixUtils.transformRect(transform, passBounds);
+        }
+      }
+      if (offset != Offset.zero) {
+        bounds = bounds.shift(offset);
+        passBounds = passBounds?.shift(offset);
+      }
+      child = layer;
+    }
+    if (passBounds == null) return bounds;
+    // Impeller rounds the offscreen pass origin down to physical pixels.
+    final dpr = renderGlass._dpr;
+    double align(double value) =>
+        (value.clamp(0.0, double.infinity) * dpr).floorToDouble() / dpr;
+    return bounds.translate(-align(passBounds.left), -align(passBounds.top));
+  }
+
+  void _updateFilter(Rect bounds) {
+    if (_bounds == bounds) return;
+    _bounds = bounds;
+    filter = renderGlass._createFilter(bounds);
+  }
 
   @override
   void updateSubtreeNeedsAddToScene() {
     if (renderGlass.attached && renderGlass.hasSize) {
-      final bounds = renderGlass.shaderBounds;
-      if (_bounds != bounds) {
-        _bounds = bounds;
-        filter = renderGlass._createFilter(bounds);
+      final bounds = _boundsInBackdrop();
+      _resolveAfterFollower = bounds == null;
+      if (bounds != null) {
+        _updateFilter(bounds);
+      } else {
+        // The follower resolves its current transform in addToScene. Revisit
+        // this layer even if the anchor moved without repainting the glass.
+        markNeedsAddToScene();
       }
     }
     super.updateSubtreeNeedsAddToScene();
@@ -332,6 +399,9 @@ class _LiquidGlassLayer extends BackdropFilterLayer {
 
   @override
   void addToScene(ui.SceneBuilder builder) {
+    if (_resolveAfterFollower) {
+      _updateFilter(_boundsInBackdrop(followerResolved: true)!);
+    }
     if (filter != null) {
       super.addToScene(builder);
     } else {

@@ -168,7 +168,93 @@ void main() {
     }
   }, skip: !ui.ImageFilter.isShaderFilterSupported);
 
+  testWidgets('Impeller 锚定浮层的玻璃下缘跟随浮层', (tester) async {
+    await tester.runAsync(LiquidGlassShader.init);
+    expect(LiquidGlassShader.available, isTrue);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(240, 320);
+    addTearDown(tester.view.reset);
+    final link = LayerLink();
+    final anchor = ValueNotifier(const Offset(70, 120));
+    addTearDown(anchor.dispose);
+    const frame = ValueKey('linked-glass-frame');
+    const surface = ValueKey('linked-glass-surface');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: RepaintBoundary(
+          key: frame,
+          child: ColoredBox(
+            color: const Color(0xFF202020),
+            child: Stack(
+              children: [
+                ValueListenableBuilder(
+                  valueListenable: anchor,
+                  builder: (context, offset, child) => Positioned(
+                    left: offset.dx,
+                    top: offset.dy,
+                    child: child!,
+                  ),
+                  child: CompositedTransformTarget(
+                    link: link,
+                    child: const SizedBox(width: 1, height: 1),
+                  ),
+                ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  child: CompositedTransformFollower(
+                    link: link,
+                    child: const RepaintBoundary(
+                      child: LiquidGlassBackdrop(
+                        key: surface,
+                        radius: 0,
+                        frost: 0,
+                        bottomEdgeOnly: true,
+                        child: SizedBox(width: 90, height: 45),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final render = tester.renderObject<RenderLiquidGlass>(find.byKey(surface));
+
+    Future<void> expectAlignedEdge() async {
+      final bounds = tester.getRect(find.byKey(surface));
+      expect(bounds.topLeft, anchor.value);
+      // Check the submitted scene before toImage submits another one.
+      expect(render.debugShaderBounds, bounds);
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(frame),
+      );
+      final colors = await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final pixels = (await image.toByteData())!;
+          int red(double y) => pixels.getUint8(
+            (y.toInt() * image.width + bounds.center.dx.toInt()) * 4,
+          );
+          return (red(bounds.bottom - 2), red(bounds.bottom + 8));
+        } finally {
+          image.dispose();
+        }
+      });
+      expect(colors!.$1, greaterThan(colors.$2 + 5));
+    }
+
+    await expectAlignedEdge();
+    anchor.value = const Offset(108, 176);
+    await tester.pump();
+    await expectAlignedEdge();
+  }, skip: !ui.ImageFilter.isShaderFilterSupported);
+
   testWidgets('卡片等比缩放时玻璃尺寸随变换更新，固定原点不漂移', (tester) async {
+    await tester.runAsync(LiquidGlassShader.init);
     Widget surface(double scale) => MaterialApp(
       home: Center(
         child: Transform.scale(
@@ -186,11 +272,10 @@ void main() {
     final render = tester.renderObject<RenderLiquidGlass>(
       find.byType(LiquidGlassBackdrop),
     );
-    final full = render.shaderBounds;
+    final full = render.debugShaderBounds!;
     await tester.pumpWidget(surface(0.5));
-    expect(render.shaderBounds.topLeft, full.topLeft);
-    expect(render.shaderBounds.size, const Size(50, 20));
-  });
+    expect(render.debugShaderBounds, full.topLeft & const Size(50, 20));
+  }, skip: !ui.ImageFilter.isShaderFilterSupported);
 
   testWidgets('Impeller 背景滤镜覆盖底部控件和视口顶缘', (tester) async {
     await tester.runAsync(LiquidGlassShader.init);
