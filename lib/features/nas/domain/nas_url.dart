@@ -6,28 +6,29 @@ const nasKindIds = {'emby', 'jellyfin', 'plex', 'audiostation', 'webdav'};
 
 const nasSourceIds = {'subsonic', ...nasKindIds};
 
+/// 虚拟搜索来源。音乐平台不在这里——它们完全来自用户导入的配置，
+/// 在 [ImportedPlatformRegistry] 里按运行期 id 查。
 const allowedSearchPlatforms = {
-  'tx',
-  'kw',
-  'wy',
-  'kg',
+  'all',
   'local',
   'favorites',
   ...nasSourceIds,
 };
 
-/// 搜索里可选的来源。内置平台与 NAS 之外，用户在「平台接口」里导入的平台
-/// 也算——它们只在运行期存在，所以单独查一次注册表。
+/// 默认搜索来源：全网。应用不内置任何音乐平台，所以不再默认指向某一家。
+const defaultSearchPlatform = 'all';
+
 bool isAllowedSearchPlatform(String id) =>
     allowedSearchPlatforms.contains(id) ||
     ImportedPlatformRegistry.contains(id);
 
 /// 对外搜索入口只有一条 NAS。旧备份 / 设置里的 emby 等 id 都归一到 `subsonic`。
+/// 不认识的平台 id 一律回落到全网，不再偷偷换成某个内置平台。
 String canonicalSearchPlatform(String? value) {
   final id = value?.trim() ?? '';
-  if (id.isEmpty) return 'tx';
+  if (id.isEmpty) return defaultSearchPlatform;
   if (nasSourceIds.contains(id)) return 'subsonic';
-  return isAllowedSearchPlatform(id) ? id : 'tx';
+  return isAllowedSearchPlatform(id) ? id : defaultSearchPlatform;
 }
 
 String validateNasServiceUrl(String value) => validateSubsonicServiceUrl(value);

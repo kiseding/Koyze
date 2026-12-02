@@ -22,6 +22,8 @@ import 'music_platform.dart';
 import 'platform_api_config.dart';
 import 'platform_api_http.dart';
 import 'platform_api_json.dart';
+import 'platform_artwork.dart';
+import 'platform_playlist_import.dart';
 
 /// 一次（可能多步的）调用结果：链头、链尾与实际响应。
 ///
@@ -54,6 +56,9 @@ class ConfiguredPlatform extends MusicPlatform {
 
   @override
   String get name => api.name;
+
+  @override
+  String get shortName => api.shortName.isEmpty ? api.name : api.shortName;
 
   void dispose() => _dio.close(force: true);
 
@@ -249,6 +254,17 @@ class ConfiguredPlatform extends MusicPlatform {
   }
 
   @override
+  bool get supportsArtwork => api.call('artwork') != null;
+
+  @override
+  String? upgradedArtwork(String? artwork) =>
+      upgradedArtworkUrl(artwork, api.artwork);
+
+  @override
+  List<String> artworkVariants(String? artwork) =>
+      artworkVariantUrls(artwork, api.artwork);
+
+  @override
   Future<String?> getArtwork(MusicItem music) async {
     final head = api.call('artwork');
     if (head == null) return music.artwork;
@@ -273,6 +289,344 @@ class ConfiguredPlatform extends MusicPlatform {
       noteFailure('artwork', error);
       return music.artwork;
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 从分享链接导入歌单
+  // ---------------------------------------------------------------------------
+
+  /// 这个平台有没有声明「链接导入歌单」规则。
+  bool get supportsPlaylistImport => api.playlist != null;
+
+  /// 链接里的域名有没有对上这个平台的规则。
+  ///
+  /// 只用来排优先级：纯数字 id 的规则谁都能写，域名对得上的那个平台更可能
+  /// 是用户想要的。真正的判定仍在 [importPlaylistFromLink] 里。
+  bool matchesPlaylistHost(String input) {
+    final spec = api.playlist;
+    if (spec == null) return false;
+    final lower = input.toLowerCase();
+    for (final link in spec.links) {
+      if (link.hosts.isEmpty) continue;
+      if (link.hosts.any((host) => lower.contains(host))) return true;
+    }
+    return false;
+  }
+
+  /// 把一条分享链接（或裸 ID）解析成歌单。
+  ///
+  /// 返回 null 表示**这个平台不认识这条链接**——不是失败，调用方可以再试
+  /// 别的平台。真正取数失败会抛异常，由调用方决定怎么提示。
+  Future<PlatformPlaylistResult?> importPlaylistFromLink(
+    String input, {
+    void Function(int loaded, int total)? onProgress,
+  }) async {
+    final spec = api.playlist;
+    if (spec == null) return null;
+    final text = input.trim();
+    if (text.isEmpty || text.length > maxPlaylistInputLength) return null;
+
+    final playlistId = await _playlistIdOf(spec, text);
+    if (playlistId == null) return null;
+
+    final fieldMap = spec.response ?? _callFieldMap(spec.detail);
+    // 歌单名通常就在 detail 的第一页响应里，顺手记下来，避免为了取个名字
+    // 再把同一个接口请求一遍。
+    Object? detailPayload;
+    void capture(Object? payload) => detailPayload ??= payload;
+    try {
+      final songs = spec.usesBatch
+          ? await _playlistSongsByBatch(spec, playlistId, onProgress, capture)
+          : await _playlistSongsByDetail(
+              spec,
+              playlistId,
+              fieldMap,
+              onProgress,
+              capture,
+            );
+      final name = await _playlistName(spec, playlistId, detailPayload);
+      clearFailure();
+      return PlatformPlaylistResult(
+        platformId: api.platformId,
+        playlistId: playlistId,
+        name: name.isEmpty ? '${api.shortName}歌单' : name,
+        songs: songs,
+      );
+    } catch (error) {
+      throw noteFailure('playlist', error);
+    }
+  }
+
+  PlatformApiResponseMap? _callFieldMap(String callId) {
+    final call = api.call(callId);
+    if (call == null) return null;
+    return call.terminal.response ?? call.response;
+  }
+
+  /// 按配置里的链接规则取歌单 id。
+  ///
+  /// 域名规则先过一遍再跑正则：同一串数字在酷我和酷狗都能匹配时，域名是
+  /// 唯一能分清它们的东西。短链（`followRedirect`）只跟一跳，且必须仍是
+  /// https——配置可以让应用去请求任意地址，这一层不能放开。
+  Future<String?> _playlistIdOf(
+    PlatformApiPlaylist spec,
+    String text,
+  ) async {
+    final lower = text.toLowerCase();
+    for (final link in spec.links) {
+      if (link.hosts.isNotEmpty &&
+          !link.hosts.any((host) => lower.contains(host))) {
+        continue;
+      }
+      var candidate = text;
+      if (link.followRedirect && _looksLikeUrl(candidate)) {
+        candidate = await _followRedirect(candidate) ?? candidate;
+      }
+      for (final pattern in link.idPatterns) {
+        final match = RegExp(pattern).firstMatch(candidate);
+        if (match == null || match.groupCount < 1) continue;
+        final id = match.group(1)?.trim() ?? '';
+        if (id.isNotEmpty) return id;
+      }
+    }
+    return null;
+  }
+
+  /// 判断输入是不是一条 URL。只认 `://`，不写死协议名——短链跳转只允许
+  /// https，明文链接交给正则按原文匹配，不必在这里识别。
+  static bool _looksLikeUrl(String value) => value.contains('://');
+
+  /// 读一次跳转的 `Location`。相对地址按原地址补全。
+  Future<String?> _followRedirect(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
+    try {
+      final response = await _dio.get<dynamic>(
+        url,
+        options: Options(
+          followRedirects: false,
+          validateStatus: (status) => status != null && status < 400,
+        ),
+      );
+      final location = response.headers.value('location')?.trim() ?? '';
+      if (location.isEmpty) return null;
+      final resolved = uri.resolve(location);
+      return resolved.scheme == 'https' ? resolved.toString() : null;
+    } catch (_) {
+      // 短链服务偶尔直接返回落地页（200）。此时原文里可能已带 id，
+      // 交给后面的正则再试一次。
+      return null;
+    }
+  }
+
+  /// 详情接口直接给曲目：单次或按页取满。
+  Future<List<MusicItem>> _playlistSongsByDetail(
+    PlatformApiPlaylist spec,
+    String playlistId,
+    PlatformApiResponseMap? fieldMap,
+    void Function(int loaded, int total)? onProgress,
+    void Function(Object? payload) capture,
+  ) async {
+    if (fieldMap == null) {
+      throw StateError('接口「${spec.detail}」没有字段映射，取不到曲目');
+    }
+    final paging = spec.paging;
+    final items = <MusicItem>[];
+    final seen = <String>{};
+    if (paging == null) {
+      final sent = await _send(spec.detail, {
+        ..._playlistValues(playlistId),
+        // 不分页说明这个接口一次给全量（酷我 `rn=1000`）。给足上限，
+        // 按一页 20 条去请求会把整张歌单截断。
+        'limit': 1000,
+        'size': 1000,
+      });
+      if (sent == null) return items;
+      capture(_decodePayload(sent.response.data, sent.call));
+      _collectSongs(sent, fieldMap, items, seen);
+      onProgress?.call(items.length, 0);
+      return items;
+    }
+
+    for (var index = 0; index < paging.maxPages; index++) {
+      final page = paging.startPage + index;
+      final values = <String, Object?>{
+        ..._playlistValues(playlistId),
+        'page': page,
+        'pageIndex': page - paging.startPage,
+        'offset': index * paging.pageSize,
+        'limit': paging.pageSize,
+        'size': paging.pageSize,
+      };
+      // 配置点名的参数名优先：`pn` / `pagesize` 这类名字只有作者知道。
+      values[paging.pageParam] = page;
+      final sizeParam = paging.sizeParam;
+      if (sizeParam != null) values[sizeParam] = paging.pageSize;
+
+      final sent = await _send(spec.detail, values);
+      if (sent == null) break;
+      capture(_decodePayload(sent.response.data, sent.call));
+      final rows = _rowsOf(sent, fieldMap);
+      final before = items.length;
+      _collectSongs(sent, fieldMap, items, seen);
+      onProgress?.call(items.length, 0);
+      // 本页没有新曲目（空页或整页重复）就停下，避免在坏接口上空转到上限。
+      if (rows.isEmpty || items.length == before) break;
+      if (rows.length < paging.pageSize) break;
+    }
+    return items;
+  }
+
+  /// 两段式：详情只给 id 数组，再按批换曲目。
+  Future<List<MusicItem>> _playlistSongsByBatch(
+    PlatformApiPlaylist spec,
+    String playlistId,
+    void Function(int loaded, int total)? onProgress,
+    void Function(Object? payload) capture,
+  ) async {
+    final batch = spec.batch;
+    if (batch == null) {
+      throw StateError('platform.playlist 声明了 trackIds 却没有 batch');
+    }
+    final sent = await _send(spec.detail, _playlistValues(playlistId));
+    if (sent == null) return const [];
+    capture(_decodePayload(sent.response.data, sent.call));
+    final ids = _idsOf(sent, spec.trackIds);
+    if (ids.isEmpty) return const [];
+    final callId = batch.call.isEmpty ? spec.detail : batch.call;
+    // 字段映射属于「返回曲目的那条接口」，不是 detail：detail 的映射是给
+    // trackIds 用的，拿它去解析曲目只会得到空列表。
+    final map =
+        spec.response ?? _callFieldMap(callId) ?? _callFieldMap(spec.detail);
+    if (map == null) {
+      throw StateError('批量接口没有字段映射，取不到曲目');
+    }
+
+    final chunks = <List<String>>[];
+    for (var i = 0; i < ids.length; i += batch.size) {
+      chunks.add(ids.sublist(i, (i + batch.size).clamp(0, ids.length)));
+    }
+    // 按批并发，但要按原顺序拼回去：歌单的顺序是作者排的。
+    final results = List<List<MusicItem>>.generate(chunks.length, (_) => []);
+    final total = ids.length;
+    var loaded = 0;
+    var cursor = 0;
+
+    Future<void> worker() async {
+      while (true) {
+        final index = cursor++;
+        if (index >= chunks.length) return;
+        final chunk = chunks[index];
+        final response = await _send(callId, {
+          ..._playlistValues(playlistId),
+          batch.idsParam: _encodeBatchIds(batch, chunk),
+          'ids': chunk.join(','),
+          'limit': chunk.length,
+          'size': chunk.length,
+        });
+        if (response != null) {
+          // 这里不去重：同一首歌在歌单里出现两次是作者的编排，不是脏数据。
+          _collectSongs(response, map, results[index], <String>{});
+        }
+        loaded += chunk.length;
+        onProgress?.call(loaded, total);
+      }
+    }
+
+    final workers = batch.concurrency < 1 ? 1 : batch.concurrency;
+    await Future.wait([
+      for (var i = 0; i < workers && i < chunks.length; i++) worker(),
+    ]);
+    return [for (final chunk in results) ...chunk];
+  }
+
+  /// 把一批 id 变成接口要的参数串。
+  ///
+  /// 多数接口是 `ids=1,2,3`；网易那类要 `[{"id":1,"v":0}]` 的 JSON，所以
+  /// 允许给单条 id 写模板，这里负责渲染成数组再编码。
+  static String _encodeBatchIds(
+    PlatformApiPlaylistBatch batch,
+    List<String> chunk,
+  ) {
+    final template = batch.itemTemplate;
+    if (template == null) {
+      return batch.encode == 'json' ? jsonEncode(chunk) : chunk.join(',');
+    }
+    final encoded = [
+      for (final id in chunk)
+        // 数字 id 用数字传：网易这类接口会对字符串 id 返回空结果。
+        renderPlatformApiValue(template, {'id': int.tryParse(id) ?? id}),
+    ];
+    return jsonEncode(encoded);
+  }
+
+  Map<String, Object?> _playlistValues(String playlistId) => {
+    'playlistId': playlistId,
+    'songListId': playlistId,
+    'id': playlistId,
+  };
+
+  /// 曲目行按**字段映射自己的** `listPath` 取。
+  ///
+  /// 不能直接用 call 上的 response：`playlist.response` 允许覆盖一份映射，
+  /// 两份的 listPath 可能不同（例如同一响应里既有一层包装又有裸数组）。
+  List<Object?> _rowsOf(
+    _SentCall sent,
+    PlatformApiResponseMap map,
+  ) {
+    final payload = _decodePayload(sent.response.data, sent.call);
+    if (payload == null) return const [];
+    return readPlatformApiList(payload, map.listPath);
+  }
+
+  void _collectSongs(
+    _SentCall sent,
+    PlatformApiResponseMap map,
+    List<MusicItem> into,
+    Set<String> seen,
+  ) {
+    for (final raw in _rowsOf(sent, map)) {
+      if (raw is! Map) continue;
+      final item = _itemFromMap(raw.cast<String, dynamic>(), map, true);
+      if (item == null) continue;
+      if (seen.add(item.id)) into.add(item);
+    }
+  }
+
+  List<String> _idsOf(_SentCall sent, String path) {
+    final payload = _decodePayload(sent.response.data, sent.call);
+    if (payload == null) return const [];
+    final ids = <String>[];
+    for (final value in readPlatformApiValues(payload, path)) {
+      final text = value is Map
+          ? platformApiScalarToString(value['id'])
+          : platformApiScalarToString(value);
+      if (text.isNotEmpty) ids.add(text);
+    }
+    return ids;
+  }
+
+  /// 歌单名。
+  ///
+  /// 名字大多和曲目在同一个响应里（[detailPayload]），只有把名字单独放一个
+  /// 接口的平台（酷狗 `special/info`）才走 [PlatformApiPlaylist.nameCall]。
+  Future<String> _playlistName(
+    PlatformApiPlaylist spec,
+    String playlistId,
+    Object? detailPayload,
+  ) async {
+    if (spec.name.isEmpty) return '';
+    final nameCall = spec.nameCall;
+    if (nameCall == null) {
+      return detailPayload == null
+          ? ''
+          : readPlatformApiStringAny(detailPayload, spec.name).trim();
+    }
+    final sent = await _send(nameCall, _playlistValues(playlistId));
+    if (sent == null) return '';
+    final payload = _decodePayload(sent.response.data, sent.call);
+    if (payload == null) return '';
+    return readPlatformApiStringAny(payload, spec.name).trim();
   }
 
   // ---------------------------------------------------------------------------

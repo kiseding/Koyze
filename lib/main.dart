@@ -14,7 +14,6 @@ import 'package:koyze/core/logging/app_log.dart';
 import 'package:koyze/core/logging/ohos_hilog.dart';
 import 'package:koyze/core/monitoring/monitoring_service.dart';
 import 'package:koyze/core/performance/low_memory.dart';
-import 'package:koyze/core/network/music_source_service.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
 import 'package:koyze/core/music_source/platform/platform_api_override_store.dart';
 import 'package:koyze/core/storage/cache_maintenance_service.dart';
@@ -535,7 +534,7 @@ Future<void> _bootstrapUnsafe(
                     allowQualityFallback: false,
                   );
                 },
-            fallbackPlatforms: MusicSourceService.fallbackPlatforms,
+            fallbackPlatforms: sourceService.fallbackPlatforms,
             matchFallbackTrack: sourceService.matchPlaybackFallback,
             resolveFallbackPlayableUrl:
                 (music, {required platform, required preferredQuality}) {

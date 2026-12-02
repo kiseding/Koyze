@@ -7,7 +7,7 @@ import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/playlist/presentation/playlist_provider.dart';
-import 'package:koyze/core/music_source/platform/tx_source.dart';
+import 'package:koyze/core/music_source/platform/search_suggestion.dart';
 import 'package:koyze/features/search/presentation/search_controls.dart';
 import 'package:koyze/features/search/presentation/search_provider.dart';
 import 'package:koyze/features/search/presentation/search_screen.dart';
@@ -58,6 +58,9 @@ void main() {
             allSearchSourcesProvider.overrideWith(
               (ref) => [SearchSourceItem(id: 'tx', name: 'QQ')],
             ),
+            // 搜索建议只对已导入的平台展示；这里模拟用户导入了 tx 并选中它。
+            importedSourceIdsProvider.overrideWith((ref) => {'tx'}),
+            selectedSourceIdProvider.overrideWith((ref) => 'tx'),
           ],
           child: const MaterialApp(home: SearchScreen(fromHomeSearchBar: true)),
         ),

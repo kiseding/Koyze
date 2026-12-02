@@ -142,7 +142,7 @@ class LocalMusicScraper {
     }
     try {
       final platformResults = await Future.wait(
-        MusicSourceService.fallbackPlatforms.map((platform) async {
+        _musicSourceService.fallbackPlatforms.map((platform) async {
           final results = <MusicItem>[];
           for (final query in queries) {
             final keyword = [
@@ -155,7 +155,7 @@ class LocalMusicScraper {
               'platform=$platform keyword=${LocalMusicDebugLog.quote(keyword)}',
             );
             try {
-              final found = await _musicSourceService.builtInSources
+              final found = await _musicSourceService.platformManager
                   .search(platform, keyword, page: 1, limit: 10)
                   .timeout(const Duration(seconds: 10));
               results.addAll(found);
@@ -180,7 +180,7 @@ class LocalMusicScraper {
       );
       final matches = <ScrapeIdentity>[];
       for (var index = 0; index < platformResults.length; index++) {
-        final platform = MusicSourceService.fallbackPlatforms[index];
+        final platform = _musicSourceService.fallbackPlatforms[index];
         final results = platformResults[index];
         final diagnostics = LocalMusicDebugLog.enabled ? <String>[] : null;
         final platformMatch = bestMatchForQueries(
@@ -212,8 +212,9 @@ class LocalMusicScraper {
         return null;
       }
 
-      // 搜索结果中的封面可能是缩略图。内置音源再走一次平台封面接口，
-      // 例如酷我使用 500x500 图床；不支持高清接口时保留搜索结果。
+      // 搜索结果中的封面可能是缩略图。平台配置里声明了 `artwork` 接口的，
+      // 再问一次高清地址；没声明的就保留搜索结果里的那张。
+      final manager = _musicSourceService.platformManager;
       final matchedSong = platformResults
           .expand((results) => results)
           .cast<MusicItem?>()
@@ -226,13 +227,13 @@ class LocalMusicScraper {
           );
       var enriched = match;
       if (matchedSong != null &&
-          const {'kw', 'tx', 'wy', 'kg'}.contains(matchedSong.platform)) {
+          manager.supportsArtwork(matchedSong.platform)) {
         LocalMusicDebugLog.info(
           'scrape.artwork.api.start',
           'platform=${matchedSong.platform} song=${_songSummary(matchedSong)}',
         );
         try {
-          final highResolution = await _musicSourceService.builtInSources
+          final highResolution = await _musicSourceService.platformManager
               .getArtwork(matchedSong.platform, matchedSong);
           LocalMusicDebugLog.info(
             'scrape.artwork.api.result',
@@ -257,7 +258,9 @@ class LocalMusicScraper {
         );
       }
       enriched = enriched.copyWith(
-        artwork: highResolutionArtworkUrl(enriched.platform, enriched.artwork),
+        artwork:
+            manager.upgradedArtwork(enriched.platform, enriched.artwork) ??
+            enriched.artwork,
       );
       LocalMusicDebugLog.info(
         'scrape.identity.enriched',
@@ -629,68 +632,15 @@ class LocalMusicScraper {
       .where((part) => part.isNotEmpty && !_isGenericArtist(part))
       .toSet();
 
-  /// 将搜索接口常见的缩略图 URL 升级为适合播放器展示的大图 URL。
-  static String? highResolutionArtworkUrl(String platform, String? artwork) {
-    if (artwork == null || artwork.isEmpty) return artwork;
-    switch (platform) {
-      case 'tx':
-        return artwork
-            .replaceAll('T001R500x500', 'T001R1000x1000')
-            .replaceAll('T002R500x500', 'T002R1000x1000');
-      case 'wy':
-        return '${artwork.split('?').first}?param=1000y1000';
-      case 'kw':
-        return artwork.replaceFirst('/120/', '/500/');
-      case 'kg':
-        return artwork.replaceFirstMapped(
-          RegExp(r'(imge\.kugou\.com/[^/]+/)\d+/'),
-          (match) => '${match[1]}1000/',
-        );
-      default:
-        return artwork;
-    }
-  }
-
-  /// Ordered artwork fallbacks. Some CDNs expose metadata for a 1000px URL
-  /// but reject that exact rendition while the original 500px image works.
-  static List<String> artworkCandidates(String platform, String? artwork) {
-    if (artwork == null || artwork.isEmpty) return const [];
-    final upgraded = highResolutionArtworkUrl(platform, artwork);
-    final candidates = <String>{
-      if (upgraded != null && upgraded.isNotEmpty) upgraded,
+  /// 封面备用候选：升级版、原图，以及平台配置里声明的降级变体。
+  ///
+  /// 有些 CDN 认 1000px 的地址但只放行 500px 的图，播放器据此逐个重试。
+  /// 用哪条规则完全取决于平台配置，这里不认识任何具体 CDN 的写法。
+  List<String> artworkCandidates(String platform, String? artwork) {
+    return _musicSourceService.platformManager.artworkVariants(
+      platform,
       artwork,
-    };
-    switch (platform) {
-      case 'tx':
-        candidates.add(
-          (upgraded ?? artwork)
-              .replaceAll('R1000x1000', 'R500x500')
-              .replaceAll('R800x800', 'R500x500'),
-        );
-      case 'wy':
-        candidates
-          ..add('${artwork.split('?').first}?param=500y500')
-          ..add(artwork.split('?').first);
-      case 'kw':
-        candidates
-          ..add(artwork.replaceFirst('/500/', '/300/'))
-          ..add(artwork.replaceFirst('/500/', '/120/'));
-      case 'kg':
-        candidates
-          ..add(
-            artwork.replaceFirstMapped(
-              RegExp(r'(imge\.kugou\.com/[^/]+/)\d+/'),
-              (match) => '${match[1]}480/',
-            ),
-          )
-          ..add(
-            artwork.replaceFirstMapped(
-              RegExp(r'(imge\.kugou\.com/[^/]+/)\d+/'),
-              (match) => '${match[1]}240/',
-            ),
-          );
-    }
-    return candidates.where((value) => value.isNotEmpty).toList();
+    );
   }
 }
 

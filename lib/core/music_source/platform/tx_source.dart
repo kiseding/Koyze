@@ -7,20 +7,7 @@ import 'platform_api_catalog.dart';
 import 'platform_api_config.dart';
 import 'platform_api_http.dart';
 import 'qrc_decoder.dart';
-
-class SearchSuggestion {
-  const SearchSuggestion({required this.text, required this.type});
-
-  final String text;
-  final String type;
-
-  @override
-  bool operator ==(Object other) =>
-      other is SearchSuggestion && other.text == text && other.type == type;
-
-  @override
-  int get hashCode => Object.hash(text, type);
-}
+import 'search_suggestion.dart';
 
 class TxSource extends MusicPlatform {
   TxSource({Dio? dio, PlatformApi? api}) : api = api ?? qqApi {

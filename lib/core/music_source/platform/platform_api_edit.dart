@@ -169,6 +169,11 @@ class PlatformApiOverride {
         for (final call in source.calls) calls[call.id]?.applyTo(call) ?? call,
       ],
       notes: source.notes,
+      // 榜单目录与歌单导入规则不属于「逐字段可编辑」的范围，但补丁叠上去
+      // 之后不能把它们弄丢：整份替换里带的歌单规则要一直生效。
+      leaderboards: source.leaderboards,
+      playlist: source.playlist,
+      artwork: source.artwork,
     );
   }
 

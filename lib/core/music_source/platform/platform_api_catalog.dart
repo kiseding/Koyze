@@ -277,15 +277,77 @@ const kugouApi = PlatformApi(
         fields: {
           'id': 'hash',
           'hash': 'hash',
-          'name': 'filename',
+          'name': 'songname || filename',
           'singer': 'authors[].author_name',
           'duration': 'duration',
           'artwork': 'album_sizable_cover',
           'songmid': 'album_audio_id',
         },
+        notes: ['部分条目没有 songname，只能退回 filename（形如「歌手 - 歌名」）。'],
+      ),
+    ),
+    PlatformApiCall(
+      id: 'playlistInfo',
+      label: '歌单元信息',
+      method: PlatformApiMethod.get,
+      url: '$kugouMobileApiBase/special/info',
+      description: '取歌单名与曲目总数。',
+      query: {
+        'specialid': '{songListId}',
+        'version': '9108',
+        'plat': '0',
+        'area_code': '1',
+      },
+      headers: {'User-Agent': kugouMobileUserAgent},
+      timeoutSeconds: 10,
+      response: PlatformApiResponseMap(
+        listPath: 'data',
+        fields: {'id': 'specialid', 'name': 'specialname'},
+        notes: ['songcount 是曲目总数，可用于进度。'],
       ),
     ),
   ],
+  playlist: PlatformApiPlaylist(
+    links: [
+      PlatformApiPlaylistLink(
+        hosts: ['kugou.com'],
+        idPatterns: [
+          r'special/single/(\d+)',
+          r'plist/list/(\d+)',
+          r'specialid=(\d+)',
+          r'/(\d{4,})(?:\.html)?',
+        ],
+      ),
+    ],
+    detail: 'songListDetail',
+    name: 'data.specialname',
+    nameCall: 'playlistInfo',
+    paging: PlatformApiPlaylistPaging(
+      pageParam: 'page',
+      sizeParam: 'pagesize',
+      pageSize: 100,
+      startPage: 1,
+      maxPages: 30,
+    ),
+  ),
+  artwork: PlatformApiArtwork(
+    upgrades: [
+      PlatformApiArtworkRule(
+        pattern: r'(imge\.kugou\.com/[^/]+/)\d+/',
+        replace: r'$11000/',
+      ),
+    ],
+    fallbacks: [
+      PlatformApiArtworkRule(
+        pattern: r'(imge\.kugou\.com/[^/]+/)\d+/',
+        replace: r'$1480/',
+      ),
+      PlatformApiArtworkRule(
+        pattern: r'(imge\.kugou\.com/[^/]+/)\d+/',
+        replace: r'$1240/',
+      ),
+    ],
+  ),
 );
 
 // ---------------------------------------------------------------------------
@@ -492,7 +554,78 @@ const qqApi = PlatformApi(
         ],
       ),
     ),
+    PlatformApiCall(
+      id: 'playlistDetail',
+      label: '歌单详情',
+      method: PlatformApiMethod.get,
+      url: 'https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg',
+      description: '按歌单 id 取曲目与歌单名，无需登录（私密歌单除外）。',
+      query: {
+        'type': '1',
+        'json': '1',
+        'utf8': '1',
+        'onlysong': '0',
+        'new_format': '1',
+        'disstid': '{playlistId}',
+        'loginUin': '0',
+        'hostUin': '0',
+        'format': 'json',
+        'inCharset': 'utf8',
+        'outCharset': 'utf-8',
+        'notice': '0',
+        'platform': 'yqq.json',
+        'needNewCode': '0',
+        'g_tk': '5381',
+      },
+      headers: {
+        'Referer': 'https://y.qq.com/portal/player.html',
+        'Origin': 'https://y.qq.com',
+      },
+      timeoutSeconds: 15,
+      response: PlatformApiResponseMap(
+        listPath: 'cdlist[0].songlist',
+        fields: {
+          'id': 'mid || songmid',
+          'name': 'title || name',
+          'singer': 'singer[].name',
+          'album': 'album.name',
+          'duration': 'interval',
+          'artwork': 'album.mid',
+          'songmid': 'mid || songmid',
+        },
+        artworkTemplate:
+            'https://y.gtimg.cn/music/photo_new/T002R300x300M000{artwork}.jpg',
+        notes: [
+          'file.size_hires / size_flac / size_320mp3 决定可用音质；字段映射'
+              '表达不了「非零则加入列表」，导入后 types 为空。',
+        ],
+      ),
+    ),
   ],
+  playlist: PlatformApiPlaylist(
+    links: [
+      PlatformApiPlaylistLink(
+        hosts: ['y.qq.com'],
+        idPatterns: [
+          r'[?&]id=(\d+)',
+          r'playlist/(\d+)',
+          r'songList/(\d+)',
+          r'taoge/(\d+)',
+          r'/(\d{5,})',
+        ],
+      ),
+    ],
+    detail: 'playlistDetail',
+    name: 'cdlist[0].dissname',
+  ),
+  artwork: PlatformApiArtwork(
+    upgrades: [
+      PlatformApiArtworkRule(
+        pattern: r'T00([12])R(?:300x300|500x500)',
+        replace: r'T00$1R1000x1000',
+      ),
+    ],
+  ),
 );
 
 // ---------------------------------------------------------------------------
@@ -705,9 +838,42 @@ const kuwoApi = PlatformApi(
       response: PlatformApiResponseMap(
         listPath: 'musiclist',
         fields: _kwSongFields,
+        notes: ['歌单名在根节点的 title 或 info.name。'],
       ),
     ),
   ],
+  playlist: PlatformApiPlaylist(
+    links: [
+      PlatformApiPlaylistLink(
+        hosts: ['kuwo.cn'],
+        idPatterns: [
+          r'[?&]id=(\d+)',
+          r'playlist/(\d+)',
+          r'pid=(\d+)',
+          r'detail/(\d+)',
+        ],
+      ),
+    ],
+    detail: 'songListDetail',
+    name: 'title || info.name',
+    // 一次取满：pn 从 0 起，rn 给到接口允许的上限。
+    paging: PlatformApiPlaylistPaging(
+      pageParam: 'pn',
+      sizeParam: 'rn',
+      pageSize: 1000,
+      startPage: 0,
+      maxPages: 1,
+    ),
+  ),
+  artwork: PlatformApiArtwork(
+    upgrades: [
+      PlatformApiArtworkRule(pattern: r'/120/', replace: '/500/'),
+    ],
+    fallbacks: [
+      PlatformApiArtworkRule(pattern: r'/500/', replace: '/300/'),
+      PlatformApiArtworkRule(pattern: r'/500/', replace: '/120/'),
+    ],
+  ),
 );
 
 // ---------------------------------------------------------------------------
@@ -911,7 +1077,86 @@ const neteaseApi = PlatformApi(
         durationUnit: 'milliseconds',
       ),
     ),
+    PlatformApiCall(
+      id: 'playlistDetail',
+      label: '歌单详情',
+      method: PlatformApiMethod.post,
+      url: '$neteaseWeapiHost/api/v6/playlist/detail',
+      description: '取歌单名与完整 trackIds；这一步是明文接口，不走 eapi。',
+      headers: _wyFormHeaders,
+      bodyEncoding: PlatformApiBodyEncoding.form,
+      timeoutSeconds: 12,
+      body: {'id': '{playlistId}'},
+      response: PlatformApiResponseMap(
+        listPath: 'playlist.trackIds',
+        fields: {'id': 'id'},
+        notes: [
+          'tracks 只回前若干首，完整顺序必须读 trackIds。',
+          '这条走 music.163.com 的明文 api（不是 weapi），导入配置才能用。',
+        ],
+      ),
+    ),
+    PlatformApiCall(
+      id: 'playlistTracks',
+      label: '歌单曲目详情',
+      method: PlatformApiMethod.post,
+      url: 'https://interface3.music.163.com/api/v3/song/detail',
+      description: '用一批 trackId 换歌曲详情，明文接口。',
+      headers: _wyFormHeaders,
+      bodyEncoding: PlatformApiBodyEncoding.form,
+      timeoutSeconds: 15,
+      body: {'c': '{c}'},
+      response: PlatformApiResponseMap(
+        listPath: 'songs',
+        fields: {
+          'id': 'id',
+          'name': 'name',
+          'singer': 'ar[].name',
+          'album': 'al.name',
+          'duration': 'dt',
+          'artwork': 'al.picUrl',
+          'songmid': 'id',
+        },
+        durationUnit: 'milliseconds',
+        notes: ['c 是 [{"id":101,"v":0}] 形式的 JSON 字符串，单批上限 100 首。'],
+      ),
+    ),
   ],
+  playlist: PlatformApiPlaylist(
+    links: [
+      PlatformApiPlaylistLink(
+        hosts: ['music.163.com', '163.com'],
+        idPatterns: [r'[?&]id=(\d+)', r'playlist/(\d+)', r'[?&]list=(\d+)'],
+      ),
+      PlatformApiPlaylistLink(
+        hosts: ['163cn.tv'],
+        // 短链本身不含 id，先跟一次跳转。
+        idPatterns: [r'[?&]id=(\d+)', r'(\d{5,})'],
+        followRedirect: true,
+      ),
+    ],
+    detail: 'playlistDetail',
+    name: 'playlist.name',
+    trackIds: 'playlist.trackIds[].id',
+    batch: PlatformApiPlaylistBatch(
+      call: 'playlistTracks',
+      size: 100,
+      concurrency: 3,
+      idsParam: 'c',
+      encode: 'json',
+      itemTemplate: {'id': '{id}', 'v': 0},
+    ),
+  ),
+  artwork: PlatformApiArtwork(
+    upgrades: [
+      // 先替掉已有的 ?param=，没有 query 时在结尾追加。
+      PlatformApiArtworkRule(pattern: r'(\?.*)?$', replace: '?param=1000y1000'),
+    ],
+    fallbacks: [
+      PlatformApiArtworkRule(pattern: r'(\?.*)?$', replace: '?param=500y500'),
+      PlatformApiArtworkRule(pattern: r'\?.*$', replace: ''),
+    ],
+  ),
 );
 
 /// 展示顺序与搜索页的平台顺序一致。
@@ -952,6 +1197,8 @@ const Map<String, Object?> platformApiSampleValues = {
   'firstPage': true,
   'albumId': '000MkMni19ClKG',
   'songListId': '347230',
+  'playlistId': '347230',
+  'c': '[{"id":101,"v":0}]',
   'rankId': 26,
   'songmid': '0039MnYb0qxYhV',
   'songId': 186016,

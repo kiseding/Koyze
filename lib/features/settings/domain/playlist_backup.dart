@@ -55,7 +55,7 @@ final class BackupData {
     required this.downloadQuality,
     required this.wifiOnlyDownload,
     this.autoResumePlayback = false,
-    this.defaultSearchPlatform = 'tx',
+    this.defaultSearchPlatform = 'all',
     this.additionalSettings = const {},
   });
 
@@ -273,12 +273,9 @@ bool _decodeBool(Object? raw, {required String field, required bool fallback}) {
 }
 
 String _decodeSearchPlatform(Object? raw) {
-  if (raw == null) return 'tx';
-  if (raw is! String || !isAllowedSearchPlatform(raw)) {
-    throw const FormatException(
-      'default_search_platform must be tx, kw, wy, local, favorites, a NAS source, or an imported platform',
-    );
-  }
+  // 旧备份里可能写着已不再内置的平台 id（tx/kw/wy/kg）。应用不内置平台，
+  // 这些 id 现在无效，回落到全网而不是让整份备份无法恢复。
+  if (raw is! String) return defaultSearchPlatform;
   return canonicalSearchPlatform(raw);
 }
 

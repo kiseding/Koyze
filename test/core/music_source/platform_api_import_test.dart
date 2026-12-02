@@ -116,17 +116,8 @@ void main() {
       );
     });
 
-    test('内置平台 id 不能被导入覆盖', () {
-      expect(
-        () => parsePlatformApiMap(_sample(id: 'kg')),
-        throwsA(
-          isA<PlatformApiImportException>().having(
-            (error) => error.message,
-            'message',
-            contains('保留'),
-          ),
-        ),
-      );
+    test('曾被视为内置的平台 id 现在可作为普通 id 导入', () {
+      expect(parsePlatformApiMap(_sample(id: 'kg')).platformId, 'kg');
     });
 
     test('只接受 HTTPS', () {
@@ -599,22 +590,9 @@ void main() {
       );
     });
 
-    test('替换模式只认内置 id，默认模式仍拒绝内置 id', () {
+    test('虚拟来源 id 仍被拒绝，音乐平台 id 一律开放', () {
       expect(
-        () => parsePlatformApiMap(
-          _sample(id: 'migu'),
-          mode: PlatformApiParseMode.builtInReplacement,
-        ),
-        throwsA(
-          isA<PlatformApiImportException>().having(
-            (error) => error.message,
-            'message',
-            contains('内置平台'),
-          ),
-        ),
-      );
-      expect(
-        () => parsePlatformApiMap(_sample(id: 'tx')),
+        () => parsePlatformApiMap(_sample(id: 'all')),
         throwsA(
           isA<PlatformApiImportException>().having(
             (error) => error.message,
@@ -622,6 +600,14 @@ void main() {
             contains('保留'),
           ),
         ),
+      );
+      expect(parsePlatformApiMap(_sample(id: 'tx')).platformId, 'tx');
+      expect(
+        parsePlatformApiMap(
+          _sample(id: 'tx'),
+          mode: PlatformApiParseMode.builtInReplacement,
+        ).platformId,
+        'tx',
       );
     });
 
@@ -657,6 +643,193 @@ void main() {
         );
         expect(round.toJson(), api.toJson(), reason: api.platformId);
       }
+    });
+  });
+
+  group('歌单与封面规则', () {
+    final calls = [
+      _searchCall(),
+      {
+        'id': 'songList',
+        'method': 'GET',
+        'url': 'https://api.example.com/playlist',
+        'query': {'pid': '{playlistId}'},
+        'response': {
+          'listPath': 'data.songs',
+          'fields': {'id': 'id', 'name': 'name'},
+        },
+      },
+      {
+        'id': 'songDetail',
+        'method': 'POST',
+        'url': 'https://api.example.com/song',
+        'bodyEncoding': 'form',
+        'body': {'c': '{c}'},
+        'response': {
+          'listPath': 'songs',
+          'fields': {'id': 'id', 'name': 'name'},
+        },
+      },
+    ];
+
+    Map<String, dynamic> sample({
+      Map<String, dynamic>? playlist,
+      Map<String, dynamic>? artwork,
+    }) {
+      final map = _sample(calls: calls);
+      if (playlist != null) map['playlist'] = playlist;
+      if (artwork != null) map['artwork'] = artwork;
+      return map;
+    }
+
+    test('解析完整歌单规则并原样导出', () {
+      final api = parsePlatformApiMap(
+        sample(
+          playlist: {
+            'links': [
+              {
+                'hosts': ['example.com'],
+                'idPatterns': [r'playlist/(\d+)'],
+                'followRedirect': true,
+              },
+            ],
+            'detail': 'songList',
+            'name': 'data.name',
+            'nameCall': 'songDetail',
+            'trackIds': 'data.trackIds[].id',
+            'batch': {
+              'call': 'songDetail',
+              'size': 50,
+              'idsParam': 'c',
+              'encode': 'json',
+              'itemTemplate': {'id': '{id}'},
+            },
+          },
+          artwork: {
+            'upgrades': [
+              {'pattern': r'/w\d+/', 'replace': '/w1000/'},
+            ],
+          },
+        ),
+      );
+
+      expect(api.playlist, isNotNull);
+      expect(api.playlist!.detail, 'songList');
+      expect(api.playlist!.links.single.followRedirect, isTrue);
+      expect(api.playlist!.batch!.size, 50);
+      expect(api.artwork!.upgrades.single.replace, '/w1000/');
+      // 导出的 JSON 能原样导回来：查看页复制出来的配置要能直接分享。
+      final round = parsePlatformApiMap(api.toJson());
+      expect(round.toJson(), api.toJson());
+    });
+
+    test('声明了 trackIds 却没给 batch 时报错', () {
+      expect(
+        () => parsePlatformApiMap(
+          sample(
+            playlist: {
+              'links': [
+                {
+                  'hosts': ['example.com'],
+                  'idPatterns': [r'p/(\d+)'],
+                },
+              ],
+              'detail': 'songList',
+              'trackIds': 'data.trackIds[].id',
+            },
+          ),
+        ),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('playlist.batch'),
+          ),
+        ),
+      );
+    });
+
+    test('batch 没有 trackIds 时报错，避免写了却没生效', () {
+      expect(
+        () => parsePlatformApiMap(
+          sample(
+            playlist: {
+              'links': [
+                {
+                  'hosts': ['example.com'],
+                  'idPatterns': [r'p/(\d+)'],
+                },
+              ],
+              'detail': 'songList',
+              'batch': {'call': 'songDetail'},
+            },
+          ),
+        ),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('trackIds'),
+          ),
+        ),
+      );
+    });
+
+    test('detail 指向不存在的接口时报错', () {
+      expect(
+        () => parsePlatformApiMap(
+          sample(
+            playlist: {
+              'links': [
+                {
+                  'hosts': ['example.com'],
+                  'idPatterns': [r'p/(\d+)'],
+                },
+              ],
+              'detail': 'nope',
+            },
+          ),
+        ),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('不存在'),
+          ),
+        ),
+      );
+    });
+
+    test('嵌套量词的正则会被拒绝', () {
+      expect(
+        () => parsePlatformApiMap(
+          sample(
+            playlist: {
+              'links': [
+                {
+                  'hosts': ['example.com'],
+                  'idPatterns': [r'playlist/(\d+)+'],
+                },
+              ],
+              'detail': 'songList',
+            },
+          ),
+        ),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('嵌套量词'),
+          ),
+        ),
+      );
+    });
+
+    test('artwork 规则为空数组时报错', () {
+      expect(
+        () => parsePlatformApiMap(sample(artwork: {'upgrades': []})),
+        throwsA(isA<PlatformApiImportException>()),
+      );
     });
   });
 }

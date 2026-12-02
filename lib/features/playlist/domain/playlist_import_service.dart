@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../core/network/app_http_client.dart';
 import '../../../core/music_source/platform/kg_source.dart';
 import '../../../core/music_source/platform/kugou_sign.dart';
+import '../../../core/music_source/platform/platform_manager.dart';
 import '../../../core/music_source/platform/source_utils.dart';
 import '../../player/domain/music_item.dart';
 import 'playlist_login.dart';
@@ -22,7 +23,15 @@ class ImportedPlaylist {
 }
 
 /// 本地解析 QQ / 酷我 / 网易歌单（无需登录）
+///
+/// 现在优先走**平台配置**：导入的平台只要声明了 `playlist`，链接识别、取数、
+/// 字段映射都由 [PlatformManager] 执行，这里不认识任何具体平台。下面这四家
+/// 的手写实现是兜底——用于用户没导入对应配置，或配置没声明歌单规则的情况。
 class PlaylistImportService {
+  PlaylistImportService({PlatformManager? platforms}) : _platforms = platforms;
+
+  final PlatformManager? _platforms;
+
   final Dio _dio = AppHttpClient.create(
     options: BaseOptions(
       connectTimeout: const Duration(seconds: 12),
@@ -48,6 +57,26 @@ class PlaylistImportService {
     Map<String, String>? cookies,
   }) async {
     final trimmed = input.trim();
+
+    // 先问平台配置。返回 null 说明所有声明了歌单规则的平台都不认这条链接，
+    // 才继续往下走内置的四家手写实现。
+    final platforms = _platforms;
+    if (platforms != null && platforms.playlistImporters.isNotEmpty) {
+      final result = await platforms.importPlaylist(
+        trimmed,
+        hint: platformHint,
+        onProgress: onProgress,
+      );
+      if (result != null) {
+        return ImportedPlaylist(
+          name: result.name,
+          source: result.platformId,
+          sourceId: result.playlistId,
+          songs: result.songs,
+        );
+      }
+    }
+
     final isRawId = _digitsOnly.hasMatch(trimmed);
     var source = '';
     var listId = '';

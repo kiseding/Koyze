@@ -40,6 +40,10 @@ void main() {
         'method': 'GET',
         'url': '/search',
         'query': {'kw': '{keyword}'},
+        'response': {
+          'listPath': 'songs',
+          'fields': {'id': 'id', 'name': 'name'},
+        },
       },
     ],
   });
@@ -56,14 +60,14 @@ void main() {
         'url': 'https://api.example.com/search',
         'query': {'q': '{keyword}'},
         'response': {
-          'listPath': 'data.songs',
+          'listPath': 'songs',
           'fields': {'id': 'id', 'name': 'name'},
         },
       },
     ],
   });
 
-  test('内置 id 的文件写成整份替换，不进导入表', () async {
+  test('内置 id 的配置也作为普通导入平台进入导入表', () async {
     final result = await installPlatformApiJson(
       kgJson(),
       importedStore: importedStore,
@@ -72,22 +76,22 @@ void main() {
       origin: 'kg.json',
     );
 
-    expect(result.replacedBuiltIn, isTrue);
+    expect(result.replacedBuiltIn, isFalse);
     expect(result.platformId, 'kg');
     expect(result.name, '新狗');
-    expect(ImportedPlatformRegistry.contains('kg'), isFalse);
+    expect(ImportedPlatformRegistry.contains('kg'), isTrue);
+    // 不再写进补丁表：补丁只服务于已废弃的内置平台机制。
+    expect(storage.getString(PlatformApiOverrideStore.storageKey), isNull);
 
-    final effective = effectiveBuiltInPlatformApi('kg');
-    expect(effective.name, '酷狗（新）');
-    final request = effective.resolve('search', {'keyword': '周杰伦'});
+    final api = ImportedPlatformRegistry.get('kg')!.api;
+    expect(api.name, '酷狗（新）');
+    final request = api.resolve('search', {'keyword': '周杰伦'});
     expect(request.uri.host, 'new.example.com');
     expect(request.uri.path, '/search');
     expect(request.uri.queryParameters['kw'], '周杰伦');
-    // 替换里没有的接口不会回落到内置值。
-    expect(effective.call('album'), isNull);
   });
 
-  test('替换写入本地存储，重启后仍是替换后的配置', () async {
+  test('导入写入本地存储，重启后仍是导入的配置', () async {
     await installPlatformApiJson(
       kgJson(),
       importedStore: importedStore,
@@ -95,15 +99,21 @@ void main() {
       source: 'file',
     );
 
-    PlatformApiOverrideRegistry.clearForTesting();
-    final raw = storage.getString(PlatformApiOverrideStore.storageKey);
-    PlatformApiOverrideRegistry.hydrate(decodePlatformApiOverrides(raw));
-    expect(effectiveBuiltInPlatformApi('kg').name, '酷狗（新）');
-    expect(builtInPlatformIsReplaced('kg'), isTrue);
-    expect(builtInPlatformShortName('kg'), '新狗');
+    ImportedPlatformRegistry.clearForTesting();
+    final restored = decodeImportedPlatforms(
+      storage.getString(ImportedPlatformStore.storageKey),
+    );
+    ImportedPlatformRegistry.hydrate(restored);
+    expect(ImportedPlatformRegistry.get('kg')!.api.name, '酷狗（新）');
   });
 
-  test('其它 id 仍然走导入表，两份存储互不干扰', () async {
+  test('不同 id 的配置各自进导入表，互不干扰', () async {
+    await installPlatformApiJson(
+      kgJson(),
+      importedStore: importedStore,
+      overrideStore: overrideStore,
+      source: 'file',
+    );
     final result = await installPlatformApiJson(
       miguJson(),
       importedStore: importedStore,
@@ -116,30 +126,28 @@ void main() {
     expect(result.platformId, 'migu');
     expect(result.replaced, isFalse);
     expect(ImportedPlatformRegistry.contains('migu'), isTrue);
-    expect(PlatformApiOverrideRegistry.contains('migu'), isFalse);
-    expect(storage.getString(PlatformApiOverrideStore.storageKey), isNull);
+    expect(ImportedPlatformRegistry.contains('kg'), isTrue);
+    expect(ImportedPlatformRegistry.get('migu')!.api.name, '咪咕音乐');
   });
 
-  test('四家内置平台导出的配置都能整份替换回来', () async {
-    for (final api in builtInPlatformApis) {
-      PlatformApiOverrideRegistry.clearForTesting();
-      final result = await installPlatformApiJson(
-        jsonEncode(api.toJson()),
-        importedStore: importedStore,
-        overrideStore: overrideStore,
-        source: 'file',
-        origin: '${api.platformId}.json',
+  test('编译期示例里含加密字节响应的配置无法作为纯配置导入', () async {
+    // 零内置的代价：需要平台私有解码（bytes 响应）或签名的接口无法配置化，
+    // 这正是「纯导入」只能覆盖明文接口的能力边界。
+    final encrypted = builtInPlatformApis.firstWhere(
+      (api) => api.calls.any((call) => call.responseType == 'bytes'),
+      orElse: () => builtInPlatformApis.first,
+    );
+    if (encrypted.calls.any((call) => call.responseType == 'bytes')) {
+      await expectLater(
+        installPlatformApiJson(
+          jsonEncode(encrypted.toJson()),
+          importedStore: importedStore,
+          overrideStore: overrideStore,
+          source: 'file',
+        ),
+        throwsA(isA<PlatformApiImportException>()),
       );
-
-      expect(result.replacedBuiltIn, isTrue, reason: api.platformId);
-      expect(result.platformId, api.platformId);
-      expect(builtInPlatformIsReplaced(api.platformId), isTrue);
-      expect(
-        effectiveBuiltInPlatformApi(api.platformId).calls.length,
-        api.calls.length,
-        reason: api.platformId,
-      );
-      expect(ImportedPlatformRegistry.contains(api.platformId), isFalse);
+      expect(ImportedPlatformRegistry.contains(encrypted.platformId), isFalse);
     }
   });
 
@@ -160,7 +168,6 @@ void main() {
         ),
       ),
     );
-    expect(PlatformApiOverrideRegistry.contains('kg'), isFalse);
     expect(ImportedPlatformRegistry.contains('migu'), isFalse);
 
     final result = await installPlatformApiJson(
@@ -170,11 +177,11 @@ void main() {
       source: 'link',
       expectedPlatformId: 'kg',
     );
-    expect(result.replacedBuiltIn, isTrue);
-    expect(effectiveBuiltInPlatformApi('kg').name, '酷狗（新）');
+    expect(result.platformId, 'kg');
+    expect(ImportedPlatformRegistry.get('kg')!.api.name, '酷狗（新）');
   });
 
-  test('链接读到的配置同样整份替换，带 BOM 也不影响', () async {
+  test('链接读到的配置同样导入，带 BOM 也不影响', () async {
     final result = await installPlatformApiJson(
       '\uFEFF${kgJson()}',
       importedStore: importedStore,
@@ -183,13 +190,12 @@ void main() {
       origin: 'example.com',
     );
 
-    expect(result.replacedBuiltIn, isTrue);
-    expect(PlatformApiOverrideRegistry.contains('kg'), isTrue);
-    expect(effectiveBuiltInPlatformApi('kg').name, '酷狗（新）');
-    expect(ImportedPlatformRegistry.contains('kg'), isFalse);
+    expect(result.platformId, 'kg');
+    expect(ImportedPlatformRegistry.contains('kg'), isTrue);
+    expect(ImportedPlatformRegistry.get('kg')!.api.name, '酷狗（新）');
   });
 
-  test('替换配置本身出错时不会留下半份状态', () async {
+  test('配置本身出错时不会留下半份状态', () async {
     final broken = jsonEncode({
       'platform': 'kg',
       'name': '酷狗',
@@ -212,21 +218,17 @@ void main() {
       ),
       throwsA(isA<PlatformApiImportException>()),
     );
-    expect(PlatformApiOverrideRegistry.contains('kg'), isFalse);
     expect(ImportedPlatformRegistry.contains('kg'), isFalse);
+    expect(storage.getString(ImportedPlatformStore.storageKey), isNull);
   });
 
-  test('旧版本留下的同 id 导入记录会被替换流程清掉', () async {
-    ImportedPlatformRegistry.upsert(
-      ImportedPlatform(
-        api: parsePlatformApiMap(
-          jsonDecode(kgJson()).cast<String, dynamic>(),
-          mode: PlatformApiParseMode.builtInReplacement,
-        ),
-        importedAt: DateTime.utc(2026, 1, 1),
-      ),
+  test('同 id 再次导入会覆盖旧记录', () async {
+    await installPlatformApiJson(
+      kgJson(),
+      importedStore: importedStore,
+      overrideStore: overrideStore,
+      source: 'file',
     );
-
     final result = await installPlatformApiJson(
       kgJson(),
       importedStore: importedStore,
@@ -234,13 +236,11 @@ void main() {
       source: 'file',
     );
 
-    expect(result.replacedBuiltIn, isTrue);
-    expect(ImportedPlatformRegistry.contains('kg'), isFalse);
+    expect(result.replaced, isTrue);
     expect(
-      decodeImportedPlatforms(
-        storage.getString(ImportedPlatformStore.storageKey),
-      ),
-      isEmpty,
+      decodeImportedPlatforms(storage.getString(ImportedPlatformStore.storageKey))
+          .length,
+      1,
     );
   });
 }

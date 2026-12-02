@@ -35,86 +35,6 @@ void main() {
     PlatformApiOverrideRegistry.clearForTesting();
   });
 
-  testWidgets('换 API 按钮位于平台信息右侧，窄屏不溢出', (tester) async {
-    tester.view.physicalSize = const Size(320, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
-          locale: Locale('zh'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: PlatformApiScreen(),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final name = tester.getRect(find.text('QQ音乐'));
-    final details = tester.getRect(find.textContaining('https://'));
-    final replace = tester.getRect(find.text('换 API'));
-
-    expect(replace.left, greaterThan(name.right));
-    expect(replace.left, greaterThan(details.right));
-    expect(replace.bottom, greaterThan(name.top));
-    expect(replace.top, lessThan(details.bottom));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('平台接口页按平台切换并展开接口详情', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          locale: const Locale('zh'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const PlatformApiScreen(),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // 默认展示第一个平台 QQ，四个平台都可切换。
-    expect(find.text('QQ'), findsOneWidget);
-    expect(find.text('酷我'), findsOneWidget);
-    expect(find.text('网易'), findsOneWidget);
-    expect(find.text('酷狗'), findsOneWidget);
-    expect(find.text('QQ音乐'), findsOneWidget);
-
-    // 四家内置平台都能改接口，页头都有编辑按钮；默认选中的 QQ 也一样。
-    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
-
-    await tester.tap(find.text('酷狗'));
-    await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
-
-    await tester.tap(find.text('酷我'));
-    await tester.pumpAndSettle();
-    expect(find.text('酷我音乐'), findsOneWidget);
-    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
-
-    // 展开搜索接口：参数名与备注都应该出现。
-    final card = find.byKey(const ValueKey('platform-api-kw-search'));
-    await tester.tapAt(tester.getTopLeft(card) + const Offset(40, 30));
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView), const Offset(0, -140));
-    await tester.pumpAndSettle();
-    expect(find.text('参数'), findsOneWidget);
-    expect(find.text('client'), findsOneWidget);
-    expect(find.text('all'), findsOneWidget);
-    expect(find.text('搜索、专辑、歌单搜索共用一个 /r.s 接口，靠 st / ft 参数区分。'), findsOneWidget);
-    expect(find.text('rn 有隐藏上限：传 100 及以上反而只返回 10 首。'), findsOneWidget);
-
-    // 导入入口：文件与链接两种来源。
-    await tester.tap(find.byIcon(Icons.add_rounded));
-    await tester.pumpAndSettle();
-    expect(find.text('从文件导入'), findsOneWidget);
-    expect(find.text('从链接导入'), findsOneWidget);
-  });
-
   testWidgets('导入的平台会出现在列表里，并可以删除', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final storage = StorageService.forTesting(
@@ -199,6 +119,10 @@ void main() {
             'method': 'GET',
             'url': '/search',
             'query': {'kw': '{keyword}'},
+            'response': {
+              'listPath': 'songs',
+              'fields': {'id': 'id', 'name': 'name'},
+            },
           },
         ],
       }),
@@ -238,27 +162,49 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(source.fetched, ['https://example.com/kg.json']);
-    // 链接读到的配置写进了补丁表，没有变成导入平台。
-    expect(builtInPlatformIsReplaced('kg'), isTrue);
-    expect(ImportedPlatformRegistry.contains('kg'), isFalse);
-    expect(effectiveBuiltInPlatformApi('kg').name, '酷狗（链接）');
-    expect(builtInPlatformShortName('kg'), '链接狗');
+    // 链接读到的配置作为普通导入平台保存（不再有内置替换）。
+    expect(ImportedPlatformRegistry.contains('kg'), isTrue);
+    final api = ImportedPlatformRegistry.get('kg')!.api;
+    expect(api.name, '酷狗（链接）');
+    expect(api.shortName, '链接狗');
     expect(
-      effectiveBuiltInPlatformApi(
-        'kg',
-      ).resolve('search', {'keyword': '周杰伦'}).uri.host,
+      api.resolve('search', {'keyword': '周杰伦'}).uri.host,
       'link.example.com',
     );
-    // 页面停在刚替换的平台，并标出「已替换」。
+    // 页面停在刚导入的平台。
     expect(find.text('酷狗（链接）'), findsOneWidget);
-    expect(find.text('已替换'), findsOneWidget);
   });
 
-  testWidgets('四个内置平台都有换 API 入口，可用链接整份替换', (tester) async {
+  testWidgets('导入平台有换 API 入口，可用链接重新导入同 id 配置', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final storage = StorageService.forTesting(
       await SharedPreferences.getInstance(),
     );
+    // 先导入一个平台，设置页才会列出它。
+    ImportedPlatformRegistry.upsert(
+      ImportedPlatform(
+        api: parsePlatformApiMap({
+          'platform': 'kg',
+          'name': '酷狗音乐',
+          'shortName': '酷狗',
+          'baseUrl': 'https://old.example.com',
+          'calls': [
+            {
+              'id': 'search',
+              'label': '搜索',
+              'method': 'GET',
+              'url': 'https://old.example.com/search',
+              'response': {
+                'listPath': 'songs',
+                'fields': {'id': 'id', 'name': 'name'},
+              },
+            },
+          ],
+        }),
+        importedAt: DateTime(2026, 1, 1),
+      ),
+    );
+    addTearDown(ImportedPlatformRegistry.clearForTesting);
     final source = _StubImportSource(
       jsonEncode({
         'platform': 'kg',
@@ -270,8 +216,11 @@ void main() {
             'id': 'search',
             'label': '搜索',
             'method': 'GET',
-            'url': '/search',
-            'query': {'kw': '{keyword}'},
+            'url': 'https://swap.example.com/search',
+            'response': {
+              'listPath': 'songs',
+              'fields': {'id': 'id', 'name': 'name'},
+            },
           },
         ],
       }),
@@ -298,16 +247,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 四家内置平台逐个切过去，摘要里都能看到「换 API」。
-    for (final name in ['QQ', '酷我', '网易', '酷狗']) {
-      await tester.tap(find.text(name));
-      await tester.pumpAndSettle();
-      expect(find.text('换 API'), findsOneWidget, reason: name);
-    }
-
+    // 导入的平台有「换 API」入口。
+    expect(find.text('换 API'), findsOneWidget);
     await tester.tap(find.text('换 API'));
     await tester.pumpAndSettle();
-    // 入口收窄到当前平台：标题和两个选项都写「替换」。
     expect(find.text('替换「酷狗音乐」的 API'), findsOneWidget);
     expect(find.text('从文件替换'), findsOneWidget);
     expect(find.text('从链接替换'), findsOneWidget);
@@ -322,11 +265,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(source.fetched, ['https://example.com/kg.json']);
-    expect(builtInPlatformIsReplaced('kg'), isTrue);
-    expect(effectiveBuiltInPlatformApi('kg').name, '酷狗（换了）');
-    // 页面切到刚替换的平台，并标出「已替换」。
+    expect(ImportedPlatformRegistry.get('kg')!.api.name, '酷狗（换了）');
     expect(find.text('酷狗（换了）'), findsOneWidget);
-    expect(find.text('已替换'), findsOneWidget);
   });
 
   testWidgets('换 API 时选到别的平台会被拒绝', (tester) async {
@@ -334,7 +274,31 @@ void main() {
     final storage = StorageService.forTesting(
       await SharedPreferences.getInstance(),
     );
-    // 在酷狗页给了一份 QQ 的配置。
+    // 先导入 kg，再在 kg 页尝试换进一份 tx 配置，应被拒绝。
+    ImportedPlatformRegistry.upsert(
+      ImportedPlatform(
+        api: parsePlatformApiMap({
+          'platform': 'kg',
+          'name': '酷狗音乐',
+          'shortName': '酷狗',
+          'baseUrl': 'https://old.example.com',
+          'calls': [
+            {
+              'id': 'search',
+              'label': '搜索',
+              'method': 'GET',
+              'url': 'https://old.example.com/search',
+              'response': {
+                'listPath': 'songs',
+                'fields': {'id': 'id', 'name': 'name'},
+              },
+            },
+          ],
+        }),
+        importedAt: DateTime(2026, 1, 1),
+      ),
+    );
+    addTearDown(ImportedPlatformRegistry.clearForTesting);
     final source = _StubImportSource(
       jsonEncode({
         'platform': 'tx',
@@ -346,8 +310,11 @@ void main() {
             'id': 'search',
             'label': '搜索',
             'method': 'GET',
-            'url': '/search',
-            'query': {'w': '{keyword}'},
+            'url': 'https://tx.example.com/search',
+            'response': {
+              'listPath': 'songs',
+              'fields': {'id': 'id', 'name': 'name'},
+            },
           },
         ],
       }),
@@ -374,8 +341,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('酷狗'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('换 API'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('从链接替换'));
@@ -387,12 +352,9 @@ void main() {
     await tester.tap(find.text('替换'));
     await tester.pumpAndSettle();
 
-    // 提示需要 AppNotificationHost 才可见，这里直接看状态：两份配置都没被写。
-    // 弹层停在原地，用户可以换一份正确的配置重试。
+    // 弹层停在原地，kg 没被改，tx 也没被偷偷导入。
     expect(find.text('从链接替换'), findsOneWidget);
-    expect(builtInPlatformIsReplaced('kg'), isFalse);
-    expect(builtInPlatformIsReplaced('tx'), isFalse);
-    expect(PlatformApiOverrideRegistry.contains('kg'), isFalse);
-    expect(PlatformApiOverrideRegistry.contains('tx'), isFalse);
+    expect(ImportedPlatformRegistry.get('kg')!.api.name, '酷狗音乐');
+    expect(ImportedPlatformRegistry.contains('tx'), isFalse);
   });
 }

@@ -1,6 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:koyze/core/music_source/platform/built_in_source_manager.dart';
-import 'package:koyze/core/music_source/platform/kg_source.dart';
 import 'package:koyze/core/music_source/platform/platform_api_catalog.dart';
 import 'package:koyze/core/music_source/platform/platform_api_edit.dart';
 import 'package:koyze/core/music_source/platform/platform_api_override_store.dart';
@@ -66,12 +64,11 @@ void main() {
       ),
     ]);
 
-    final kg = BuiltInSourceManager.builtInPlatforms()
-        .whereType<KgSource>()
-        .single;
+    // 应用不再注册内置平台，补丁只改变编译期配置（作为可导入示例）。
+    final kg = effectiveBuiltInPlatformApi('kg');
     expect(kg.name, '我的酷狗');
-    expect(kg.api.call('search')!.url, 'https://search.example.com/api');
-    expect(kg.api.call('album')!.url, kugouApi.call('album')!.url);
+    expect(kg.call('search')!.url, 'https://search.example.com/api');
+    expect(kg.call('album')!.url, kugouApi.call('album')!.url);
   });
 
   test('非可编辑平台拒绝保存', () async {
@@ -101,8 +98,7 @@ void main() {
     ]);
 
     final names = {
-      for (final platform in BuiltInSourceManager.builtInPlatforms())
-        platform.id: platform.name,
+      for (final api in effectiveBuiltInPlatformApis()) api.platformId: api.name,
     };
     expect(names['tx'], 'tx 改名');
     expect(names['kw'], 'kw 改名');

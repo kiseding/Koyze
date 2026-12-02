@@ -593,7 +593,7 @@ class LiquidGlassNotifier extends _PersistedSettingNotifier<bool> {
 
 class DefaultSearchPlatformNotifier extends _PersistedSettingNotifier<String> {
   DefaultSearchPlatformNotifier({StorageLoader? storage})
-    : super('tx', storage: storage) {
+    : super(defaultSearchPlatform, storage: storage) {
     startLoad();
   }
 

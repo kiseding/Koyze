@@ -119,6 +119,7 @@ void main() {
     );
 
     expect(decoded.autoResumePlayback, isTrue);
-    expect(decoded.defaultSearchPlatform, 'wy');
+    // 旧备份里的内置平台 id 不再有效，归一到全网而不是让整份备份恢复失败。
+    expect(decoded.defaultSearchPlatform, 'all');
   });
 }

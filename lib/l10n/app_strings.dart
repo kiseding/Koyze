@@ -1303,6 +1303,15 @@ class S {
       _l10n.platformApiImportUpdated(name);
   String platformApiImportReplaced(String name) =>
       _l10n.platformApiImportReplaced(name);
+
+  /// 一份配置里带了多个平台时的提示。
+  String platformApiImportMany(int count) =>
+      en ? 'Imported $count platforms' : '已导入 $count 个平台';
+
+  /// 导入弹层里的补充说明：一份配置可以带多个平台。
+  String get platformApiImportBundleHint => en
+      ? 'One file can bundle several platforms; they are imported together.'
+      : '一份配置可以带多个平台，会一次全部导入。';
   String get platformApiReplace => _l10n.platformApiReplace;
   String get platformApiReplaceAction => _l10n.platformApiReplaceAction;
   String platformApiReplaceTitle(String name) =>

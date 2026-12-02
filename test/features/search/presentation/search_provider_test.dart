@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/search/presentation/search_provider.dart';
 import 'package:koyze/core/music_source/platform/tx_source.dart';
+import 'package:koyze/core/music_source/platform/search_suggestion.dart';
 
 void main() {
   test('QQ smartbox parser reads ordered song singer and album suggestions', () {
@@ -76,19 +77,11 @@ void main() {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
+    // 应用不内置任何平台：来源只有虚拟入口，音乐平台全部靠用户导入。
     final sources = container.read(allSearchSourcesProvider);
     expect(
       sources.map((source) => source.id).toList(),
-      [
-        'all',
-        'tx',
-        'kw',
-        'wy',
-        'kg',
-        'local',
-        'favorites',
-        'subsonic',
-      ],
+      ['all', 'local', 'favorites', 'subsonic'],
     );
     expect(sources.singleWhere((source) => source.id == 'subsonic').name, 'NAS');
     expect(sources.map((source) => source.name), isNot(contains('Emby')));

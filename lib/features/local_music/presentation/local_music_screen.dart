@@ -18,7 +18,6 @@ import 'package:koyze/features/download/presentation/export_downloads_card.dart'
 import 'package:koyze/features/local_music/domain/local_music_library.dart';
 import 'package:koyze/features/local_music/domain/local_music_scanner.dart';
 import 'package:koyze/features/local_music/domain/local_metadata_writer.dart';
-import 'package:koyze/features/local_music/domain/local_music_scraper.dart';
 import 'package:koyze/features/local_music/domain/android_directory_access.dart';
 import 'package:koyze/features/local_music/domain/local_music_debug_log.dart';
 import 'package:koyze/features/local_music/domain/security_scoped_directory.dart';
@@ -1030,7 +1029,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
           // Remote artwork must be downloaded successfully before it enters
           // the local identity; a failed CDN request must not leave a broken
           // HTTP URL that the local list cannot render.
-          final candidates = LocalMusicScraper.artworkCandidates(
+          final candidates = scraper.artworkCandidates(
             identity.platform,
             artwork,
           );

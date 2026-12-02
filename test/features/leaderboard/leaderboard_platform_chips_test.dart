@@ -106,49 +106,51 @@ void main() {
             leaderboardLayoutProvider.overrideWith(
               () => LeaderboardLayoutNotifier(storage: () async => storage),
             ),
-            builtInSourcesProvider.overrideWith((ref) {
-              final imported = ref.watch(importedPlatformsProvider);
-              return BuiltInSourceManager(
-                platforms: [
-                  _StaticLeaderboardPlatform('tx', const [
-                    LeaderboardCategory(
-                      id: 'tx:26',
-                      name: '热歌榜',
-                      platform: 'tx',
-                    ),
-                  ]),
-                  _StaticLeaderboardPlatform('kw', const [
-                    LeaderboardCategory(
-                      id: 'kw:test',
-                      name: '酷我测试榜',
-                      platform: 'kw',
-                    ),
-                  ]),
-                  _StaticLeaderboardPlatform('wy', const [
-                    LeaderboardCategory(
-                      id: 'wy:19723756',
-                      name: '飙升榜',
-                      platform: 'wy',
-                    ),
-                    LeaderboardCategory(
-                      id: 'wy:3778678',
-                      name: '热歌榜',
-                      platform: 'wy',
-                    ),
-                  ]),
-                  _StaticLeaderboardPlatform('kg', const [
-                    LeaderboardCategory(
-                      id: 'kg:test',
-                      name: '酷狗测试榜',
-                      platform: 'kg',
-                    ),
-                  ]),
-                  for (final platform in imported)
-                    ConfiguredPlatform(api: platform.api),
-                ],
-              );
-            }),
           ],
+          // 平台集合对用户导入的配置建模：这几个假平台等价于用户导入了四家
+          // 平台，测试它们带来的榜单 UI 行为，与具体平台无关。
+          platformManagerProvider.overrideWith((ref) {
+            final imported = ref.watch(importedPlatformsProvider);
+            return BuiltInSourceManager(
+              platforms: [
+                _StaticLeaderboardPlatform('tx', const [
+                  LeaderboardCategory(
+                    id: 'tx:26',
+                    name: '热歌榜',
+                    platform: 'tx',
+                  ),
+                ]),
+                _StaticLeaderboardPlatform('kw', const [
+                  LeaderboardCategory(
+                    id: 'kw:test',
+                    name: '酷我测试榜',
+                    platform: 'kw',
+                  ),
+                ]),
+                _StaticLeaderboardPlatform('wy', const [
+                  LeaderboardCategory(
+                    id: 'wy:19723756',
+                    name: '飙升榜',
+                    platform: 'wy',
+                  ),
+                  LeaderboardCategory(
+                    id: 'wy:3778678',
+                    name: '热歌榜',
+                    platform: 'wy',
+                  ),
+                ]),
+                _StaticLeaderboardPlatform('kg', const [
+                  LeaderboardCategory(
+                    id: 'kg:test',
+                    name: '酷狗测试榜',
+                    platform: 'kg',
+                  ),
+                ]),
+                for (final platform in imported)
+                  ConfiguredPlatform(api: platform.api),
+              ],
+            );
+          }),
           // 榜单行会按需拉详情，这里全部给空，避免测试里发请求。
           leaderboardSongsProvider.overrideWith((ref, id) async => const []),
           // audioHandler 是 late 全局，测试里没有初始化。换掉这两个
@@ -489,8 +491,8 @@ void main() {
     await tester.tap(find.text('酷我音乐'));
     await tester.pumpAndSettle();
 
-    // 酷我独有的榜出现了，说明真的换了内容而不是只换了高亮。
-    expect(find.text('抖音热歌榜'), findsWidgets);
+    // 注入平台的独有榜出现了，说明真的换了内容而不是只换了高亮。
+    expect(find.text('酷我测试榜'), findsWidgets);
     expect(find.text('QQ音乐'), findsOneWidget);
   });
 

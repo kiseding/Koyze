@@ -38,6 +38,7 @@ Future<GoRouter> _mountHomeSearch(
   Size size = _portraitSize,
   TargetPlatform platform = TargetPlatform.iOS,
   SearchLoader? load,
+  bool manySources = false,
 }) async {
   debugResetCardExpandOrigins();
   SharedPreferences.setMockInitialValues({});
@@ -81,6 +82,14 @@ Future<GoRouter> _mountHomeSearch(
           () => SearchSuggestionsNotifier(load: (_, _) async => const []),
         ),
         hotSearchProvider.overrideWith((ref) async => const ['Trending song']),
+        if (manySources)
+          allSearchSourcesProvider.overrideWith(
+            (ref) => [
+              for (var i = 0; i < 10; i++)
+                SearchSourceItem(id: 'platform$i', name: '平台$i'),
+              SearchSourceItem(id: 'all', name: '全网'),
+            ],
+          ),
         artistSongsProvider.overrideWith((ref, query) async => const []),
       ],
       child: MaterialApp.router(
@@ -221,7 +230,11 @@ void main() {
   });
 
   testWidgets('键盘打开时也能左缘跟手返回，短滑回弹且音源仍可横向滚动', (tester) async {
-    await _mountHomeSearch(tester, platform: TargetPlatform.android);
+    await _mountHomeSearch(
+      tester,
+      platform: TargetPlatform.android,
+      manySources: true,
+    );
     final source = tester.getRect(_searchEntry);
     final fullScreen = Offset.zero & _portraitSize;
     await tester.tap(_searchEntry);

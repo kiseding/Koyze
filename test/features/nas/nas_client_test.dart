@@ -60,13 +60,13 @@ void main() {
     expect(isNasMusic('emby', 'emby'), isTrue);
     expect(isNasMusic('subsonic', 'subsonic'), isFalse);
     expect(nasKindOf('plex', null), NasKind.plex);
-    expect(allowedSearchPlatforms, containsAll(['emby', 'subsonic', 'tx']));
+    expect(allowedSearchPlatforms, containsAll(['emby', 'subsonic', 'all']));
     expect(canonicalSearchPlatform('emby'), 'subsonic');
     expect(canonicalSearchPlatform('jellyfin'), 'subsonic');
     expect(canonicalSearchPlatform('plex'), 'subsonic');
     expect(canonicalSearchPlatform('audiostation'), 'subsonic');
     expect(canonicalSearchPlatform('subsonic'), 'subsonic');
-    expect(canonicalSearchPlatform('tx'), 'tx');
+    expect(canonicalSearchPlatform('tx'), 'all'); // 不再内置 tx，回落到全网
     expect(SelfHostedKind.fromNas(NasKind.emby), SelfHostedKind.emby);
     expect(SelfHostedKind.subsonic.nasKind, isNull);
     expect(SelfHostedKind.audiostation.chipLabel, '群晖');

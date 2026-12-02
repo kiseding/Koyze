@@ -1,7 +1,7 @@
 /*!
- * @name 巡回寺 QQ + 网易云 + 酷我 + 酷狗
- * @description 网易云 / 酷狗全部改走官方接口（320k 直出，不依赖任何第三方转发站）；QQ 走巡回寺；酷我走官方 convert_url2（DES）
- * @version 2.0.0
+ * @name 巡回寺 QQ + 网易云 + 酷我 + 酷狗 + 汽水
+ * @description 网易云 / 酷狗全部改走官方接口（320k 直出，不依赖任何第三方转发站）；QQ 走巡回寺；酷我走官方 convert_url2（DES）；汽水走官方 H5 曲目接口（现成方案，来自非常刀音源）
+ * @version 2.1.0
  * @author kiseding
  *
  * ===== 网易云：官方 music.163.com，不需要第三方站 =====
@@ -28,6 +28,15 @@
  * ===== 酷我：官方 mobi.kuwo.cn convert_url2（DES），保持原样 =====
  *   format=flac | format=mp3&br=320kmp3 | format=mp3
  *   不请求加密 mgg/mflac（沙箱没有 zlib/QMC）
+ *
+ * ===== 汽水：官方 H5 曲目接口（现成方案，来自非常刀音源） =====
+ *   取地址/歌词/封面：GET https://api.qishui.com/luna/h5/track
+ *                     ?track_id={id}&aid=386088&device_platform=web
+ *           beta-luna.douyin.com/luna/h5/{track,seo_track} 结构相同，作为回退。
+ *           必须带 aid/device_platform，否则被风控成「应用版本有风险」。
+ *           track_player.video_model 是 JSON 字符串，video_list 给三档 M4A
+ *           直链（medium/higher/highest），取 main_url；会员曲目只给试听片段。
+ *           lyric.content 是 KRC，宿主解析器和平台配置里的歌词接口一致。
  *
  * body 传对象而不是 JSON.stringify，让 Koyze 引擎按 JSON 编码并写成字节。
  */
@@ -94,6 +103,20 @@ const WY_LEVEL_BY_TYPE = {
   flac24bit: 'hires',
   hires: 'hires',
 }
+
+// ===== 汽水：免签名 H5 曲目接口（现成方案，来自非常刀音源） =====
+// 官方 PC / 车机接口已要求字节签名，无法在通用脚本里复刻；H5 曲目接口
+// 只需要 track_id + aid/device_platform，免费歌曲给全曲链接，会员歌曲给试听片段。
+// 主接口 api.qishui.com/luna/h5/track 与 beta-luna.douyin.com/luna/h5/track
+// 返回结构一致，互为回退；两者都必须带 aid=386088&device_platform=web，
+// 否则会被风控拦成「应用版本有风险」。解析沿用现成音源的 video_model → video_list。
+const QS_TRACK_URLS = [
+  'https://api.qishui.com/luna/h5/track',
+  'https://beta-luna.douyin.com/luna/h5/track',
+  'https://beta-luna.douyin.com/luna/h5/seo_track',
+]
+const QS_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36'
 
 // lx.request 的 body 可能是 string，也可能是 ArrayBuffer / TypedArray，统一按 UTF-8 解出来
 function responseText(body) {
@@ -823,11 +846,170 @@ async function handleKg(action, info) {
   return kgDirectUrl(playInfo)
 }
 
+function qsParseJson(value) {
+  if (value && typeof value === 'object') return value
+  if (typeof value !== 'string') return null
+  try {
+    return JSON.parse(value)
+  } catch (_) {
+    return null
+  }
+}
+
+function qsHeaders() {
+  return { 'User-Agent': QS_UA, Referer: 'https://music.douyin.com/' }
+}
+
+async function qsSeo(id) {
+  const query =
+    '?track_id=' +
+    encodeURIComponent(id) +
+    '&aid=386088&device_platform=web'
+  let lastError = null
+  for (let i = 0; i < QS_TRACK_URLS.length; i++) {
+    try {
+      const data = await requestJson(QS_TRACK_URLS[i] + query, {
+        method: 'GET',
+        headers: qsHeaders(),
+      })
+      // 风控响应没有 lyric / track_player，换下一个端点重试。
+      if (data && (data.lyric || data.track_player || data.status_code == null)) {
+        return data
+      }
+      lastError = data && data.status_info && data.status_info.status_msg
+    } catch (e) {
+      lastError = e && e.message
+    }
+  }
+  if (lastError) console.warn('汽水接口不可用：' + lastError)
+  return null
+}
+
+function qsTrackId(musicInfo, meta) {
+  const keys = ['songmid', 'id', 'mid', 'track_id', 'trackId']
+  for (let i = 0; i < keys.length; i++) {
+    const value = musicInfo && musicInfo[keys[i]]
+    if (value != null && String(value).trim()) return String(value).trim()
+    const nested = meta && meta[keys[i]]
+    if (nested != null && String(nested).trim()) return String(nested).trim()
+  }
+  return ''
+}
+
+function qsVideoModel(data) {
+  const player = data && data.track_player
+  return qsParseJson(player && player.video_model)
+}
+
+function qsEntryQuality(entry) {
+  const meta = entry && entry.video_meta
+  const quality = meta && typeof meta.quality === 'string' ? meta.quality : ''
+  if (quality) return quality.toLowerCase()
+  const gear = String((entry && entry.gear_des_key) || '').toLowerCase()
+  if (gear.indexOf('highest') >= 0) return 'highest'
+  if (gear.indexOf('higher') >= 0) return 'higher'
+  if (gear.indexOf('medium') >= 0) return 'medium'
+  return ''
+}
+
+function qsEntryUrls(entry) {
+  if (!entry) return []
+  return [entry.main_url, entry.backup_url].map(pickHttpUrl).filter(Boolean)
+}
+
+// 会员曲目会返回一段试听；把它标出来，宿主至少能区分「全曲」和「片段」。
+function qsIsPreview(data, model) {
+  const track = data && data.seo_track && data.seo_track.track
+  const range = track && track.playable_range
+  const full = Number(track && track.duration) || Number(model && model.video_duration) * 1000
+  const clip = Number(range && range.duration) || 0
+  return clip > 0 && full > 0 && clip < full
+}
+
+function qsPickVideo(videos, requested) {
+  const order =
+    requested === '128k'
+      ? ['medium', 'higher', 'highest']
+      : ['highest', 'higher', 'medium']
+  for (let i = 0; i < order.length; i++) {
+    for (let j = 0; j < videos.length; j++) {
+      const entry = videos[j]
+      const meta = entry && entry.video_meta
+      if (meta && meta.cenc) continue
+      if (String((entry && entry.gear_des_key) || '').indexOf('cenc') >= 0) {
+        continue
+      }
+      if (qsEntryQuality(entry) !== order[i]) continue
+      const urls = qsEntryUrls(entry)
+      if (urls.length) return { url: urls[0], quality: order[i] }
+    }
+  }
+  for (let i = 0; i < videos.length; i++) {
+    const urls = qsEntryUrls(videos[i])
+    if (urls.length) return { url: urls[0], quality: qsEntryQuality(videos[i]) }
+  }
+  return null
+}
+
+function qsCover(data) {
+  const track = data && data.seo_track && data.seo_track.track
+  const cover = track && track.album && track.album.url_cover
+  const uri = cover && cover.uri
+  if (!uri) return ''
+  const base =
+    cover.urls && cover.urls.length ? pickHttpUrl(cover.urls[0]) : ''
+  const prefix = cover.template_prefix || 'tplv-b829550vbb'
+  return (
+    (base || 'https://p3-luna.douyinpic.com/img/') +
+    uri +
+    '~' +
+    prefix +
+    '-resize:500:500.jpg'
+  )
+}
+
+async function handleQs(action, info) {
+  const musicInfo = (info && info.musicInfo) || {}
+  const meta =
+    musicInfo.meta && typeof musicInfo.meta === 'object' ? musicInfo.meta : {}
+  const id = qsTrackId(musicInfo, meta)
+  if (!id) return null
+
+  const data = await qsSeo(id)
+  if (!data) return null
+
+  if (action === 'lyric') {
+    const content = data.lyric && data.lyric.content
+    return content && String(content).trim() ? { lyric: String(content) } : null
+  }
+
+  if (action === 'pic') {
+    const url = pickHttpUrl(musicInfo.img) || qsCover(data)
+    return url ? { url: url } : null
+  }
+
+  if (action !== 'musicUrl') return null
+
+  const model = qsVideoModel(data)
+  if (!model) return null
+  const videos = Array.isArray(model.video_list) ? model.video_list : []
+  const picked = qsPickVideo(videos, info && info.type)
+  if (!picked) return null
+
+  const result = {
+    url: picked.url,
+    type: picked.quality === 'medium' ? '128k' : '320k',
+  }
+  if (qsIsPreview(data, model)) result.preview = true
+  return result
+}
+
 lx.on(lx.EVENT_NAMES.request, ({ action, source, info }) => {
   if (source === 'tx') return handleTx(action, info)
   if (source === 'wy') return handleWy(action, info)
   if (source === 'kw') return handleKw(action, info)
   if (source === 'kg') return handleKg(action, info)
+  if (source === 'qishui') return handleQs(action, info)
   return null
 })
 
@@ -853,6 +1035,11 @@ lx.send(lx.EVENT_NAMES.inited, {
       type: 'music',
       actions: ['musicUrl', 'lyric', 'pic'],
       qualitys: ['128k', '320k', 'flac', 'flac24bit', 'hires'],
+    },
+    qishui: {
+      type: 'music',
+      actions: ['musicUrl', 'lyric', 'pic'],
+      qualitys: ['128k', '320k'],
     },
   },
 })

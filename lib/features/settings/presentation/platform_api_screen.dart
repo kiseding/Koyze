@@ -12,7 +12,6 @@ import '../../../core/music_source/platform/platform_api_config.dart';
 import '../../../core/music_source/platform/platform_api_import.dart';
 import '../../../core/music_source/platform/platform_api_import_source.dart';
 import '../../../core/music_source/platform/platform_api_install.dart';
-import '../../../core/music_source/platform/platform_api_override_store.dart';
 import '../../../core/platform/app_clipboard.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/platform_colors.dart';
@@ -57,10 +56,8 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
   List<PlatformApi> _apisOf(List<ImportedPlatform> imported) {
     final injected = widget.apis;
     if (injected != null) return injected;
-    return [
-      ...effectiveBuiltInPlatformApis(),
-      for (final item in imported) item.api,
-    ];
+    // 应用不内置任何平台，这里只列出用户导入的配置。
+    return [for (final item in imported) item.api];
   }
 
   PlatformApi _currentOf(List<PlatformApi> apis) {
@@ -89,14 +86,14 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     );
   }
 
-  /// 内置 id 的配置整份替换请求配置，其它 id 走导入平台。
-  Future<PlatformApiInstallResult> _install(
+  /// 一份配置可以只带一个平台，也可以带一包平台。
+  Future<PlatformApiInstallBundle> _install(
     String json, {
     required String source,
     String origin = '',
     String? expectedPlatformId,
   }) {
-    return installPlatformApiJson(
+    return installPlatformApisJson(
       json,
       importedStore: ref.read(importedPlatformStoreProvider),
       overrideStore: ref.read(platformApiOverrideStoreProvider),
@@ -106,15 +103,24 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     );
   }
 
-  void _afterInstall(PlatformApiInstallResult result) {
+  void _afterInstall(PlatformApiInstallBundle bundle) {
     final s = S.of(context);
     // 安装流程直接写注册表，这里把两份状态同步给界面与搜索服务。
     ref.read(importedPlatformsProvider.notifier).reload();
     ref.read(platformApiOverridesProvider.notifier).reload();
     setState(() {
-      _selectedId = result.platformId;
+      _selectedId = bundle.last.platformId;
       _expanded.clear();
     });
+    if (!bundle.isSingle) {
+      // 一包装了多个平台：列出数量，别只报最后一个名字。
+      showAppNotification(
+        s.platformApiImportMany(bundle.count),
+        type: AppNotificationType.success,
+      );
+      return;
+    }
+    final result = bundle.items.single;
     showAppNotification(
       result.replacedBuiltIn
           ? s.platformApiImportReplaced(result.name)
@@ -131,14 +137,50 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     final imported = widget.apis == null
         ? ref.watch(importedPlatformsProvider)
         : const <ImportedPlatform>[];
-    // 酷狗的补丁保存后要立即反映到名称与接口列表上。
-    if (widget.apis == null) ref.watch(platformApiOverridesProvider);
     final apis = _apisOf(imported);
+    if (apis.isEmpty) {
+      // 零内置：用户还没导入任何平台配置。给出空状态和导入入口。
+      return Scaffold(
+        backgroundColor: AppColors.scaffold(context),
+        appBar: KoyzePageAppBar(title: s.platformApis),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.extension_off_outlined, size: 48),
+                const SizedBox(height: 16),
+                Text(
+                  s.en ? 'No platform imported' : '还没有导入平台',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  s.en
+                      ? 'Import a platform API configuration to search and browse charts. One file can bundle several platforms.'
+                      : '导入平台接口配置后即可搜索与查看榜单，一份配置可带多个平台。',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+                if (widget.apis == null) ...[
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: _showImportSheet,
+                    icon: const Icon(Icons.add_rounded),
+                    label: Text(s.platformApiImport),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final api = _currentOf(apis);
     final importedEntry = _importedOf(imported, api.platformId);
-    final editable =
-        widget.apis == null &&
-        editableBuiltInPlatformIds.contains(api.platformId);
+    // 平台全部来自导入配置：每个平台都能用文件或链接重新导入同 id 的配置。
+    final editable = widget.apis == null && importedEntry != null;
     return Scaffold(
       backgroundColor: AppColors.scaffold(context),
       appBar: KoyzePageAppBar(
@@ -193,9 +235,9 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
             _PlatformSummary(
               api: api,
               imported: importedEntry,
-              modified: PlatformApiOverrideRegistry.contains(api.platformId),
-              replaced: builtInPlatformIsReplaced(api.platformId),
-              // 四个内置平台都能用文件或链接整份换掉自己的接口。
+              modified: false,
+              replaced: false,
+              // 导入平台可用文件或链接整份换掉自己的接口。
               onReplace: editable ? () => _showImportSheet(target: api) : null,
             ),
             const SizedBox(height: 8),
@@ -237,15 +279,30 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
-                  child: Text(
-                    scoped
-                        ? s.platformApiReplaceTitle(target.name)
-                        : s.platformApiImport,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.onScaffold(sheetContext),
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        scoped
+                            ? s.platformApiReplaceTitle(target.name)
+                            : s.platformApiImport,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.onScaffold(sheetContext),
+                        ),
+                      ),
+                      if (!scoped) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          s.platformApiImportBundleHint,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 _ImportOption(

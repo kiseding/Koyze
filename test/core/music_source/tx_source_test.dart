@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/tx_source.dart';
+import 'package:koyze/core/music_source/platform/search_suggestion.dart';
 
 class _SmartboxAdapter implements HttpClientAdapter {
   RequestOptions? request;

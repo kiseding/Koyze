@@ -27,6 +27,7 @@ import '../domain/text_playlist.dart';
 import '../domain/playlist_service.dart';
 import '../../player/domain/music_item.dart';
 import '../../local_music/presentation/local_music_provider.dart';
+import '../../search/presentation/search_provider.dart';
 import 'playlist_provider.dart';
 import 'playlist_login_sheet.dart';
 import '../../player/presentation/player_provider.dart';
@@ -1247,7 +1248,35 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
     final inputFocus = FocusNode();
     final loginService = PlaylistLoginService();
     var keyboardRequested = false;
-    var platform = 'tx';
+    // 链接页只列声明了歌单规则的平台——没写 `playlist` 的平台在这里没有
+    // 入口，列出来只会让用户点到必然失败的选项。
+    final manager = ref.read(musicSourceServiceProvider).platformManager;
+    final linkOptions = [
+      for (final item in manager.playlistImporters)
+        _ImportPlatformOption(item.id, item.shortName, Icons.language_rounded),
+    ];
+    // 登录页仍是四家支持扫码的：账号登录是内置能力，与平台配置无关。
+    final accountOptions = [
+      _ImportPlatformOption('tx', 'QQ', Icons.music_note_rounded),
+      _ImportPlatformOption(
+        'kw',
+        S.of(context).kuwoShort,
+        Icons.graphic_eq_rounded,
+      ),
+      _ImportPlatformOption(
+        'kg',
+        S.of(context).kugouShort,
+        Icons.headphones_rounded,
+      ),
+      _ImportPlatformOption(
+        'wy',
+        S.of(context).neteaseShort,
+        Icons.album_rounded,
+      ),
+    ];
+    var platform = linkOptions.isNotEmpty
+        ? linkOptions.first.id
+        : accountOptions.first.id;
     var importTab = 0;
     var busy = false;
     String? error;
@@ -1460,6 +1489,11 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                               _ImportPlatformSelector(
                                 value: platform,
                                 enabled: !busy,
+                                // 一个歌单平台都没配时退回四家：这条路会走
+                                // 内置兜底实现，选择器仍然要有东西可选。
+                                options: linkOptions.isNotEmpty
+                                    ? linkOptions
+                                    : accountOptions,
                                 onChanged: (value) =>
                                     setLocal(() => platform = value),
                               ),
@@ -1588,6 +1622,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                               _ImportPlatformSelector(
                                 value: platform,
                                 enabled: !busy,
+                                options: accountOptions,
                                 onChanged: (value) => setLocal(() {
                                   platform = value;
                                   // 凭据按平台分别保存，换平台要重新读一次账号。
@@ -1744,8 +1779,9 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                                       });
                                       try {
                                         final imported =
-                                            await PlaylistImportService()
-                                                .import(
+                                            await PlaylistImportService(
+                                              platforms: manager,
+                                            ).import(
                                                   input: input,
                                                   platformHint: platform,
                                                   onProgress: (loaded, total) {
@@ -2228,30 +2264,30 @@ class _BodyEmptyResult extends _PlaylistBodyItem {
 /// 在这个全玻璃的弹窗里像一块放错位置的设置项。改成四颗等宽的品牌色胶囊：
 /// 选中态是平台色淡底 + 细描边，未选中是中性填充，和榜单页的平台胶囊
 /// 同一套视觉语言，也不用再弹一层菜单。
+/// 导入弹窗里的一个平台选项。
+class _ImportPlatformOption {
+  const _ImportPlatformOption(this.id, this.label, this.icon);
+
+  final String id;
+  final String label;
+  final IconData icon;
+}
+
 class _ImportPlatformSelector extends StatelessWidget {
   const _ImportPlatformSelector({
     required this.value,
     required this.onChanged,
+    required this.options,
     this.enabled = true,
   });
 
   final String value;
   final ValueChanged<String> onChanged;
+
+  /// 这一页能选的平台。链接页只列声明了歌单规则的平台，登录页列四家
+  /// 支持扫码的——两页的数据源本来就不同，不该共用一个写死的列表。
+  final List<_ImportPlatformOption> options;
   final bool enabled;
-
-  static const List<({String id, IconData icon})> _options = [
-    (id: 'tx', icon: Icons.music_note_rounded),
-    (id: 'kw', icon: Icons.graphic_eq_rounded),
-    (id: 'kg', icon: Icons.headphones_rounded),
-    (id: 'wy', icon: Icons.album_rounded),
-  ];
-
-  String _label(BuildContext context, String id) => switch (id) {
-    'tx' => 'QQ',
-    'kw' => S.of(context).kuwoShort,
-    'kg' => S.of(context).kugouShort,
-    _ => S.of(context).neteaseShort,
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -2260,19 +2296,16 @@ class _ImportPlatformSelector extends StatelessWidget {
       opacity: enabled ? 1 : 0.55,
       child: Row(
         children: [
-          for (var index = 0; index < _options.length; index++) ...[
+          for (var index = 0; index < options.length; index++) ...[
             if (index > 0) const SizedBox(width: 6),
-            Expanded(child: _buildOption(context, _options[index])),
+            Expanded(child: _buildOption(context, options[index])),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildOption(
-    BuildContext context,
-    ({String id, IconData icon}) option,
-  ) {
+  Widget _buildOption(BuildContext context, _ImportPlatformOption option) {
     final selected = value == option.id;
     final color = platformBrandColor(context, option.id);
     final isDark = AppColors.isDark(context);
@@ -2309,7 +2342,7 @@ class _ImportPlatformSelector extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  _label(context, option.id),
+                  option.label,
                   maxLines: 1,
                   style: TextStyle(
                     fontSize: 12,

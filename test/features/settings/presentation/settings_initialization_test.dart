@@ -85,8 +85,10 @@ void main() {
         case 'platform':
           final value = DefaultSearchPlatformNotifier(storage: loader);
           readState = () => value.value;
-          expected = 'wy';
-          mutation = value.setPlatform('wy');
+          // 「wy」这类旧内置平台已不再合法，改用仍然可选的本地来源验证「晚到
+          // 的加载不覆盖用户改动」。
+          expected = 'local';
+          mutation = value.setPlatform('local');
           break;
         default:
           throw StateError(kind);
@@ -100,7 +102,7 @@ void main() {
     expect(prefs.getInt('audio_quality'), AudioQualityOption.hires.index);
     expect(prefs.getInt('download_quality'), AudioQualityOption.lossless.index);
     expect(prefs.getBool('wifi_only_download'), isFalse);
-    expect(prefs.getString('default_search_platform'), 'wy');
+    expect(prefs.getString('default_search_platform'), 'local');
   });
 
   test('failed load does not overwrite a user mutation', () async {

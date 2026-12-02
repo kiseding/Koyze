@@ -107,12 +107,10 @@ void main() {
     expect(ImportedPlatformRegistry.platforms, hasLength(1));
   });
 
-  test('内置平台 id 在存储层同样被拒绝', () async {
-    expect(
-      () => newStore().importApi(_api('tx'), source: 'file'),
-      throwsA(isA<PlatformApiImportException>()),
-    );
-    expect(ImportedPlatformRegistry.platforms, isEmpty);
+  test('曾被视为内置的平台 id 在存储层可正常导入', () async {
+    // 应用不内置平台，tx 只是普通 id。
+    await newStore().importApi(_api('tx'), source: 'file');
+    expect(ImportedPlatformRegistry.get('tx'), isNotNull);
   });
 
   test('本地数据损坏时整体退回空列表', () {
@@ -125,7 +123,8 @@ void main() {
       'version': 1,
       'platforms': [
         {'api': _platformJson('migu'), 'importedAt': '2026-01-01T00:00:00Z'},
-        {'api': _platformJson('kg')},
+        // all 是虚拟来源 id，仍被拒绝；曾被视为内置的 kg 现在是合法导入 id。
+        {'api': _platformJson('all')},
         {'nonsense': true},
       ],
     });

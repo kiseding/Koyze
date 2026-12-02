@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/music_source/platform/music_platform.dart';
-import '../../../core/music_source/platform/built_in_source_manager.dart';
+import '../../../core/music_source/platform/platform_manager.dart';
 import '../../../core/music_source/platform/configured_platform.dart';
 import '../../../core/state/buildless_notifier.dart';
 import '../../../core/storage/storage_service.dart';
@@ -10,9 +10,9 @@ import '../../search/presentation/search_provider.dart';
 import '../../player/domain/music_item.dart';
 import '../../../core/logging/app_log.dart';
 
-final builtInSourcesProvider = Provider<BuiltInSourceManager>((ref) {
+final platformManagerProvider = Provider<PlatformManager>((ref) {
   final musicSourceService = ref.watch(musicSourceServiceProvider);
-  return musicSourceService.builtInSources;
+  return musicSourceService.platformManager;
 });
 
 // 排行榜分类列表：磁盘缓存优先（冷启动直接渲染上次的榜单），
@@ -31,7 +31,7 @@ class LeaderboardCategoriesNotifier
   static const _cacheKey = 'leaderboard_categories_cache_v1';
 
   final StorageLoader _storage;
-  BuiltInSourceManager? _sources;
+  PlatformManager? _sources;
   Map<String, List<LeaderboardCategory>> _local = const {};
   List<LeaderboardCategory>? _remote;
   Future<void>? _refreshing;
@@ -39,7 +39,7 @@ class LeaderboardCategoriesNotifier
 
   @override
   AsyncValue<List<LeaderboardCategory>> build() {
-    final sources = ref.watch(builtInSourcesProvider);
+    final sources = ref.watch(platformManagerProvider);
     // This notifier is kept alive when a watched dependency changes. Invalidate
     // requests started with the previous platform configuration before starting
     // a refresh for the new source set.
@@ -77,7 +77,7 @@ class LeaderboardCategoriesNotifier
 
   List<LeaderboardCategory> _activeRemote(
     List<LeaderboardCategory> categories,
-    BuiltInSourceManager sources,
+    PlatformManager sources,
   ) {
     final ids = sources.allIds.toSet()..removeAll(_local.keys);
     return categories.where((c) => ids.contains(c.platform)).toList();
@@ -93,7 +93,7 @@ class LeaderboardCategoriesNotifier
     );
   }
 
-  Future<void> _refresh(BuiltInSourceManager sources, int generation) async {
+  Future<void> _refresh(PlatformManager sources, int generation) async {
     if (generation != _generation) return;
     try {
       if (_remote == null) {
@@ -224,7 +224,7 @@ class LeaderboardLayoutNotifier
   static const _key = 'leaderboard_layout_v1';
   static const _orderVersionKey = 'leaderboard_layout_order_version';
   static const _orderVersion = 2;
-  static const defaultPlatformOrder = ['tx', 'kw', 'wy', 'kg'];
+  // 平台顺序完全来自导入配置提供的分类顺序，不预设任何具体平台。
 
   LeaderboardLayoutNotifier({StorageLoader? storage})
     : _storage = storage ?? (() => StorageService.instance),
@@ -236,7 +236,6 @@ class LeaderboardLayoutNotifier
 
   final StorageLoader _storage;
   int _generation = 0;
-  bool _needsOrderMigration = false;
   Future<void>? _loading;
 
   @override
@@ -265,8 +264,6 @@ class LeaderboardLayoutNotifier
     try {
       final storage = await _storage();
       final raw = storage.getJsonList(_key);
-      _needsOrderMigration =
-          (storage.getInt(_orderVersionKey) ?? 1) < _orderVersion;
       if (generation == _generation && raw.isNotEmpty) {
         publish(
           raw
@@ -331,7 +328,7 @@ class LeaderboardLayoutNotifier
     }
     appendCharts(header);
 
-    for (final platform in {...defaultPlatformOrder, ...grouped.keys}) {
+    for (final platform in grouped.keys) {
       final key = 'platform:$platform';
       if (!grouped.containsKey(platform) || !keys.add(key)) continue;
       final header = LeaderboardLayoutItem(key: key, hidden: false);
@@ -343,38 +340,9 @@ class LeaderboardLayoutNotifier
     unawaited(_persist());
   }
 
-  void _migrateOldDefaultOrder() {
-    if (!_needsOrderMigration) return;
-    _needsOrderMigration = false;
-    final platforms = value
-        .where((item) => item.isPlatform)
-        .map((item) => item.platformId)
-        .whereType<String>()
-        .toList();
-    // Only migrate the shipped legacy order. Custom platform orders remain
-    // untouched; category order and hidden flags within each block are kept.
-    if (platforms.length < 2 || platforms[0] != 'kw' || platforms[1] != 'tx') {
-      _persist();
-      return;
-    }
-    final blocks = <String, List<LeaderboardLayoutItem>>{};
-    String? currentPlatform;
-    for (final item in value) {
-      if (item.isPlatform) currentPlatform = item.platformId;
-      if (currentPlatform != null) {
-        blocks.putIfAbsent(currentPlatform, () => []).add(item);
-      }
-    }
-    final reordered = <LeaderboardLayoutItem>[];
-    for (final platform in defaultPlatformOrder) {
-      reordered.addAll(blocks.remove(platform) ?? const []);
-    }
-    for (final block in blocks.values) {
-      reordered.addAll(block);
-    }
-    if (reordered.length == value.length) publish(reordered);
-    _persist();
-  }
+  // 旧版曾按内置平台的固定顺序迁移布局。应用已不内置平台，布局顺序由
+  // 导入配置决定，这段迁移不再适用；保留空实现仅为兼容调用点。
+  void _migrateOldDefaultOrder() {}
 
   /// 平台总开关：连同其下所有榜单一起切换。
   ///
@@ -423,7 +391,7 @@ class LeaderboardLayoutNotifier
 // 排行榜歌曲
 final leaderboardSongsProvider = FutureProvider.family<List<MusicItem>, String>(
   (ref, leaderboardId) async {
-    final builtIn = ref.watch(builtInSourcesProvider);
+    final builtIn = ref.watch(platformManagerProvider);
     // 从 categoryId 中提取平台信息
     // 格式: "platform:id"，如 "kw:93"
     final parts = leaderboardId.split(':');
