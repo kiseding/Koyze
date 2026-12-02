@@ -112,36 +112,72 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('转场期间用位图替代实时正文', (tester) async {
-    await pumpAt(tester, 1.0);
-    // 让首帧的 RepaintBoundary 有机会被抓成位图。
+  testWidgets('展开动画中飞行封面独占封面区域', (tester) async {
+    await pumpAt(tester, 0.6);
     for (var i = 0; i < 20; i++) {
       await tester.pump();
     }
-    playerRouteProgress.value = 0.5;
-    await tester.pump();
-    await tester.pump();
 
-    final snapshots = tester
-        .widgetList<RawImage>(
-          find.descendant(
-            of: find.byType(PlayerScreen),
-            matching: find.byType(RawImage),
-          ),
-        )
-        .where((w) => w.image != null)
-        .toList();
-    expect(snapshots, isNotEmpty, reason: '转场期间应显示抓到的播放页位图');
-    expect(snapshots.first.width, 420);
-    expect(snapshots.first.height, 900);
+    final fullArtwork = find.byKey(
+      const ValueKey('full-player-artwork-reveal'),
+    );
+    expect(tester.widget<Opacity>(fullArtwork).opacity, 0);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget.runtimeType.toString() == '_RouteArtworkMorphOverlay',
+      ),
+      findsOneWidget,
+      reason: '飞行封面仍负责承接迷你栏到大封面的转场',
+    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('抓图在接管窗口内完成时由位图接管', (tester) async {
-    await pumpAt(tester, 0.05);
+  testWidgets('完全展开后收起时仍只有飞行封面可见', (tester) async {
+    await pumpAt(tester, 1.0);
     for (var i = 0; i < 20; i++) {
       await tester.pump();
     }
+
+    expect(
+      tester
+          .widget<Opacity>(
+            find.byKey(const ValueKey('full-player-artwork-reveal')),
+          )
+          .opacity,
+      1,
+    );
+    playerRouteProgress.value = 0.75;
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      tester
+          .widget<Opacity>(
+            find.byKey(const ValueKey('full-player-artwork-reveal')),
+          )
+          .opacity,
+      0,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget.runtimeType.toString() == '_RouteArtworkMorphOverlay',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('完全展开时不发起含大封面的快照', (tester) async {
+    await pumpAt(tester, 1.0);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump();
+    }
+
+    playerRouteProgress.value = 0.75;
+    await tester.pump();
+    await tester.pump();
 
     final snapshots = tester
         .widgetList<RawImage>(
@@ -150,8 +186,9 @@ void main() {
             matching: find.byType(RawImage),
           ),
         )
-        .where((w) => w.image != null);
-    expect(snapshots, isNotEmpty, reason: '转场刚开始时抓到的位图应该正常接管');
+        .where((widget) => widget.image != null);
+    expect(snapshots, isEmpty, reason: '完全展开时正文封面已显现，因此不应抓取整页快照');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('抓图晚到时不接管，避免内容重新淡入一遍', (tester) async {

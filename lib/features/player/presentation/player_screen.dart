@@ -936,6 +936,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   Future<void> _captureSnapshot() async {
     if (!mounted || _capturingSnapshot || _snapshotReady) return;
+    // 路由已完全展开后抓到的整页快照含有正文大封面，随后收起时会和
+    // 独立飞行封面叠在一起。只从封面已隐藏的转场阶段抓取快照。
+    if (playerRouteProgress.value >= 1) {
+      setState(() => _snapshotCaptureFailed = true);
+      return;
+    }
     final boundary =
         _routeSnapshotKey.currentContext?.findRenderObject()
             as RenderRepaintBoundary?;
@@ -957,11 +963,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         image.dispose();
         return;
       }
-      // 回读期间动画一直在跑。如果落在窗口之外才回来，就别接管了：此刻
-      // 实时正文已经完整露过面，换上位图只会把内容压暗回起点再演一遍。
-      // 丢掉这张，让实时正文按进度自己淡入，整趟转场仍然只有一次。
-      // progress >= 1 时保留：那张图留给关闭时复用。
+      // 回读期间动画一直在跑。如果已经到达全屏才回来，就丢弃这张图：
+      // 回读期间正文封面可能已经显现，不能让它混进收起时使用的快照。
+      // 关闭改走实时正文与飞行封面交接。
+      // 落在接管窗口之外也不切换位图，避免把内容压暗回起点再演一遍。
       final progress = playerRouteProgress.value;
+      if (progress >= 1) {
+        image.dispose();
+        if (!_snapshotCaptureFailed) {
+          setState(() => _snapshotCaptureFailed = true);
+        }
+        return;
+      }
       if (progress > _snapshotTakeoverWindow &&
           progress < _snapshotTakeoverCeiling &&
           !_snapshotReady) {
@@ -1356,7 +1369,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               : Curves.easeOut.transform(
                   ((progress - 0.50) / 0.42).clamp(0.0, 1.0),
                 );
-          // 封面在抓图那一帧藏起来，飞行封面接管；progress=1 交棒给真封面。
+          // 独立飞行封面在路由未完成时全程可见，大封面必须同步隐藏；否则
+          // 冷启动/快照回读慢时会同时看到全屏封面和缩放中的第二张封面。
+          // progress=1 时交棒给正文封面。
           // 歌词页关闭：最后 1% 砍掉整层，由真实迷你栏接管。
           final hideLayer = lyricCollapsing && closeT >= 0.99;
           // 正文常驻全屏 RepaintBoundary：只有它和它的子层会被抓成位图，
@@ -1395,9 +1410,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   screenW,
                   landscape,
                   dismissThreshold,
-                  // 只有有效位图已经准备好才交给飞行封面；抓图失败或
-                  // 发布构建不支持回读时，真实封面必须保持可见。
-                  _snapshotReady || _snapshotCaptureFailed ? 1.0 : 1.0,
                   // chrome 淡出统一在外层做，正文不再随进度重建。
                   1.0,
                 );
@@ -1541,7 +1553,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     double screenW,
     bool landscape,
     double dismissThreshold,
-    double artworkReveal,
     double chromeFade,
   ) {
     return Scaffold(
@@ -1673,7 +1684,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                       _buildArtwork(
                                         currentMusic.artwork,
                                         songId: currentMusic.id,
-                                        routeReveal: artworkReveal,
                                         fill: true,
                                       ),
                                       const Padding(
@@ -1717,7 +1727,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                       child: _buildArtwork(
                                         currentMusic.artwork,
                                         songId: currentMusic.id,
-                                        routeReveal: artworkReveal,
                                       ),
                                     ),
                                     _buildNowPlayingDetails(
@@ -2052,12 +2061,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
   }
 
-  Widget _buildArtwork(
-    String? artwork, {
-    String? songId,
-    double routeReveal = 1,
-    bool fill = false,
-  }) {
+  Widget _buildArtwork(String? artwork, {String? songId, bool fill = false}) {
     // 竖屏与歌名行同宽；横屏留出边距，封面约为可铺区域的 90%。
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -2073,40 +2077,48 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         final height = fill
             ? width
             : _portraitArtworkHeight(width, constraints.maxHeight);
-        return Opacity(
-          opacity: routeReveal,
-          child: Center(
-            child: Pressable(
-              semanticLabel: S.of(context).openLyrics,
-              onTap: _openLyricsPage,
-              child: Container(
-                width: width,
-                height: height,
-                margin: EdgeInsets.symmetric(
-                  horizontal: fill ? 8 : _portraitPlayerContentInset,
-                ),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withAlpha(40),
-                      blurRadius: 20,
-                      offset: const Offset(0, 10),
+        // 横屏沿用原有的完整正文动画；竖屏由独立飞行封面负责路由过渡。
+        return ValueListenableBuilder<double>(
+          valueListenable: playerRouteProgress,
+          builder: (context, progress, _) {
+            final routeReveal = fill || progress >= 1 ? 1.0 : 0.0;
+            return Opacity(
+              key: const ValueKey('full-player-artwork-reveal'),
+              opacity: routeReveal,
+              child: Center(
+                child: Pressable(
+                  semanticLabel: S.of(context).openLyrics,
+                  onTap: _openLyricsPage,
+                  child: Container(
+                    width: width,
+                    height: height,
+                    margin: EdgeInsets.symmetric(
+                      horizontal: fill ? 8 : _portraitPlayerContentInset,
                     ),
-                  ],
-                ),
-                child: ClipRRect(
-                  key: _artworkKey,
-                  borderRadius: BorderRadius.circular(22),
-                  child: _FullPlayerArtworkSwitcher(
-                    artwork: artwork,
-                    songId: songId,
-                    fallback: _defaultArtwork,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(22),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withAlpha(40),
+                          blurRadius: 20,
+                          offset: const Offset(0, 10),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      key: _artworkKey,
+                      borderRadius: BorderRadius.circular(22),
+                      child: _FullPlayerArtworkSwitcher(
+                        artwork: artwork,
+                        songId: songId,
+                        fallback: _defaultArtwork,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
