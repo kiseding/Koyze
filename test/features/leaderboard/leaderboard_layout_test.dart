@@ -6,7 +6,9 @@ import '../../support/source_text.dart';
 /// 这些结构一旦被改回去，就会退回「一进页面把几十个榜一次建完、并发几十个
 /// 详情请求」，或者丢掉卡片展开转场。
 void main() {
-  final source = readSource('lib/features/leaderboard/presentation/leaderboard_screen.dart');
+  final source = readSource(
+    'lib/features/leaderboard/presentation/leaderboard_screen.dart',
+  );
 
   test('竖屏用 SliverList 按行懒构建', () {
     final portrait = source.substring(
@@ -81,7 +83,8 @@ void main() {
     // 以前数量在两处重复：顶部「8 个榜单」摘要、列表里的分组标题。
     // 现在只有胶囊里那个上标。
     expect(source, contains('Map<String, int> _chartCountByPlatform('));
-    expect(source, contains('count: counts[platforms[index]] ?? 0'));
+    // 四列网格改成按 platform 取值（每格自己算索引），断言跟着实现走。
+    expect(source, contains('count: counts[platform] ?? 0'));
     expect(source, isNot(contains('S.of(context).chartCount(')));
   });
 
