@@ -20,7 +20,10 @@ final lyricServiceProvider = Provider<LyricService>((ref) {
 typedef LyricLoader = Future<Lyrics> Function(MusicItem music);
 
 final lyricLoaderProvider = Provider<LyricLoader>((ref) {
-  return ref.read(lyricServiceProvider).fetchLyric;
+  // 必须 watch：`lyricServiceProvider` 会随导入平台变化重建，旧实例连同它
+  // 自己的 Dio 一起被关闭。这里若用 read，loader 会一直指向已关闭的服务，
+  // 之后每一次取歌词都报「连接已关闭」，看起来像网络故障。
+  return ref.watch(lyricServiceProvider).fetchLyric;
 });
 
 final currentLyricLoadProvider =

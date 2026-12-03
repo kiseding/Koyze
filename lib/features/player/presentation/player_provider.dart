@@ -183,14 +183,20 @@ final replayGainBindingProvider = Provider<void>((ref) {
 final playerServiceProvider = Provider<PlayerService>((ref) {
   // 取封面走同一个源服务：搜索接口不给封面时（网易只回 picId、酷狗给的是
   // 带 {size} 的模板），锁屏和播放页会一直是空图。
-  final sources = ref.read(musicSourceServiceProvider);
-  return PlayerService(
-    artworkResolver: sources.resolveArtwork,
+  //
+  // 这里必须惰性转发，不能 `ref.read` 之后把 `sources.resolveArtwork` 存起来：
+  // 源服务会随导入平台变化重建，旧实例连带它的 Dio 一起关闭。存下来的闭包
+  // 之后每次调用都打在一个已关闭的客户端上，封面于是永远补不到——日志里
+  // 看到的「Dio can't establish a new connection after it was closed」就是它。
+  final service = PlayerService(
+    artworkResolver: (song) =>
+        ref.read(musicSourceServiceProvider).resolveArtwork(song),
     isDisliked: (song) async {
       final ratings = await ref.read(ratingServiceProvider).store.load();
       return ratings[song.identityKey] == PlayerService.dislikedRating;
     },
   );
+  return service;
 });
 
 final playbackSessionStoreProvider = Provider<PlaybackSessionStore>((ref) {

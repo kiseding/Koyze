@@ -2289,43 +2289,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quickSubtitle_diagnostic_log => 'Live runtime log';
 
   @override
-  String get platformName_qq => 'QQ Music';
-
-  @override
-  String get platformName_tx => 'QQ Music';
-
-  @override
-  String get platformName_kw => 'Kuwo';
-
-  @override
-  String get platformName_wy => 'NetEase';
-
-  @override
-  String get platformName_kg => 'Kugou';
-
-  @override
   String get qualityText_flac24bit => 'Master';
 
   @override
   String get qualityText_flac => 'Lossless';
-
-  @override
-  String get platformText_tx => 'QQ Music';
-
-  @override
-  String get platformText_kw => 'Kuwo';
-
-  @override
-  String get platformText_wy => 'NetEase';
-
-  @override
-  String get platformText_kg => 'Kugou';
-
-  @override
-  String get platformText_mg => 'Migu';
-
-  @override
-  String get platformText_audiostation => 'Unknown';
 
   @override
   String get presetName_flat => 'Flat';

@@ -356,6 +356,105 @@ void main() {
       );
     });
 
+    test('纯文本响应直接就是地址时也能补封面', () async {
+      // 酷我 pic.web 就是这种形态：`responseType: text`，响应体一行图片地址，
+      // 没有任何字段映射。早期只认 `fields.artwork`，这类接口被判成
+      // 不支持补封面，封面于是永远空着。
+      final adapter = _QueueAdapter([
+        const _FakeResponse('https://img.example.com/pic/9.jpg'),
+      ]);
+      final platform = withCalls([
+        _minimalSearchCall(),
+        {
+          'id': 'artwork',
+          'label': '封面',
+          'method': 'GET',
+          'url': '/pic',
+          'query': {'rid': '{songId}'},
+          'responseType': 'text',
+          'response': const <String, dynamic>{},
+        },
+      ], adapter);
+
+      expect(platform.supportsArtwork, isTrue);
+      expect(
+        await platform.getArtwork(_music()),
+        'https://img.example.com/pic/9.jpg',
+      );
+    });
+
+    test('纯文本接口回的不是地址时不补封面', () async {
+      final adapter = _QueueAdapter([const _FakeResponse('not a url')]);
+      final platform = withCalls([
+        _minimalSearchCall(),
+        {
+          'id': 'artwork',
+          'method': 'GET',
+          'url': '/pic',
+          'query': {'rid': '{songId}'},
+          'responseType': 'text',
+          'response': const <String, dynamic>{},
+        },
+      ], adapter);
+
+      expect(await platform.getArtwork(_music()), _music().artwork);
+    });
+
+    test('纯文本接口仍要按单曲标识定位，搜索形态不参与', () {
+      // 只有关键词、没有歌曲标识的纯文本接口不是「这张歌的封面」，
+      // 不能拿来给别人配图。
+      final platform = withCalls([
+        {
+          'id': 'search',
+          'method': 'GET',
+          'url': '/search',
+          'query': {'kw': '{keyword}'},
+          'responseType': 'text',
+          'response': const <String, dynamic>{},
+        },
+      ], _QueueAdapter([const _FakeResponse('https://img.example.com/x.jpg')]));
+
+      expect(platform.supportsArtwork, isFalse);
+    });
+
+    test('补到的封面也套用平台封面规则', () async {
+      // 有的 CDN 只在自家域名下给图，接口回的是明文 http，规范化升到 https
+      // 后证书对不上。差异交给 `artwork.upgrades` 改写，运行时不认识域名。
+      final adapter = _QueueAdapter([
+        const _FakeResponse('http://img.cdn.example.net/cover/9.jpg'),
+      ]);
+      final api = parsePlatformApiMap({
+        'platform': 'demo2',
+        'name': '示例平台',
+        'baseUrl': 'https://api.example.com',
+        'artwork': {
+          'upgrades': [
+            {
+              'pattern': r'^https?://img\.cdn\.example\.net/',
+              'replace': 'https://img.example.com/',
+            },
+          ],
+        },
+        'calls': [
+          _minimalSearchCall(),
+          {
+            'id': 'artwork',
+            'method': 'GET',
+            'url': '/pic',
+            'query': {'rid': '{songId}'},
+            'responseType': 'text',
+            'response': const <String, dynamic>{},
+          },
+        ],
+      });
+      final platform = _platformWith(api, adapter);
+
+      expect(
+        await platform.getArtwork(_music()),
+        'https://img.example.com/cover/9.jpg',
+      );
+    });
+
     test('解析歌曲时套用平台级封面规则替换尺寸占位符', () async {
       // 酷狗榜单就是这种形态：封面字段本身就是完整地址，只是尺寸位置留着
       // `{size}`，要靠平台级 artwork.upgrades 换成实际尺寸。

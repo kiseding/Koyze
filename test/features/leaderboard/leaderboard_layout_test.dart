@@ -115,18 +115,21 @@ void main() {
     expect(filtered, isNot(contains('matching.isEmpty ? sections')));
   });
 
-  test('四个平台都出现在胶囊里', () {
-    // 用户要的是四个平台各一颗胶囊。真正的平台 id 是 tx / kw / wy / kg
-    // （见 tx_source.dart 等）；`qq` 只是 platformName 里的历史别名，没有任何
-    // source 在用，钉它等于漏掉真实的那一个。
+  test('平台名不写进语言包，一律来自导入配置', () {
+    // 胶囊里有哪几颗，取决于用户导入了哪些平台配置，名字由
+    // `ImportedPlatformRegistry.displayName` 在运行时给出。语言包里一旦
+    // 留死这几家的名字，壳子就又焊上了一层平台名单——之前 `platformName_*`
+    // / `platformText_*` 正是这么留下的，早就没有调用方。
     final zh = readSource('lib/l10n/app_zh.arb');
     for (final key in [
       'platformName_tx',
       'platformName_kw',
       'platformName_wy',
       'platformName_kg',
+      'platformText_tx',
+      'platformText_kg',
     ]) {
-      expect(zh, contains('"$key"'), reason: '缺少平台名 $key');
+      expect(zh, isNot(contains('"$key"')), reason: '语言包不该再有 $key');
     }
   });
 }

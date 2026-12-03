@@ -4154,36 +4154,6 @@ abstract class AppLocalizations {
   /// **'Live runtime log'**
   String get quickSubtitle_diagnostic_log;
 
-  /// No description provided for @platformName_qq.
-  ///
-  /// In en, this message translates to:
-  /// **'QQ Music'**
-  String get platformName_qq;
-
-  /// No description provided for @platformName_tx.
-  ///
-  /// In en, this message translates to:
-  /// **'QQ Music'**
-  String get platformName_tx;
-
-  /// No description provided for @platformName_kw.
-  ///
-  /// In en, this message translates to:
-  /// **'Kuwo'**
-  String get platformName_kw;
-
-  /// No description provided for @platformName_wy.
-  ///
-  /// In en, this message translates to:
-  /// **'NetEase'**
-  String get platformName_wy;
-
-  /// No description provided for @platformName_kg.
-  ///
-  /// In en, this message translates to:
-  /// **'Kugou'**
-  String get platformName_kg;
-
   /// No description provided for @qualityText_flac24bit.
   ///
   /// In en, this message translates to:
@@ -4195,42 +4165,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Lossless'**
   String get qualityText_flac;
-
-  /// No description provided for @platformText_tx.
-  ///
-  /// In en, this message translates to:
-  /// **'QQ Music'**
-  String get platformText_tx;
-
-  /// No description provided for @platformText_kw.
-  ///
-  /// In en, this message translates to:
-  /// **'Kuwo'**
-  String get platformText_kw;
-
-  /// No description provided for @platformText_wy.
-  ///
-  /// In en, this message translates to:
-  /// **'NetEase'**
-  String get platformText_wy;
-
-  /// No description provided for @platformText_kg.
-  ///
-  /// In en, this message translates to:
-  /// **'Kugou'**
-  String get platformText_kg;
-
-  /// No description provided for @platformText_mg.
-  ///
-  /// In en, this message translates to:
-  /// **'Migu'**
-  String get platformText_mg;
-
-  /// No description provided for @platformText_audiostation.
-  ///
-  /// In en, this message translates to:
-  /// **'Unknown'**
-  String get platformText_audiostation;
 
   /// No description provided for @presetName_flat.
   ///

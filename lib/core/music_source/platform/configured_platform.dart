@@ -367,12 +367,30 @@ class ConfiguredPlatform extends MusicPlatform {
     'pid',
   };
 
+  /// 能用来补封面的接口。
+  ///
+  /// 两种形态，都按「给一首歌的标识就返回这张图的地址」判断，不看接口叫
+  /// 什么名字：
+  ///
+  /// * 映射了 `fields.artwork`：地址是响应里的某个字段（多数平台）；
+  /// * 响应体整体就是地址：`responseType` 为 `text` / `jsonp` 且没有声明
+  ///   `fields.artwork`，此时 [_artworkFrom] 直接拿整段文本当 URL。酷我的
+  ///   `pic.web` 就是这种——纯文本一行地址，之前因为缺 `fields.artwork`
+  ///   被漏掉，`supportsArtwork` 一直是 false，封面永远补不到。
   List<String> get _artworkCallIds => [
     for (final call in api.calls)
-      if ((call.response?.fields.containsKey('artwork') ?? false) &&
-          _targetsSingleSong(call))
-        call.id,
+      if (_targetsSingleSong(call) && _yieldsArtwork(call)) call.id,
   ];
+
+  /// 这个接口的响应里能不能读出一张封面地址。
+  bool _yieldsArtwork(PlatformApiCall call) {
+    final map = call.response;
+    if (map == null) return false;
+    if (map.fields.containsKey('artwork')) return true;
+    // 纯文本 / JSONP 响应且没有字段映射：整段响应就是地址。
+    return map.fields.isEmpty &&
+        call.responseType != PlatformApiResponseType.json;
+  }
 
   /// 这个接口是不是「给一首歌的标识就返回这首歌」的形态。
   bool _targetsSingleSong(PlatformApiCall call) {
@@ -432,10 +450,11 @@ class ConfiguredPlatform extends MusicPlatform {
                     for (final entry in map.fields.entries)
                       entry.key: readPlatformApiStringAny(row, entry.value),
                   }));
-        if (url != null) return url;
+        if (url != null) return _finalizeArtwork(url);
       }
       if (sent.response.data is String) {
-        return normalizePlatformArtworkUrl(sent.response.data as String);
+        final url = normalizePlatformArtworkUrl(sent.response.data as String);
+        return url == null ? null : _finalizeArtwork(url);
       }
       return null;
     } catch (error) {
@@ -443,6 +462,14 @@ class ConfiguredPlatform extends MusicPlatform {
       return null;
     }
   }
+
+  /// 补到的封面再过一遍平台封面规则。
+  ///
+  /// 有些 CDN 只在它自己的域名下给图，换个主机名证书就对不上（地址里带的是
+  /// 明文 http，规范化又会升到 https）。这类差异用 `artwork.upgrades` 改写，
+  /// 规则写在哪家平台的配置里，运行时不认识任何域名。
+  String _finalizeArtwork(String url) =>
+      upgradedArtworkUrl(url, api.artwork) ?? url;
 
   // ---------------------------------------------------------------------------
   // 从分享链接导入歌单
@@ -1055,7 +1082,10 @@ class ConfiguredPlatform extends MusicPlatform {
       }
       return jsonDecode(text);
     } on FormatException {
-      return null;
+      // 不是 JSON 就原样返回文本。声明成 `text` 的接口本来就可能直接回一段
+      // 内容——酷我的封面接口回的是一行图片地址，这里返回 null 会让调用方
+      // 以为响应为空，永远走不到「整段文本就是值」的分支。
+      return call.responseType == PlatformApiResponseType.text ? text : null;
     }
   }
 }

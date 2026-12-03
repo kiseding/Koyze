@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/features/lyric/domain/lyric.dart';
+import 'package:koyze/features/lyric/domain/lyric_service.dart';
 import 'package:koyze/features/lyric/presentation/lyric_provider.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/player/presentation/player_provider.dart';
@@ -200,6 +201,28 @@ void main() {
     expect(container.read(currentLyricLoadProvider).error, isNull);
     expect(calls, 2);
     expect(escaped, isEmpty);
+  });
+  test('loader 跟着歌词服务重建，不留在已关闭的旧实例上', () {
+    // 源服务会随导入平台变化重建，旧实例的 Dio 随之关闭。loader 若在建好时
+    // 就把 fetchLyric 存死（`ref.read`），之后每次取歌词都打在一个已关闭的
+    // 客户端上，日志表现成「网络不可用」。
+    var builds = 0;
+    final container = ProviderContainer(
+      overrides: [
+        lyricServiceProvider.overrideWith((ref) {
+          builds++;
+          return LyricService();
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    container.read(lyricLoaderProvider);
+    expect(builds, 1);
+
+    container.invalidate(lyricServiceProvider);
+    container.read(lyricLoaderProvider);
+    expect(builds, 2);
   });
 }
 

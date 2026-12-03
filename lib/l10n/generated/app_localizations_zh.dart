@@ -2243,43 +2243,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get quickSubtitle_diagnostic_log => '实时运行日志';
 
   @override
-  String get platformName_qq => 'QQ音乐';
-
-  @override
-  String get platformName_tx => 'QQ音乐';
-
-  @override
-  String get platformName_kw => '酷我音乐';
-
-  @override
-  String get platformName_wy => '网易云';
-
-  @override
-  String get platformName_kg => '酷狗音乐';
-
-  @override
   String get qualityText_flac24bit => '臻品母带';
 
   @override
   String get qualityText_flac => '无损';
-
-  @override
-  String get platformText_tx => 'QQ音乐';
-
-  @override
-  String get platformText_kw => '酷我音乐';
-
-  @override
-  String get platformText_wy => '网易云音乐';
-
-  @override
-  String get platformText_kg => '酷狗音乐';
-
-  @override
-  String get platformText_mg => '咪咕音乐';
-
-  @override
-  String get platformText_audiostation => '未知';
 
   @override
   String get presetName_flat => '原声';

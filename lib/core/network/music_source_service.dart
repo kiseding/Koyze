@@ -1005,7 +1005,8 @@ class MusicSourceService {
   }
 
   Lyrics _parseLyricPayload(LyricPayload payload) {
-    final isTencentQrc = RegExp(
+    // 逐字格式的几种行首形态：`[start,dur]`、`<mm:ss.xx>`、或干脆没有行时间。
+    final isRangeWordTimed = RegExp(
       r'^\s*\[\d+\s*,\s*\d+\]',
       multiLine: true,
     ).hasMatch(payload.main);
@@ -1013,11 +1014,11 @@ class MusicSourceService {
       r'^\s*\[(?:\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?|\d+)\]',
       multiLine: true,
     ).hasMatch(payload.main);
-    final isClockQrc = RegExp(
+    final isClockWordTimed = RegExp(
       r'^\[\d{2}:\d{2}\.\d{2,3}\]\s*<\d{2}:\d{2}\.\d{2,3}',
       multiLine: true,
     ).hasMatch(payload.main);
-    final lyrics = isTencentQrc || isClockQrc || !hasLrcLineTime
+    final lyrics = isRangeWordTimed || isClockWordTimed || !hasLrcLineTime
         ? LyricParser.parseQrc(payload.main)
         : LyricParser.parseLrc(payload.main);
     if (!payload.hasExtras) return lyrics;
