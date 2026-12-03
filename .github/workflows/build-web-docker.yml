@@ -153,16 +153,16 @@ jobs:
           echo "--- health ---"
           cat /tmp/health.json
           echo
+          # 容器本身不带任何音源脚本：dev 分支是平台无关的壳，音源一律由
+          # 用户导入（Web 端在界面里推脚本来，服务端编译执行）。所以这里
+          # 只校验运行时可用，脚本能不能真正加载靠下面的上传用例来验。
           python3 - <<'PY'
           import json
           d = json.load(open('/tmp/health.json'))
           assert d.get('ok') is True, d
           assert d.get('tokenRequired') is True, 'KOYZE_TOKEN 没有生效'
-          assert d.get('scripts'), '没有加载到任何音源脚本'
-          # 四个内置音源全都要在，少一个说明脚本在容器里跑挂了。
-          for s in ('tx', 'wy', 'kw', 'kg'):
-              assert s in d.get('sources', []), '音源 %s 缺失: %s' % (s, d.get('sources'))
-          print('health OK, sources =', d['sources'])
+          assert d.get('scripts') == [], '镜像里不应内置音源脚本: %s' % d.get('scripts')
+          print('health OK, built-in sources =', d['sources'])
           PY
 
           # 界面本身不鉴权（口令只挡 /api/*），首页必须能拿到。
@@ -187,8 +187,42 @@ jobs:
           python3 - <<'PY'
           import json
           d = json.load(open('/tmp/sources.json'))
-          assert d.get('sources'), d
-          print('authed /api/sources OK, %d source(s)' % len(d['sources']))
+          assert 'scripts' in d and 'sources' in d, d
+          print('authed /api/sources OK, %d script(s)' % len(d['scripts']))
+          PY
+
+          # 用户导入脚本这条路必须在容器里真的能走通：推一份最小 LX 脚本，
+          # 服务端要能编译、注册出平台，否则 Web 端等于没有音源。
+          # 语法按 LX 约定：on(request) 注册处理器，send(inited) 上报平台。
+          cat > /tmp/probe-source.js <<'JS'
+          lx.on(lx.EVENT_NAMES.request, () => Promise.resolve(null))
+          lx.send(lx.EVENT_NAMES.inited, {
+            status: true,
+            openDevTools: false,
+            sources: {
+              ci_probe: {
+                name: 'CI 探针音源',
+                type: 'music',
+                actions: ['musicUrl'],
+                qualitys: ['128k'],
+              },
+            },
+          })
+          JS
+          python3 - <<'PY'
+          import json
+          script = open('/tmp/probe-source.js').read()
+          json.dump({'id': 'ci_probe', 'name': 'CI 探针音源', 'script': script},
+                    open('/tmp/probe.json', 'w'))
+          PY
+          curl -fsS --max-time 20 -H "x-koyze-token: $TOKEN" \
+            -H 'content-type: application/json' \
+            -X POST "$BASE/api/sources" --data @/tmp/probe.json -o /tmp/register.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/register.json'))
+          assert d.get('ok') is True, d
+          print('source import OK:', d.get('sources') or d)
           PY
 
           # 镜像里那条 HEALTHCHECK 也要真的能过，否则部署后容器会一直 unhealthy。
