@@ -1443,6 +1443,8 @@
       }
     }
   },
+  "sourceCheckNoDeclared": "Script declares no testable platform",
+  "sourceCheckScriptFailed": "Script failed to load, nothing to test",
   "aiSettingsTitle": "AI settings",
   "aiSettingsIntro": "Supports OpenAI-compatible endpoints. Your key is stored securely and sent only to this URL.",
   "aiBaseUrl": "API base URL",

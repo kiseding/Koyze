@@ -233,18 +233,22 @@ void main() {
     expect(service.requireEnabledFlags, equals([false]));
   });
 
-  test('a script that fails to load yields no report', () async {
+  test('a script that fails to load still yields a report', () async {
+    // 以前这里返回 null，界面于是停在「未检测」：用户点了按钮、等了一会儿，
+    // 看到的状态和没点一样，只能认为检测没用。失败本身也要落进报告。
     final service = _FakeService(
       capabilities: null,
       respond: (_, _) async => null,
     );
 
-    expect(
-      await _runner(service: service, probe: _okProbe()).runScript(
-        source,
-      ),
-      isNull,
-    );
+    final report = await _runner(
+      service: service,
+      probe: _okProbe(),
+    ).runScript(source);
+
+    expect(report, isNotNull);
+    expect(report!.scriptFailed, isTrue);
+    expect(report.perPlatform, isEmpty);
   });
 
   test('cancelling stops before the next platform', () async {
@@ -279,7 +283,14 @@ void main() {
       probe: _okProbe(),
     ).runAll([_source('ok'), _source('broken')], onProgress: progress.add);
 
-    expect(reports.map((report) => report.sourceId), equals(['ok']));
+    // 加载不起来的脚本也要留一份报告（标记 scriptFailed），否则它的卡片会
+    // 永远停在「未检测」，用户不知道是没测还是脚本坏了。
+    expect(
+      reports.map((report) => report.sourceId),
+      equals(['ok', 'broken']),
+    );
+    final broken = reports.singleWhere((report) => report.sourceId == 'broken');
+    expect(broken.scriptFailed, isTrue);
     expect(progress, isNotEmpty);
     expect(progress.last.total, equals(1));
   });

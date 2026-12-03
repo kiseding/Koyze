@@ -748,6 +748,8 @@
   "sourceCheckDefaultQuality": "默认音质",
   "sourceCheckColdStart": "冷启动",
   "sourceCheckSkipped": "没有样本曲，未测：{platforms}",
+  "sourceCheckNoDeclared": "脚本没有声明可测平台",
+  "sourceCheckScriptFailed": "脚本加载失败，无法检测",
   "aiSettingsTitle": "AI 设置",
   "aiSettingsIntro": "兼容 OpenAI 格式接口；密钥安全保存在本机，仅发送到你填写的地址。",
   "aiBaseUrl": "API 地址",

@@ -224,6 +224,43 @@ void main() {
     container.read(lyricLoaderProvider);
     expect(builds, 2);
   });
+  test('换了 loader 之后，已经加载过歌词的当前曲会重取', () async {
+    // 用户看到的现象是「歌词要重启应用才有」：配置换过、服务重建了，但当前
+    // 这首歌此前已经加载成功，`select` 的短路让它继续用旧结果（或空结果），
+    // 直到重启。loader 变化必须强制重取一次。
+    final loaderVersion = StateProvider<int>((_) => 0);
+    final currentMusic = StateProvider<MusicItem?>((_) => _music('A'));
+    var calls = 0;
+    final container = ProviderContainer(
+      overrides: [
+        currentMusicProvider.overrideWith((ref) => ref.watch(currentMusic)),
+        lyricLoaderProvider.overrideWith((ref) {
+          final version = ref.watch(loaderVersion);
+          return (music) async {
+            calls++;
+            return _lyrics('v$version-${music.id}');
+          };
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    container.listen(
+      currentLyricLoadProvider,
+      (_, _) {},
+      fireImmediately: true,
+    );
+    await pumpEventQueue();
+    expect(calls, 1);
+    expect(container.read(currentLyricProvider).raw, 'v0-A');
+
+    // 模拟导入平台后服务重建：loader 换成新实例。
+    container.read(loaderVersion.notifier).state = 1;
+    await pumpEventQueue();
+
+    expect(calls, 2, reason: 'loader 换了就必须重取，不能复用旧结果');
+    expect(container.read(currentLyricProvider).raw, 'v1-A');
+  });
 }
 
 MusicItem _music(String id) => MusicItem(

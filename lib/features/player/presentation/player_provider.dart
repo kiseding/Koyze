@@ -196,6 +196,12 @@ final playerServiceProvider = Provider<PlayerService>((ref) {
       return ratings[song.identityKey] == PlayerService.dislikedRating;
     },
   );
+  // 平台配置换过之后，队列里已经算好的封面地址可能失效了（配置里后来才补
+  // 上的 CDN 规则、或算地址时用的服务实例已经重建）。这里按新配置补一次，
+  // 否则用户得重启应用重新入队才看得到封面。
+  ref.listen(musicSourceServiceProvider, (_, _) {
+    unawaited(service.refreshQueueArtwork());
+  });
   return service;
 });
 

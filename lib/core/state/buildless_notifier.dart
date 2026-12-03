@@ -39,6 +39,11 @@ abstract class BuildlessNotifier<T> extends Notifier<T> {
 
   @override
   T build() {
+    // 重建会先跑上一轮注册的 [onDispose]（Riverpod 把它当作一次清理），于是
+    // 实例被标成已释放；而 rebuild 之后这个实例还要继续用。不复位的话，
+    // 此后每一次 [publish] 都被当成「已销毁」静默丢掉，界面停在重建前的
+    // 状态，直到应用重启——表现就是「改了配置要重启才生效」。
+    _disposed = false;
     ref.onDispose(_release);
     return _value;
   }

@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../l10n/app_strings.dart';
 import '../../custom_source/domain/custom_source.dart';
@@ -28,28 +29,45 @@ class SourceCheckStrip extends ConsumerWidget {
     // 别的脚本正在测时不让这里开第二条检测：同一个脚本引擎扛不住并发取链。
     final blocked = state.running && !running;
 
-    final tested = report != null && report.perPlatform.isNotEmpty;
+    // 跑过和测到不是一回事：脚本声明的平台可能一个都没取到样本曲（平台
+    // 没导入、搜索不可用）。此时不能退回「未检测」——用户点了按钮、等了一
+    // 圈，界面却像什么都没发生，只能得出「这个功能没用」。
+    final ran = report != null;
+    final tested = ran && report.perPlatform.isNotEmpty;
+    final skipped = report?.skippedPlatforms ?? const <String>[];
     final total = report?.perPlatform.length ?? 0;
     final ok = report?.okPlatformCount ?? 0;
     final (Color tone, IconData icon) = running
         ? (AppColors.accentOf(context), Icons.hourglass_top)
-        : !tested
+        : !ran
         ? (AppColors.mutedText(context), Icons.help_outline)
+        : !tested
+        ? (AppColors.warning, Icons.warning_amber)
         : ok == total
         ? (AppColors.success, Icons.verified)
         : ok == 0
         ? (AppColors.error, Icons.error_outline)
         : (AppColors.warning, Icons.warning_amber);
 
+    String platformNames(Iterable<String> ids) => ids
+        .map((id) => ImportedPlatformRegistry.displayName(id) ?? id)
+        .join(s.en ? ', ' : '、');
+
     final String status = running
         ? s.sourceCheckTesting
+        : !ran
+        ? s.sourceCheckNeverRun
         : tested
         ? s.sourceCheckSummary(
             ok,
             total,
             formatSourceCheckTime(report.testedAt),
           )
-        : s.sourceCheckNeverRun;
+        : skipped.isNotEmpty
+        ? s.sourceCheckSkipped(platformNames(skipped))
+        : report.scriptFailed
+        ? s.sourceCheckScriptFailed
+        : s.sourceCheckNoDeclared;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
@@ -87,9 +105,7 @@ class SourceCheckStrip extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
-                    color: tested || running
-                        ? tone
-                        : AppColors.mutedText(context),
+                    color: ran || running ? tone : AppColors.mutedText(context),
                   ),
                 ),
               ],

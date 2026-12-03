@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/music_source/platform/imported_platform_store.dart';
+import '../../../core/music_source/platform/platform_api_config.dart';
 import '../../../core/state/buildless_notifier.dart';
 import '../../search/presentation/search_provider.dart';
 import '../../custom_source/domain/custom_source.dart';
@@ -36,22 +37,42 @@ final sourceCheckPolicyProvider = Provider<SourceCheckPolicy>((ref) {
   return policy;
 });
 
+/// 平台没有声明 `checkQuery` 时依次尝试的取样关键词。
+///
+/// 这是「检测用的样本曲」，不是平台适配：任何一家全曲库平台都能搜到这几首，
+/// 所以检测不再要求每份平台配置手写一个关键词——之前的实现里 `checkQuery`
+/// 为空就直接返回 null，五个平台全被跳过，检测跑完等于什么都没测。
+const List<String> sourceCheckFallbackQueries = ['晴天', 'Hello'];
+
+/// 取样时要试的关键词：平台写明的排在前面，没写就只跑兜底列表。
+List<String> sourceCheckQueriesFor(PlatformApi api) => <String>[
+  if (api.checkQuery.isNotEmpty) api.checkQuery,
+  ...sourceCheckFallbackQueries,
+];
+
 final sourceCheckRunnerProvider = Provider<SourceCheckRunner>((ref) {
   return SourceCheckRunner(
     service: ref.watch(customSourceServiceProvider),
     findSample: (platform) async {
       final entry = ImportedPlatformRegistry.get(platform);
-      final query = entry?.api.checkQuery ?? '';
-      if (query.isEmpty) return null;
-      final songs = await ref.read(musicSourceServiceProvider).search(
-        query,
-        customSourceId: platform,
-        limit: 5,
-      );
-      if (!identical(ImportedPlatformRegistry.get(platform), entry)) return null;
-      for (final song in songs) {
-        if (song.isPlayable && song.platform == platform) {
-          return SourceCheckSample.fromMusicItem(song);
+      // 这个平台没导入配置，就没有元数据源，取不到样本曲。
+      if (entry == null) return null;
+      final queries = sourceCheckQueriesFor(entry.api);
+      final sources = ref.read(musicSourceServiceProvider);
+      for (final query in queries) {
+        final songs = await sources.search(
+          query,
+          customSourceId: platform,
+          limit: 5,
+        );
+        // 等结果的这段时间里配置可能换过，样本随之作废。
+        if (!identical(ImportedPlatformRegistry.get(platform), entry)) {
+          return null;
+        }
+        for (final song in songs) {
+          if (song.isPlayable && song.platform == platform) {
+            return SourceCheckSample.fromMusicItem(song);
+          }
         }
       }
       return null;

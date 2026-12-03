@@ -4346,6 +4346,18 @@ abstract class AppLocalizations {
   /// **'Not tested (no sample track): {platforms}'**
   String sourceCheckSkipped(String platforms);
 
+  /// No description provided for @sourceCheckNoDeclared.
+  ///
+  /// In en, this message translates to:
+  /// **'Script declares no testable platform'**
+  String get sourceCheckNoDeclared;
+
+  /// No description provided for @sourceCheckScriptFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Script failed to load, nothing to test'**
+  String get sourceCheckScriptFailed;
+
   /// No description provided for @aiSettingsTitle.
   ///
   /// In en, this message translates to:

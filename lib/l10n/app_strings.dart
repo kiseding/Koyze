@@ -1008,6 +1008,8 @@ class S {
   String get sourceCheckColdStart => _l10n.sourceCheckColdStart;
   String sourceCheckSkipped(String platforms) =>
       _l10n.sourceCheckSkipped(platforms);
+  String get sourceCheckNoDeclared => _l10n.sourceCheckNoDeclared;
+  String get sourceCheckScriptFailed => _l10n.sourceCheckScriptFailed;
   String get aiSettingsTitle => _l10n.aiSettingsTitle;
   String get aiSettingsIntro => _l10n.aiSettingsIntro;
   String get aiBaseUrl => _l10n.aiBaseUrl;

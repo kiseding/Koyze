@@ -2343,6 +2343,12 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get sourceCheckNoDeclared => '脚本没有声明可测平台';
+
+  @override
+  String get sourceCheckScriptFailed => '脚本加载失败，无法检测';
+
+  @override
   String get aiSettingsTitle => 'AI 设置';
 
   @override

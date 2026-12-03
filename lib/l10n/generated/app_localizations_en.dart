@@ -2392,6 +2392,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get sourceCheckNoDeclared => 'Script declares no testable platform';
+
+  @override
+  String get sourceCheckScriptFailed =>
+      'Script failed to load, nothing to test';
+
+  @override
   String get aiSettingsTitle => 'AI settings';
 
   @override

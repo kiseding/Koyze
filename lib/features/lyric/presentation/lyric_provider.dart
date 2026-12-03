@@ -58,6 +58,7 @@ class LyricNotifier extends BuildlessNotifier<LyricLoadState> {
   LyricLoader get _load =>
       _loadOverride ?? _resolvedLoad ?? (music) async => Lyrics.empty();
   LyricLoader? _resolvedLoad;
+  LyricLoader? _lastLoader;
   int _generation = 0;
   MusicItem? _selectedMusic;
   String? _selectedLyricId;
@@ -65,10 +66,17 @@ class LyricNotifier extends BuildlessNotifier<LyricLoadState> {
   @override
   LyricLoadState build() {
     if (_loadOverride == null) {
-      _resolvedLoad = ref.watch(lyricLoaderProvider);
+      final loader = ref.watch(lyricLoaderProvider);
+      // 平台配置换过之后歌词服务会重建，旧 loader 连同它的客户端一起没了。
+      // 只是把新 loader 存下来还不够：当前这首歌此前已经加载过（或加载失败
+      // 后停在空态），[select] 的短路会直接返回，用户于是要重启应用才看得
+      // 到歌词。所以换 loader 这一趟强制重取一次。
+      final swapped = _lastLoader != null && !identical(_lastLoader, loader);
+      _lastLoader = loader;
+      _resolvedLoad = loader;
       // Follow the current track for the lifetime of the provider.
       ref.listen<MusicItem?>(currentMusicProvider, (_, next) {
-        select(next).ignore();
+        select(next, force: swapped).ignore();
       }, fireImmediately: true);
     }
     return super.build();
@@ -82,11 +90,11 @@ class LyricNotifier extends BuildlessNotifier<LyricLoadState> {
     return '$platform|$songId|${music.id}';
   }
 
-  Future<void> select(MusicItem? music) async {
+  Future<void> select(MusicItem? music, {bool force = false}) async {
     // 同一首歌的元数据刷新（如封面下载后 patchQueueArtUri 触发 mediaItem
     // 变化）不应清空并重新加载歌词，否则逐字歌词会在播放中突然消失。
     final lyricId = music == null ? null : _lyricId(music);
-    if (lyricId == _selectedLyricId && value.lyrics.isNotEmpty) {
+    if (!force && lyricId == _selectedLyricId && value.lyrics.isNotEmpty) {
       _selectedMusic = music;
       return;
     }
