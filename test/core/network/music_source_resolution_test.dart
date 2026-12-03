@@ -12,17 +12,12 @@ import 'package:koyze/features/lyric/domain/lyric.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 
 class _FakeCustomSourceService extends CustomSourceService {
-  _FakeCustomSourceService(this.sources, this.loader);
+  _FakeCustomSourceService(this.sources);
 
   final List<CustomSource> sources;
-  final Future<String?> Function(String sourceId, MusicItem music) loader;
 
   @override
   List<CustomSource> get enabledSources => sources;
-
-  @override
-  Future<String?> getLyric(String sourceId, MusicItem music) =>
-      loader(sourceId, music);
 }
 
 class _LyricPlatform extends MusicPlatform {
@@ -225,9 +220,7 @@ void main() {
   test(
     'parallel lyrics prefer word timing and retain selected translation',
     () async {
-      final custom = _FakeCustomSourceService([
-        _source('custom'),
-      ], (_, _) async => '[00:01.00]普通歌词');
+      final custom = _FakeCustomSourceService([_source('custom')]);
       final service = MusicSourceService(
         custom,
         platformManager: BuiltInSourceManager(
@@ -253,9 +246,7 @@ void main() {
   test(
     'same-quality lyric candidates preserve built-in source priority',
     () async {
-      final custom = _FakeCustomSourceService([
-        _source('custom'),
-      ], (_, _) async => '[00:01.00]自定义普通歌词');
+      final custom = _FakeCustomSourceService([_source('custom')]);
       final service = MusicSourceService(
         custom,
         platformManager: BuiltInSourceManager(
@@ -270,9 +261,7 @@ void main() {
   );
 
   test('custom lyric timeout is isolated from built-in candidate', () async {
-    final custom = _FakeCustomSourceService([
-      _source('slow'),
-    ], (_, _) => Completer<String?>().future);
+    final custom = _FakeCustomSourceService([_source('slow')]);
     final service = MusicSourceService(
       custom,
       lyricSourceTimeout: const Duration(milliseconds: 10),
