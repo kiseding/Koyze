@@ -196,6 +196,7 @@ class PlatformApiResponseMap {
     this.durationUnit = 'seconds',
     this.artworkTemplate,
     this.lyricLines,
+    this.failure,
     this.notes = const [],
   });
 
@@ -219,6 +220,10 @@ class PlatformApiResponseMap {
   /// `fields.lyric` 就不必存在——运行时按时间轴拼成 LRC。
   final PlatformApiLyricLines? lyricLines;
 
+  /// 业务失败判定。接口用 200 + 错误码表示失败时，声明它才能把「失败」
+  /// 和「成功但没数据」分开——否则调用方只会看到一个空列表。
+  final PlatformApiFailure? failure;
+
   /// 解析时必须注意的特殊处理。
   final List<String> notes;
 
@@ -228,6 +233,7 @@ class PlatformApiResponseMap {
     'durationUnit': durationUnit,
     if (artworkTemplate != null) 'artworkTemplate': artworkTemplate,
     if (lyricLines != null) 'lyricLines': lyricLines!.toJson(),
+    if (failure != null) 'failure': failure!.toJson(),
     if (notes.isNotEmpty) 'notes': notes,
   };
 }
@@ -261,6 +267,25 @@ class PlatformApiLyricLines {
     'time': time,
     'text': text,
     'timeUnit': timeUnit,
+  };
+}
+
+/// 业务失败判定：接口用 HTTP 200 回错误码时，靠它区分「失败」与「空结果」。
+///
+/// [code] 是错误码所在的路径。命中 [codes] 里的任一值就抛错；[codes] 留空
+/// 时只要该路径有值就算失败（适用于「非空即为错误信息」的接口）。
+class PlatformApiFailure {
+  const PlatformApiFailure({required this.code, this.codes = const []});
+
+  /// 错误码在响应里的路径，例如 `status_info.status_msg`。
+  final String code;
+
+  /// 视为失败的取值。留空表示「路径有值即失败」。
+  final List<String> codes;
+
+  Map<String, dynamic> toJson() => {
+    'code': code,
+    if (codes.isNotEmpty) 'codes': codes,
   };
 }
 

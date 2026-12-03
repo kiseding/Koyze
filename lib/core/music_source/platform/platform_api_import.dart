@@ -365,9 +365,13 @@ PlatformApi parsePlatformApiMap(Map<String, dynamic> raw) {
 
 Map<String, String> _parseScriptFields(Object? raw) {
   final fields = _stringMap(raw, 'scriptFields');
-  if (fields.length > 32 || fields.entries.any((entry) =>
-      !_variablePattern.hasMatch(entry.key) ||
-      entry.value.trim().isEmpty || entry.value.length > 256)) {
+  if (fields.length > 32 ||
+      fields.entries.any(
+        (entry) =>
+            !_variablePattern.hasMatch(entry.key) ||
+            entry.value.trim().isEmpty ||
+            entry.value.length > 256,
+      )) {
     throw const PlatformApiImportException('scriptFields 最多 32 项，字段名或取值路径无效。');
   }
   return Map.unmodifiable(fields);
@@ -427,10 +431,7 @@ List<PlatformApiLeaderboard> _parseLeaderboards(Object? raw) {
 /// 执行，而 Dart 的 RegExp 没有超时机制，所以拒绝嵌套量词（`(\d+)+` 这种
 /// 能让回溯爆炸的写法），并限制输入长度；`followRedirect` 会让应用按配置里
 /// 的地址去发请求，因此只允许 https、且跳转次数由执行器限死。
-PlatformApiPlaylist? _parsePlaylist(
-  Object? raw,
-  List<PlatformApiCall> calls,
-) {
+PlatformApiPlaylist? _parsePlaylist(Object? raw, List<PlatformApiCall> calls) {
   if (raw == null) return null;
   if (raw is! Map) {
     throw const PlatformApiImportException('playlist 必须是对象。');
@@ -622,7 +623,8 @@ PlatformApiPlaylistBatch? _parsePlaylistBatch(
       'playlist.batch.idsParam 必须是字母或下划线开头的标识符。',
     );
   }
-  final encode = (_optionalString(map, 'encode')?.trim() ?? 'join').toLowerCase();
+  final encode = (_optionalString(map, 'encode')?.trim() ?? 'join')
+      .toLowerCase();
   if (encode != 'join' && encode != 'json') {
     throw const PlatformApiImportException(
       'playlist.batch.encode 只能是 join（逗号拼接）或 json。',
@@ -630,7 +632,9 @@ PlatformApiPlaylistBatch? _parsePlaylistBatch(
   }
   final itemTemplateRaw = map['itemTemplate'];
   if (itemTemplateRaw != null && itemTemplateRaw is! Map) {
-    throw const PlatformApiImportException('playlist.batch.itemTemplate 必须是对象。');
+    throw const PlatformApiImportException(
+      'playlist.batch.itemTemplate 必须是对象。',
+    );
   }
   return PlatformApiPlaylistBatch(
     call: call,
@@ -652,9 +656,7 @@ PlatformApiPlaylistBatch? _parsePlaylistBatch(
     encode: encode,
     itemTemplate: itemTemplateRaw == null
         ? null
-        : (itemTemplateRaw as Map).map(
-            (key, value) => MapEntry('$key', value),
-          ),
+        : (itemTemplateRaw as Map).map((key, value) => MapEntry('$key', value)),
   );
 }
 
@@ -721,9 +723,13 @@ PlatformApiArtwork? _parseArtwork(Object? raw) {
   final map = raw.cast<String, dynamic>();
   final hosts = _stringList(map['hosts'], 'artwork.hosts');
   if (hosts.length > maxPlaylistHosts) {
-    throw const PlatformApiImportException('artwork.hosts 最多 $maxPlaylistHosts 项。');
+    throw const PlatformApiImportException(
+      'artwork.hosts 最多 $maxPlaylistHosts 项。',
+    );
   }
-  final hostPattern = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$');
+  final hostPattern = RegExp(
+    r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$',
+  );
   final normalizedHosts = <String>{};
   for (final host in hosts) {
     final value = host.trim().toLowerCase();
@@ -1136,8 +1142,29 @@ PlatformApiResponseMap _parseResponseMap(Object raw, String callId) {
     durationUnit: durationUnit,
     artworkTemplate: artworkTemplate.isEmpty ? null : artworkTemplate,
     lyricLines: _parseLyricLines(map['lyricLines'], callId),
+    failure: _parseFailure(map['failure'], callId),
     notes: _stringList(map['notes'], '接口「$callId」的 response.notes'),
   );
+}
+
+/// 业务失败判定。
+PlatformApiFailure? _parseFailure(Object? raw, String callId) {
+  if (raw == null) return null;
+  if (raw is! Map) {
+    throw PlatformApiImportException('接口「$callId」的 response.failure 必须是对象。');
+  }
+  final map = raw.cast<String, dynamic>();
+  final code = _optionalString(map, 'code')?.trim() ?? '';
+  if (code.isEmpty) {
+    throw PlatformApiImportException(
+      '接口「$callId」的 response.failure.code 必须是非空路径。',
+    );
+  }
+  final codes = _stringList(
+    map['codes'],
+    '接口「$callId」的 response.failure.codes',
+  );
+  return PlatformApiFailure(code: code, codes: codes);
 }
 
 /// 歌词逐行数组的声明。

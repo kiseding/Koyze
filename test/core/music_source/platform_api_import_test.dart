@@ -629,7 +629,6 @@ void main() {
       );
       expect(api.platformId, 'migu');
     });
-
   });
 
   group('歌单与封面规则', () {
@@ -816,6 +815,91 @@ void main() {
         () => parsePlatformApiMap(sample(artwork: {'upgrades': []})),
         throwsA(isA<PlatformApiImportException>()),
       );
+    });
+  });
+
+  group('业务失败判定', () {
+    test('解析 failure 并原样导出', () {
+      final api = parsePlatformApiMap(
+        _sample(
+          calls: [
+            {
+              'id': 'search',
+              'label': '搜索',
+              'method': 'GET',
+              'url': 'https://api.example.com/search',
+              'query': {'q': '{keyword}'},
+              'response': {
+                'listPath': 'data.songs',
+                'fields': {'id': 'id', 'name': 'name'},
+                'failure': {
+                  'code': 'status_info.status_msg',
+                  'codes': ['ERR_RESOURCE_NOT_FOUND'],
+                },
+              },
+            },
+          ],
+        ),
+      );
+      final failure = api.call('search')!.response!.failure;
+      expect(failure, isNotNull);
+      expect(failure!.code, 'status_info.status_msg');
+      expect(failure.codes, ['ERR_RESOURCE_NOT_FOUND']);
+      expect(failure.toJson()['codes'], ['ERR_RESOURCE_NOT_FOUND']);
+    });
+
+    test('failure 缺 code 时报错', () {
+      expect(
+        () => parsePlatformApiMap(
+          _sample(
+            calls: [
+              {
+                'id': 'search',
+                'label': '搜索',
+                'method': 'GET',
+                'url': 'https://api.example.com/search',
+                'query': {'q': '{keyword}'},
+                'response': {
+                  'listPath': 'data.songs',
+                  'fields': {'id': 'id', 'name': 'name'},
+                  'failure': {
+                    'codes': ['ERR_X'],
+                  },
+                },
+              },
+            ],
+          ),
+        ),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('failure.code'),
+          ),
+        ),
+      );
+    });
+
+    test('codes 留空时「有值即失败」', () {
+      final api = parsePlatformApiMap(
+        _sample(
+          calls: [
+            {
+              'id': 'search',
+              'label': '搜索',
+              'method': 'GET',
+              'url': 'https://api.example.com/search',
+              'query': {'q': '{keyword}'},
+              'response': {
+                'listPath': 'data.songs',
+                'fields': {'id': 'id', 'name': 'name'},
+                'failure': {'code': 'errmsg'},
+              },
+            },
+          ],
+        ),
+      );
+      expect(api.call('search')!.response!.failure!.codes, isEmpty);
     });
   });
 }

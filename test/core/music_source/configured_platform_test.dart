@@ -585,6 +585,68 @@ void main() {
       expect(items.single.name, '只有备选字段');
     });
   });
+
+  group('业务失败判定', () {
+    late _StubAdapter adapter;
+
+    ConfiguredPlatform platformFor(Object? failure) {
+      final dio = Dio()..httpClientAdapter = adapter;
+      return ConfiguredPlatform(
+        api: _queueApi([
+          {
+            'id': 'search',
+            'label': '搜索',
+            'method': 'GET',
+            'url': 'https://api.example.com/search',
+            'query': {'q': '{keyword}'},
+            'response': {
+              'listPath': 'data.songs',
+              'fields': {'id': 'id', 'name': 'name'},
+              if (failure != null) 'failure': failure,
+            },
+          },
+        ]),
+        dio: dio,
+      );
+    }
+
+    test('命中错误码时抛错，不返回空列表', () async {
+      adapter = _StubAdapter(
+        '{"status_info":{"status_msg":"ERR_RESOURCE_NOT_FOUND"}}',
+      );
+      final platform = platformFor({
+        'code': 'status_info.status_msg',
+        'codes': ['ERR_RESOURCE_NOT_FOUND'],
+      });
+
+      await expectLater(platform.search('晴天'), throwsA(isA<Exception>()));
+    });
+
+    test('错误码不在名单里时照常返回', () async {
+      adapter = _StubAdapter(
+        '{"status_info":{"status_msg":"OK"},'
+        '"data":{"songs":[{"id":"1","name":"晴天"}]}}',
+      );
+      final platform = platformFor({
+        'code': 'status_info.status_msg',
+        'codes': ['ERR_RESOURCE_NOT_FOUND'],
+      });
+
+      final items = await platform.search('晴天');
+      expect(items.single.name, '晴天');
+    });
+
+    test('没配 failure 时错误码不影响解析', () async {
+      adapter = _StubAdapter(
+        '{"status_info":{"status_msg":"ERR_SOMETHING"},'
+        '"data":{"songs":[{"id":"1","name":"晴天"}]}}',
+      );
+      final platform = platformFor(null);
+
+      final items = await platform.search('晴天');
+      expect(items.single.name, '晴天');
+    });
+  });
 }
 
 PlatformApi _queueApi(List<Map<String, dynamic>> calls) => parsePlatformApiMap({

@@ -843,8 +843,9 @@ class ConfiguredPlatform extends MusicPlatform {
           response.headers.value('x-koyze-proxy-status') ??
           '${response.statusCode ?? ''}';
     } else {
+      // 这一步只是从响应里取个值给下一步用，不该被链尾的业务失败判定打断。
       value = readPlatformApiStringAny(
-        _decodePayload(response.data, step),
+        _decodePayloadRaw(response.data, step),
         trimmed,
       );
     }
@@ -1023,7 +1024,23 @@ class ConfiguredPlatform extends MusicPlatform {
   ///
   /// Dio 在 `json` 下已经解码；`text` / `jsonp` 返回的是字符串，需要自己
   /// 处理。JSONP 只剥一层 `callback(...)`，不执行任何脚本。
-  static Object? _decodePayload(Object? data, PlatformApiCall call) {
+  ///
+  /// 解出来后先过一遍业务失败判定：配了 `response.failure` 的接口用 200 回
+  /// 错误码时，这里直接抛错，不让空结果冒充成功。
+  Object? _decodePayload(Object? data, PlatformApiCall call) {
+    final payload = _decodePayloadRaw(data, call);
+    final spec = call.response?.failure;
+    if (spec != null && payload != null) {
+      final code = readPlatformApiStringAny(payload, spec.code);
+      if (code.isNotEmpty &&
+          (spec.codes.isEmpty || spec.codes.contains(code))) {
+        throw StateError('接口「${call.id}」返回失败：$code');
+      }
+    }
+    return payload;
+  }
+
+  static Object? _decodePayloadRaw(Object? data, PlatformApiCall call) {
     if (data is Map || data is List) return data;
     if (data is! String) return null;
     final text = data.trim();
