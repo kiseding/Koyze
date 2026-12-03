@@ -652,15 +652,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sourcePlatform => 'Source';
 
   @override
-  String get kuwoShort => 'Kuwo';
-
-  @override
-  String get kugouShort => 'Kugou';
-
-  @override
-  String get neteaseShort => 'NetEase';
-
-  @override
   String get playlistLinkOrId => 'Link or ID';
 
   @override

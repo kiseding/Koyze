@@ -634,15 +634,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourcePlatform => '来源平台';
 
   @override
-  String get kuwoShort => '酷我';
-
-  @override
-  String get kugouShort => '酷狗';
-
-  @override
-  String get neteaseShort => '网易';
-
-  @override
   String get playlistLinkOrId => '歌单链接或 ID';
 
   @override

@@ -370,9 +370,6 @@ class S {
   String get pastePlaylistLink => _l10n.pastePlaylistLink;
   String get closeImport => _l10n.closeImport;
   String get sourcePlatform => _l10n.sourcePlatform;
-  String get kuwoShort => _l10n.kuwoShort;
-  String get kugouShort => _l10n.kugouShort;
-  String get neteaseShort => _l10n.neteaseShort;
   String get playlistLinkOrId => _l10n.playlistLinkOrId;
   String get enterLinkOrId => _l10n.enterLinkOrId;
   String get importAction => _l10n.importAction;
@@ -894,7 +891,8 @@ class S {
   };
 
   String platformName(String id) =>
-      ImportedPlatformRegistry.displayName(id) ?? (id.isEmpty ? otherPlatform : id);
+      ImportedPlatformRegistry.displayName(id) ??
+      (id.isEmpty ? otherPlatform : id);
 
   String platformText(String p) => switch (p) {
     'local' => localMusic,

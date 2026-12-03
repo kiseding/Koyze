@@ -1316,24 +1316,6 @@ abstract class AppLocalizations {
   /// **'Source'**
   String get sourcePlatform;
 
-  /// No description provided for @kuwoShort.
-  ///
-  /// In en, this message translates to:
-  /// **'Kuwo'**
-  String get kuwoShort;
-
-  /// No description provided for @kugouShort.
-  ///
-  /// In en, this message translates to:
-  /// **'Kugou'**
-  String get kugouShort;
-
-  /// No description provided for @neteaseShort.
-  ///
-  /// In en, this message translates to:
-  /// **'NetEase'**
-  String get neteaseShort;
-
   /// No description provided for @playlistLinkOrId.
   ///
   /// In en, this message translates to:
