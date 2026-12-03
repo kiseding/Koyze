@@ -343,8 +343,47 @@ class ConfiguredPlatform extends MusicPlatform {
     return buffer.toString().trim();
   }
 
+  /// 能补单曲封面的接口，按尝试顺序排列。
+  ///
+  /// 不看接口叫什么名字，只看两点：它在 `response.fields.artwork` 里声明了
+  /// 「从哪个字段读封面」，并且**按单曲标识定位**（id / songId / songmid /
+  /// hash），而不是按关键词、榜单 id 或歌单 id。搜索类接口也带 artwork 字段，
+  /// 但它按关键词返回一串结果，拿它补单曲封面会盖成别的歌的图。
+  static const _songKeyPlaceholders = {'id', 'songId', 'songmid', 'hash'};
+
+  /// 定位范围是「一批歌」而不是单曲的占位符。
+  static const _listScopedPlaceholders = {
+    'keyword',
+    'q',
+    'rankId',
+    'rankid',
+    'playlistId',
+    'songListId',
+    'albumId',
+    'albummid',
+    'albumid',
+    'disstid',
+    'specialid',
+    'pid',
+  };
+
+  List<String> get _artworkCallIds => [
+    for (final call in api.calls)
+      if ((call.response?.fields.containsKey('artwork') ?? false) &&
+          _targetsSingleSong(call))
+        call.id,
+  ];
+
+  /// 这个接口是不是「给一首歌的标识就返回这首歌」的形态。
+  bool _targetsSingleSong(PlatformApiCall call) {
+    final names = call.placeholderNames;
+    if (names.isEmpty) return false;
+    if (names.any(_listScopedPlaceholders.contains)) return false;
+    return names.any(_songKeyPlaceholders.contains);
+  }
+
   @override
-  bool get supportsArtwork => api.call('artwork') != null;
+  bool get supportsArtwork => _artworkCallIds.isNotEmpty;
 
   @override
   String? upgradedArtwork(String? artwork) =>
@@ -356,28 +395,52 @@ class ConfiguredPlatform extends MusicPlatform {
 
   @override
   Future<String?> getArtwork(MusicItem music) async {
-    final head = api.call('artwork');
-    if (head == null) return music.artwork;
+    final callIds = _artworkCallIds;
+    if (callIds.isEmpty) return music.artwork;
+    for (final callId in callIds) {
+      final url = await _artworkFrom(callId, music);
+      if (url != null) return url;
+    }
+    return music.artwork;
+  }
+
+  /// 用某一个接口取封面。取不到时返回 null，交给下一个接口。
+  Future<String?> _artworkFrom(String callId, MusicItem music) async {
     try {
-      final sent = await _send('artwork', _songValues(music));
-      if (sent == null) return music.artwork;
-      clearFailure();
+      final sent = await _send(callId, _songValues(music));
+      if (sent == null) return null;
       final payload = _decodePayload(sent.response.data, sent.call);
-      final path = sent.responseMap?.fields['artwork'];
-      if (payload != null && path != null) {
-        final url = normalizePlatformArtworkUrl(
-          readPlatformApiStringAny(payload, path),
-        );
+      if (payload == null) return null;
+      final map = sent.responseMap;
+      final path = map?.fields['artwork'];
+      // 按 id 取详情的接口（网易 /api/v3/song/detail）把结果包在 songs[] 里，
+      // 列表型响应取第一条，标量响应直接读字段。
+      final row = map == null
+          ? payload
+          : (readPlatformApiList(
+                  payload,
+                  map.listPath,
+                ).whereType<Map>().firstOrNull ??
+                payload);
+      if (path != null) {
+        final raw = readPlatformApiStringAny(row, path);
+        final url =
+            normalizePlatformArtworkUrl(raw) ??
+            (map == null
+                ? null
+                : renderPlatformApiArtwork(map.artworkTemplate, {
+                    for (final entry in map.fields.entries)
+                      entry.key: readPlatformApiStringAny(row, entry.value),
+                  }));
         if (url != null) return url;
       }
       if (sent.response.data is String) {
-        final url = normalizePlatformArtworkUrl(sent.response.data as String);
-        if (url != null) return url;
+        return normalizePlatformArtworkUrl(sent.response.data as String);
       }
-      return music.artwork;
+      return null;
     } catch (error) {
-      noteFailure('artwork', error);
-      return music.artwork;
+      noteFailure(callId, error);
+      return null;
     }
   }
 
@@ -864,12 +927,16 @@ class ConfiguredPlatform extends MusicPlatform {
     final album = mapped('album');
     final albumId = mapped('albumId');
     final releaseDate = mapped('albumReleaseDate');
-    final artwork =
+    // 封面有两种来源：字段本身是完整地址，或者是裸 id 需要按模板拼。拼好之后
+    // 还要套一遍平台级规则——酷狗返回的是 `.../stdmusic/{size}/...`，不替换
+    // {size} 就是个坏地址，图片会一直加载失败。
+    final rawArtwork =
         normalizePlatformArtworkUrl(mapped('artwork')) ??
         renderPlatformApiArtwork(map.artworkTemplate, {
           for (final entry in map.fields.entries)
             entry.key: readPlatformApiStringAny(raw, entry.value),
         });
+    final artwork = upgradedArtworkUrl(rawArtwork, api.artwork) ?? rawArtwork;
 
     return MusicItem(
       id: songId,

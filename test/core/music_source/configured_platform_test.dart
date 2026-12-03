@@ -259,6 +259,145 @@ void main() {
     expect(await _platform(adapter).search('晴天'), isEmpty);
   });
 
+  group('按需补封面', () {
+    // 只有「按单曲标识取详情」的接口才能补封面。搜索接口也带 artwork 字段，
+    // 但它按关键词给一串结果，用它会拿错歌的图。
+    ConfiguredPlatform withCalls(
+      List<Map<String, dynamic>> calls,
+      _QueueAdapter adapter,
+    ) => _platformWith(_queueApi(calls), adapter);
+
+    test('搜索接口不参与补封面，没有详情接口时不支持', () {
+      final platform = withCalls([
+        _minimalSearchCall()..['response']['fields']['artwork'] = 'pic',
+      ], _QueueAdapter([const _FakeResponse('{}')]));
+
+      expect(platform.supportsArtwork, isFalse);
+    });
+
+    test('按歌曲 id 取详情的接口可以补封面', () async {
+      final adapter = _QueueAdapter([
+        const _FakeResponse(
+          '{"songs":[{"id":"9","al":{"picUrl":"https://img.example.com/9.jpg"}}]}',
+        ),
+      ]);
+      final platform = withCalls([
+        _minimalSearchCall(),
+        {
+          'id': 'songDetail',
+          'label': '歌曲详情',
+          'method': 'GET',
+          'url': '/song/detail',
+          'query': {'c': '[{"id":{id}}]'},
+          'response': {
+            'listPath': 'songs[]',
+            'fields': {'id': 'id', 'name': 'name', 'artwork': 'al.picUrl'},
+          },
+        },
+      ], adapter);
+
+      expect(platform.supportsArtwork, isTrue);
+      expect(
+        await platform.getArtwork(_music()),
+        'https://img.example.com/9.jpg',
+      );
+    });
+
+    test('详情接口拿不到封面时保留歌曲原有的封面', () async {
+      final adapter = _QueueAdapter([const _FakeResponse('{"songs":[]}')]);
+      final platform = withCalls([
+        _minimalSearchCall(),
+        {
+          'id': 'songDetail',
+          'method': 'GET',
+          'url': '/song/detail',
+          'query': {'id': '{id}'},
+          'response': {
+            'fields': {'id': 'id', 'artwork': 'al.picUrl'},
+          },
+        },
+      ], adapter);
+      final music = MusicItem(
+        id: '101',
+        name: '晴天',
+        singer: '周杰伦',
+        source: 'demo2',
+        platform: 'demo2',
+        artwork: 'https://img.example.com/original.jpg',
+      );
+
+      expect(await platform.getArtwork(music), music.artwork);
+    });
+
+    test('相对路径封面按模板补前缀后可访问', () async {
+      final adapter = _QueueAdapter([
+        const _FakeResponse(
+          '{"data":{"songs":[{"id":"9","name":"晴天","pic":"120/75/54/9.jpg"}]}}',
+        ),
+      ]);
+      final platform = withCalls([
+        {
+          'id': 'search',
+          'method': 'GET',
+          'url': '/search',
+          'query': {'kw': '{keyword}'},
+          'response': {
+            'listPath': 'data.songs',
+            'fields': {'id': 'id', 'name': 'name', 'artwork': 'pic'},
+            'artworkTemplate': 'https://img.example.com/cover/{artwork}',
+          },
+        },
+      ], adapter);
+
+      final items = await platform.search('晴天');
+      expect(
+        items.single.artwork,
+        'https://img.example.com/cover/120/75/54/9.jpg',
+      );
+    });
+
+    test('解析歌曲时套用平台级封面规则替换尺寸占位符', () async {
+      // 酷狗榜单就是这种形态：封面字段本身就是完整地址，只是尺寸位置留着
+      // `{size}`，要靠平台级 artwork.upgrades 换成实际尺寸。
+      final adapter = _QueueAdapter([
+        const _FakeResponse(
+          '{"data":{"songs":[{"id":"9","name":"晴天",'
+          '"img":"https://img.example.com/stdmusic/{size}/9.jpg"}]}}',
+        ),
+      ]);
+      final api = parsePlatformApiMap({
+        'platform': 'demo2',
+        'name': '示例平台',
+        'baseUrl': 'https://api.example.com',
+        'artwork': {
+          'upgrades': [
+            {'pattern': r'\{size\}', 'replace': '480'},
+            {'pattern': r'^http://', 'replace': 'https://'},
+          ],
+        },
+        'calls': [
+          {
+            'id': 'search',
+            'method': 'GET',
+            'url': '/search',
+            'query': {'kw': '{keyword}'},
+            'response': {
+              'listPath': 'data.songs',
+              'fields': {'id': 'id', 'name': 'name', 'artwork': 'img'},
+            },
+          },
+        ],
+      });
+      final platform = _platformWith(api, adapter);
+
+      final items = await platform.search('晴天');
+      expect(
+        items.single.artwork,
+        'https://img.example.com/stdmusic/480/9.jpg',
+      );
+    });
+  });
+
   test('歌曲缺少 id 或歌名时跳过', () async {
     final adapter = _StubAdapter(
       '{"data":{"songs":[{"id":1},{"id":2,"name":"有歌名"}]}}',

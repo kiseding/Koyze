@@ -195,9 +195,11 @@ class MusicSourceService {
 
     if (platforms.length == 1) return searchOne(platforms.single);
     final results = await Future.wait(
-      platforms.map((id) => searchOne(id)
-          .timeout(const Duration(seconds: 10))
-          .catchError((_) => <MusicItem>[])),
+      platforms.map(
+        (id) => searchOne(
+          id,
+        ).timeout(const Duration(seconds: 10)).catchError((_) => <MusicItem>[]),
+      ),
     );
 
     final List<MusicItem> combined = [];
@@ -839,6 +841,32 @@ class MusicSourceService {
   Future<String?> getLyric(MusicItem music) async {
     final payload = await getLyricPayload(music);
     return payload?.main;
+  }
+
+  /// 补齐封面。
+  ///
+  /// 搜索接口不一定给封面：网易只返回 `album.picId`，酷狗给的是带 `{size}`
+  /// 占位符的模板地址，榜单里的字段又常常比搜索结果更少。歌曲本身已经有
+  /// 可用封面时直接返回，缺了才按平台配置去补。
+  Future<String?> resolveArtwork(MusicItem music) async {
+    final existing = music.artwork;
+    if (existing != null && existing.isNotEmpty) {
+      // 占位符没被替换掉的地址算"没有封面"，交给平台规则重算。
+      if (!existing.contains('{')) return existing;
+    }
+    final platform = music.platform.isNotEmpty ? music.platform : music.source;
+    if (!_platforms.contains(platform)) return existing;
+    try {
+      final resolved = await _platforms
+          .getArtwork(platform, music)
+          .timeout(lyricSourceTimeout);
+      if (resolved != null && resolved.isNotEmpty && !resolved.contains('{')) {
+        return resolved;
+      }
+    } catch (error) {
+      debugPrint('[MusicSourceService] 补封面失败: $error');
+    }
+    return existing;
   }
 
   /// 取歌词，保留翻译 / 音译。

@@ -10,17 +10,29 @@ import '../../../core/widgets/artwork_disk_cache.dart';
 import 'lazy_playlist_order.dart';
 import '../../../core/logging/app_log.dart';
 
+/// 按平台配置补封面；返回 null 表示补不到，调用方沿用原样。
+typedef ArtworkResolver = Future<String?> Function(MusicItem song);
+
 class PlayerService {
   PlayerService({
     ArtworkDiskCache? artworkCache,
     Future<bool> Function(MusicItem song)? isDisliked,
+    ArtworkResolver? artworkResolver,
   }) : _artworkCache = artworkCache ?? ArtworkDiskCache.instance,
-       _isDisliked = isDisliked;
+       _isDisliked = isDisliked,
+       _artworkResolver = artworkResolver;
 
   static const int dislikedRating = 0;
 
   final ArtworkDiskCache _artworkCache;
   final Future<bool> Function(MusicItem song)? _isDisliked;
+
+  /// 歌曲本身没有封面时，按平台配置补一张。
+  ///
+  /// 搜索与榜单给的字段并不总是带封面：网易搜索只回 `album.picId`，拼不出
+  /// 地址；酷狗给的是带 `{size}` 占位符的模板。没有这个钩子，这些歌在锁屏
+  /// 和播放页上永远是空图。
+  final ArtworkResolver? _artworkResolver;
   int _queueGeneration = 0;
 
   int beginQueueReplacement() => ++_queueGeneration;
@@ -437,7 +449,22 @@ class PlayerService {
     add(preferIndex - 1);
     for (final i in order) {
       final song = songs[i];
-      final remote = song.artwork;
+      var remote = song.artwork;
+      // 没封面（或地址里还留着没替换的占位符）时先问平台要一张。榜单和搜索
+      // 的字段覆盖范围不一样，这一步能把"有歌没图"补掉。
+      if ((remote == null || remote.isEmpty || remote.contains('{')) &&
+          _artworkResolver != null) {
+        final resolved = await _artworkResolver(song);
+        if (!ownsQueueReplacement(queueGeneration)) return;
+        if (resolved != null && resolved.isNotEmpty) {
+          remote = resolved;
+          final uri = Uri.tryParse(normalizeOutboundUrl(resolved));
+          final handlerNow = audioHandler;
+          if (uri != null && handlerNow is LxAudioHandler) {
+            handlerNow.patchQueueArtUri(song.identityKey, uri);
+          }
+        }
+      }
       if (remote == null || remote.isEmpty) continue;
       final alreadyCached = handler.queueItems.any((item) {
         if (item.id != song.identityKey) return false;

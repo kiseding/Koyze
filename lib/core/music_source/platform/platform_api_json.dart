@@ -168,13 +168,31 @@ String? renderPlatformApiArtwork(String? template, Map<String, String> fields) {
 }
 
 /// 封面地址统一成 https；`//host/path` 补协议。
+///
+/// 地址里可能还带模板占位符（酷狗返回 `.../stdmusic/{size}/...`）。这类
+/// 地址不做 Uri 归一化：`Uri.toString()` 会把 `{` `}` 编码成 `%7B` `%7D`，
+/// 之后的尺寸替换规则就再也匹配不上了。占位符原样留着，交给平台级
+/// `artwork.upgrades` 去替换。
 String? normalizePlatformArtworkUrl(String? raw) {
   var value = raw?.trim() ?? '';
   if (value.isEmpty) return null;
   if (value.startsWith('//')) value = 'https:$value';
+  if (_artworkPlaceholder.hasMatch(value)) {
+    // 不经过 Uri：编码过的占位符替换不回去。只校验 scheme 与 host 是否成形。
+    final uri = Uri.tryParse(value);
+    if (uri == null || uri.host.isEmpty) return null;
+    if (uri.scheme == 'https') return value;
+    if (uri.scheme == 'http') {
+      return value.replaceRange(0, uri.scheme.length, 'https');
+    }
+    return null;
+  }
   final uri = Uri.tryParse(value);
   if (uri == null || uri.host.isEmpty) return null;
   if (uri.scheme == 'http') return uri.replace(scheme: 'https').toString();
   if (uri.scheme != 'https') return null;
   return uri.toString();
 }
+
+/// 地址里的模板占位符，例如 `{size}`、`{w}`。
+final RegExp _artworkPlaceholder = RegExp(r'\{[A-Za-z_][A-Za-z0-9_]*\}');

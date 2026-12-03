@@ -338,6 +338,42 @@ class PlatformApiCall {
   bool get hasBody =>
       body.isNotEmpty || bodyEncoding != PlatformApiBodyEncoding.none;
 
+  /// 这条接口（含调用链后续步骤）用到的全部占位符变量名。
+  ///
+  /// 只取变量名：`{rankId|int}` 记作 `rankId`，`{page+1}` 记作 `page`。
+  /// 调用方据此判断接口的定位方式——按关键词搜，还是按单曲标识取详情。
+  Set<String> get placeholderNames {
+    final names = <String>{};
+    void scan(Object? value) {
+      if (value is String) {
+        for (final match in _placeholder.allMatches(value)) {
+          final raw = match.group(1)!.split('|').first.trim();
+          names.add(
+            raw
+                .split(RegExp(r'[+\-*\s]'))
+                .firstWhere((part) => part.isNotEmpty, orElse: () => raw),
+          );
+        }
+      } else if (value is Map) {
+        for (final entry in value.entries) {
+          scan(entry.key);
+          scan(entry.value);
+        }
+      } else if (value is Iterable) {
+        for (final item in value) {
+          scan(item);
+        }
+      }
+    }
+
+    scan(url);
+    scan(query);
+    scan(body);
+    scan(headers);
+    if (then != null) names.addAll(then!.placeholderNames);
+    return names;
+  }
+
   /// 调用链的步数；单步接口为 1。
   int get chainLength => then == null ? 1 : 1 + then!.chainLength;
 
