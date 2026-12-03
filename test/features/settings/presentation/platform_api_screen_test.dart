@@ -7,11 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import_source.dart';
-import 'package:koyze/core/music_source/platform/platform_api_override_store.dart';
 import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/features/settings/presentation/imported_platform_provider.dart';
 import 'package:koyze/features/settings/presentation/platform_api_screen.dart';
-import 'package:koyze/features/settings/presentation/platform_override_provider.dart';
 import 'package:koyze/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -32,7 +30,6 @@ class _StubImportSource extends PlatformApiImportSource {
 void main() {
   setUp(() {
     ImportedPlatformRegistry.clearForTesting();
-    PlatformApiOverrideRegistry.clearForTesting();
   });
 
   testWidgets('导入的平台会出现在列表里，并可以删除', (tester) async {
@@ -134,9 +131,6 @@ void main() {
           importedPlatformStoreProvider.overrideWithValue(
             ImportedPlatformStore(storage: () async => storage),
           ),
-          platformApiOverrideStoreProvider.overrideWithValue(
-            PlatformApiOverrideStore(storage: () async => storage),
-          ),
           platformApiImportSourceProvider.overrideWithValue(source),
         ],
         child: MaterialApp(
@@ -232,9 +226,6 @@ void main() {
           importedPlatformStoreProvider.overrideWithValue(
             ImportedPlatformStore(storage: () async => storage),
           ),
-          platformApiOverrideStoreProvider.overrideWithValue(
-            PlatformApiOverrideStore(storage: () async => storage),
-          ),
           platformApiImportSourceProvider.overrideWithValue(source),
         ],
         child: MaterialApp(
@@ -325,9 +316,6 @@ void main() {
         overrides: [
           importedPlatformStoreProvider.overrideWithValue(
             ImportedPlatformStore(storage: () async => storage),
-          ),
-          platformApiOverrideStoreProvider.overrideWithValue(
-            PlatformApiOverrideStore(storage: () async => storage),
           ),
           platformApiImportSourceProvider.overrideWithValue(source),
         ],

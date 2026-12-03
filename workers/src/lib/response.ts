@@ -26,7 +26,6 @@ export interface Env {
   /** Optional legacy gate; unset = disabled. */
   PLAYER_PASSWORD?: string;
   /** Optional Netease import via TinyAPI when set. */
-  TINYAPI_KEY?: string;
 }
 
 export function jsonResponse(data: unknown, status = 200, extraHeaders?: HeadersInit): Response {

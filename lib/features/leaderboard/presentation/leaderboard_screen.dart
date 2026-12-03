@@ -60,6 +60,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(leaderboardCategoriesProvider);
     final layout = ref.watch(leaderboardLayoutProvider);
+    final names = ref.watch(platformDisplayNamesProvider);
 
     // 按布局过滤出可见/隐藏
     final categoryByKey = <String, LeaderboardCategory>{};
@@ -193,6 +194,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                             categoryByKey,
                             contentWidth,
                             isLandscapeShell,
+                            names,
                           );
                         },
                       ),
@@ -233,6 +235,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     Map<String, LeaderboardCategory> categoryByKey,
     double contentWidth,
     bool isLandscapeShell,
+    Map<String, String> names,
   ) {
     final sections = _groupByPlatform(visible, categoryByKey);
     // 侧栏模式（横屏 / 桌面）才用左右分栏，但窗口拉窄时两栏会互相挤，
@@ -242,7 +245,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
       // 横屏 / 桌面走左栏，没有顶部标题栏，只需躲开状态栏。
       return Padding(
         padding: EdgeInsets.only(top: 12 + MediaQuery.paddingOf(context).top),
-        child: _buildBrowseColumns(context, sections, contentWidth),
+        child: _buildBrowseColumns(context, sections, contentWidth, names),
       );
     }
     // 竖屏：**不要**在这一层套 top padding。
@@ -253,7 +256,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     // 个 tab 页里只有设置页看得到磨砂」：设置页把留白写在 ListView 的
     // padding 里，视口从屏幕顶开始，内容才会从栏背后穿过。
     // 现在留白改由 sliver 承担（见 [_buildPortraitBrowse]），视口回到 y=0。
-    return _buildPortraitBrowse(context, sections, contentWidth);
+    return _buildPortraitBrowse(context, sections, contentWidth, names);
   }
 
   /// 竖屏：方案 B 的极简单列。
@@ -266,6 +269,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     BuildContext context,
     List<_LeaderboardSection> sections,
     double contentWidth,
+    Map<String, String> names,
   ) {
     final shown = _filteredSections(sections);
     final charts = _flattenCharts(shown);
@@ -302,6 +306,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
               tabOverlap: widget.standalone ? 0 : 6,
               platforms: platforms,
               counts: counts,
+              names: names,
               selected: selected,
               onSelect: (platform) =>
                   setState(() => _platformFilter = platform),
@@ -369,6 +374,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     BuildContext context,
     List<_LeaderboardSection> sections,
     double contentWidth,
+    Map<String, String> names,
   ) {
     final shown = _filteredSections(sections);
     if (shown.isEmpty) {
@@ -429,6 +435,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                   context,
                   platforms: _platformsOf(sections),
                   counts: _chartCountByPlatform(sections),
+                  names: names,
                   selected: _resolvePlatformFilter(_platformsOf(sections)),
                   dense: true,
                   onSelect: (platform) =>
@@ -443,7 +450,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
             children: [
               for (var index = 0; index < visible.length; index++) ...[
                 if (index > 0) Container(width: 0.5, color: divider),
-                Expanded(child: _buildPlatformColumn(context, visible[index])),
+                Expanded(
+                  child: _buildPlatformColumn(context, visible[index], names),
+                ),
               ],
             ],
           ),
@@ -456,6 +465,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
   Widget _buildPlatformColumn(
     BuildContext context,
     _LeaderboardSection section,
+    Map<String, String> names,
   ) {
     final charts = section.allCards;
     return Column(
@@ -463,7 +473,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-          child: _buildColumnHeader(context, section),
+          child: _buildColumnHeader(context, section, names),
         ),
         Expanded(
           child: charts.isEmpty
@@ -594,7 +604,11 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
   }
 
   /// 横屏列头：平台色点 + 名称 + 数量，底部一条细线。
-  Widget _buildColumnHeader(BuildContext context, _LeaderboardSection section) {
+  Widget _buildColumnHeader(
+    BuildContext context,
+    _LeaderboardSection section,
+    Map<String, String> names,
+  ) {
     final platform = section.platform ?? 'other';
     final divider = AppColors.onScaffold(context).withValues(alpha: 0.07);
     return Container(
@@ -615,7 +629,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              S.of(context).platformName(platform),
+              names[platform] ?? platform,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1001,6 +1015,7 @@ Widget _platformTabsGrid(
   BuildContext context, {
   required List<String> platforms,
   required Map<String, int> counts,
+  required Map<String, String> names,
   required String? selected,
   required ValueChanged<String> onSelect,
   bool dense = false,
@@ -1033,7 +1048,7 @@ Widget _platformTabsGrid(
                       return _PlatformTab(
                         key: ValueKey('platform-tab-$platform'),
                         platform: platform,
-                        label: S.of(context).platformName(platform),
+                        label: names[platform] ?? platform,
                         count: counts[platform] ?? 0,
                         selected: selected == platform,
                         dense: dense,
@@ -1250,6 +1265,7 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
     required this.tabOverlap,
     required this.platforms,
     required this.counts,
+    required this.names,
     required this.selected,
     required this.onSelect,
   });
@@ -1258,6 +1274,7 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
   final double tabOverlap;
   final List<String> platforms;
   final Map<String, int> counts;
+  final Map<String, String> names;
   final String? selected;
   final ValueChanged<String> onSelect;
 
@@ -1302,6 +1319,7 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
                   context,
                   platforms: platforms,
                   counts: counts,
+                  names: names,
                   selected: selected,
                   onSelect: onSelect,
                 ),
@@ -1319,7 +1337,8 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
         old.tabOverlap != tabOverlap ||
         old.selected != selected ||
         !listEquals(old.platforms, platforms) ||
-        !mapEquals(old.counts, counts);
+        !mapEquals(old.counts, counts) ||
+        !mapEquals(old.names, names);
   }
 }
 
@@ -1394,20 +1413,10 @@ class _LeaderboardPlaceholder extends StatelessWidget {
     );
   }
 
-  List<Color> _palette(String platform) {
-    switch (platform) {
-      case 'kw':
-        return const [Color(0xFF6B3FA0), Color(0xFF9B59B6), Color(0xFF8E44AD)];
-      case 'tx':
-        return const [Color(0xFF2355C0), Color(0xFF3498DB), Color(0xFF2980B9)];
-      case 'wy':
-        return const [Color(0xFF9B3060), Color(0xFFE74C3C), Color(0xFFC0392B)];
-      case 'kg':
-        return const [Color(0xFF2B7CD3), Color(0xFF4AA8E8), Color(0xFF1F66B8)];
-      default:
-        return const [Color(0xFF3D4A5A), Color(0xFF5D6D7E)];
-    }
-  }
+  List<Color> _palette(String platform) => [
+    platformBrandFill(platform),
+    platformBrandHue(platform),
+  ];
 
   static int _hashString(String input) {
     var hash = 0;

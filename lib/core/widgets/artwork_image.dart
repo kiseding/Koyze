@@ -6,23 +6,19 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../music_source/platform/platform_artwork.dart';
 import '../network/artwork_auth_registry.dart';
 import '../network/artwork_load_gate.dart';
 import '../network/outbound_url.dart';
 import 'artwork_disk_cache.dart';
 import 'route_entrance_gate.dart';
 
-/// Headers / client identity required by some music CDNs (especially NetEase).
-///
-/// Critical: [NetworkImage] uses `HttpHeaders.add`, so a custom User-Agent is
-/// **appended** to the default `Dart/x.x (dart:io)` UA. NetEase CDN then still
-/// sees the Dart UA and returns 403 HTML. We must set [HttpClient.userAgent]
-/// (or `headers.set`) so only one browser UA is sent.
 const String kArtworkUserAgent =
     'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 
 Map<String, String> artworkRequestHeaders(String url) {
-  // 自己搭的 WebDAV 封面要带 Authorization，按 origin 取登记过的头。
+  // NAS credentials are scoped to the registered origin. Platform-level API
+  // cookies and other private headers are never copied onto an artwork URL.
   final registered = artworkAuthFor(url);
   if (registered != null) {
     return {
@@ -30,93 +26,24 @@ Map<String, String> artworkRequestHeaders(String url) {
       'User-Agent': registered['User-Agent'] ?? kArtworkUserAgent,
     };
   }
-  final lower = url.toLowerCase();
-  if (lower.contains('music.126.net') ||
-      lower.contains('126.net') ||
-      lower.contains('music.163.com')) {
-    // 网易云：防盗链，需要浏览器 UA + 网易 Referer
-    return const {
-      'User-Agent': kArtworkUserAgent,
-      'Referer': 'https://music.163.com/',
-    };
-  }
-  if (lower.contains('y.gtimg.cn') ||
-      lower.contains('y.ggtimg.cn') ||
-      lower.contains('imgcache.qq.com')) {
-    // 腾讯系封面：防盗链，需 QQ 音乐 Referer
-    return const {
-      'User-Agent': kArtworkUserAgent,
-      'Referer': 'https://y.qq.com/',
-    };
-  }
-  if (lower.contains('img1.kuwo.cn') || lower.contains('kuwo.cn')) {
-    // 酷我封面：防盗链
-    return const {
-      'User-Agent': kArtworkUserAgent,
-      'Referer': 'https://www.kuwo.cn/',
-    };
-  }
-  if (lower.contains('kugou.com') || lower.contains('kgimg.com')) {
-    // 酷狗封面：防盗链
-    return const {
-      'User-Agent': kArtworkUserAgent,
-      'Referer': 'https://www.kugou.com/',
-    };
-  }
-  return const {};
+  final api = platformApiForArtworkUrl(url);
+  if (api == null) return const {};
+  return {
+    'User-Agent': api.userAgent,
+    if (api.referer.isNotEmpty) 'Referer': api.referer,
+  };
 }
 
-bool artworkNeedsBrowserClient(String url) {
-  return artworkRequestHeaders(url).isNotEmpty;
-}
+bool artworkNeedsBrowserClient(String url) =>
+    artworkRequestHeaders(url).isNotEmpty;
 
-/// Extra CDN renditions to try when [url] 404s or returns a tiny HTML error.
-///
-/// QQ album art often advertises `T002R1000x1000…jpg` but only the 500px
-/// file exists. Scraped NAS / Subsonic songs keep `platform=subsonic`, so
-/// platform-based artwork candidates never run for them.
+/// Alternate renditions for a URL on a configured artwork host.
 List<String> artworkFallbackUrls(String url) {
-  if (url.isEmpty) return const [];
-  final fallbacks = <String>[];
-  void add(String value) {
-    if (value.isNotEmpty && value != url && !fallbacks.contains(value)) {
-      fallbacks.add(value);
-    }
-  }
-
-  if (url.contains('R1000x1000') || url.contains('R800x800')) {
-    add(
-      url
-          .replaceAll('R1000x1000', 'R500x500')
-          .replaceAll('R800x800', 'R500x500'),
-    );
-  }
-
-  final lower = url.toLowerCase();
-  if (lower.contains('126.net') || lower.contains('music.163.com')) {
-    final bare = url.split('?').first;
-    add('$bare?param=500y500');
-    add(bare);
-  }
-  if (lower.contains('kuwo.cn') && url.contains('/500/')) {
-    add(url.replaceFirst('/500/', '/300/'));
-    add(url.replaceFirst('/500/', '/120/'));
-  }
-  if (lower.contains('imge.kugou.com')) {
-    add(
-      url.replaceFirstMapped(
-        RegExp(r'(imge\.kugou\.com/[^/]+/)\d+/'),
-        (match) => '${match[1]}480/',
-      ),
-    );
-    add(
-      url.replaceFirstMapped(
-        RegExp(r'(imge\.kugou\.com/[^/]+/)\d+/'),
-        (match) => '${match[1]}240/',
-      ),
-    );
-  }
-  return fallbacks;
+  final rules = platformApiForArtworkUrl(url)?.artwork;
+  if (rules == null) return const [];
+  return artworkVariantUrls(url, rules)
+      .where((variant) => variant != url)
+      .toList(growable: false);
 }
 
 class ArtworkLimitException implements Exception {

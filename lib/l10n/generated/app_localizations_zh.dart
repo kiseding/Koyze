@@ -2333,8 +2333,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get currentConnection_default_2 => '当前：\$title · \$host · \$username';
 
   @override
-  String get playlistLinkExample =>
-      '示例：https://y.qq.com/n/ryqq/playlist/123\n酷狗：https://www.kugou.com/yy/special/single/547134.html\n或直接输入数字 ID';
+  String get playlistLinkExample => '粘贴已导入平台支持的分享链接，或输入歌单 ID。';
 
   @override
   String get sourceCheckTitle => '音源检测';

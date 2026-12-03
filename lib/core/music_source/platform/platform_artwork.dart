@@ -5,7 +5,30 @@
 /// 里——这里不认识 `R500x500`，也不认识 `/120/`。
 library;
 
+import 'imported_platform_store.dart';
 import 'platform_api_config.dart';
+
+/// Resolve artwork settings by hostname even when the track came from a NAS.
+/// Prefer the most specific match when configurations share a CDN.
+PlatformApi? platformApiForArtworkUrl(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+    return null;
+  }
+  final host = uri.host.toLowerCase();
+  PlatformApi? best;
+  var matchedLength = 0;
+  for (final entry in ImportedPlatformRegistry.platforms) {
+    for (final domain in entry.api.artwork?.hosts ?? const <String>[]) {
+      if (domain.length <= matchedLength) continue;
+      if (host == domain || host.endsWith('.$domain')) {
+        best = entry.api;
+        matchedLength = domain.length;
+      }
+    }
+  }
+  return best;
+}
 
 /// 依次套用 [PlatformApiArtwork.upgrades]，返回第一版发生变化的地址。
 ///

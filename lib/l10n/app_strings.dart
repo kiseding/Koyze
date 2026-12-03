@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 
 import '../core/music_source/platform/imported_platform_store.dart';
-import '../core/music_source/platform/platform_api_override_store.dart';
 import '../features/settings/domain/terms_section.dart';
 import '../features/settings/presentation/settings_provider.dart';
 import 'generated/app_localizations.dart';
@@ -894,21 +893,10 @@ class S {
     AppLanguage.en => 'English',
   };
 
-  String platformName(String id) => switch (id) {
-    'qq' => builtInPlatformShortName('tx') ?? (en ? 'QQ Music' : 'QQ音乐'),
-    'tx' => builtInPlatformShortName('tx') ?? (en ? 'QQ Music' : 'QQ音乐'),
-    'kw' => builtInPlatformShortName('kw') ?? (en ? 'Kuwo' : '酷我音乐'),
-    'wy' => builtInPlatformShortName('wy') ?? (en ? 'NetEase' : '网易云'),
-    'kg' => builtInPlatformShortName('kg') ?? (en ? 'Kugou' : '酷狗音乐'),
-    _ => ImportedPlatformRegistry.displayName(id) ?? otherPlatform,
-  };
+  String platformName(String id) =>
+      ImportedPlatformRegistry.displayName(id) ?? (id.isEmpty ? otherPlatform : id);
 
   String platformText(String p) => switch (p) {
-    'tx' => builtInPlatformShortName('tx') ?? (en ? 'QQ Music' : 'QQ音乐'),
-    'kw' => builtInPlatformShortName('kw') ?? (en ? 'Kuwo' : '酷我音乐'),
-    'wy' => builtInPlatformShortName('wy') ?? (en ? 'NetEase' : '网易云音乐'),
-    'kg' => builtInPlatformShortName('kg') ?? (en ? 'Kugou' : '酷狗音乐'),
-    'mg' => en ? 'Migu' : '咪咕音乐',
     'local' => localMusic,
     'subsonic' || 'emby' || 'jellyfin' || 'plex' || 'audiostation' => 'NAS',
     _ =>

@@ -327,6 +327,112 @@ void main() {
       expect(adapter.requests.last.uri.queryParameters['id'], '101');
     });
 
+    test('JSON 外壳里的 base64 歌词按字段解码', () async {
+      final adapter = _QueueAdapter([
+        _FakeResponse(
+          jsonEncode({
+            'content': base64.encode(utf8.encode('[00:00.00]外壳里的歌词')),
+          }),
+        ),
+      ]);
+      final platform = _platformWith(
+        _queueApi([
+          _minimalSearchCall(),
+          {
+            'id': 'lyric',
+            'label': '歌词',
+            'method': 'GET',
+            'url': '/lyric',
+            'query': {'id': '{songId}'},
+            'responseType': 'json',
+            'decode': 'base64',
+            'response': {
+              'fields': {'lyric': 'content'},
+            },
+          },
+        ]),
+        adapter,
+      );
+
+      expect(await platform.getLyric(_music()), '[00:00.00]外壳里的歌词');
+    });
+
+    test('逐行数组的歌词按时间轴拼成 LRC', () async {
+      final adapter = _QueueAdapter([
+        _FakeResponse(
+          jsonEncode({
+            'data': {
+              'lrclist': [
+                {'time': '0.0', 'lineLyric': '故事的小黄花'},
+                {'time': '4.41', 'lineLyric': '从出生那年就飘着'},
+                {'time': '', 'lineLyric': '时间缺失的行被跳过'},
+              ],
+            },
+          }),
+        ),
+      ]);
+      final platform = _platformWith(
+        _queueApi([
+          _minimalSearchCall(),
+          {
+            'id': 'lyric',
+            'label': '歌词',
+            'method': 'GET',
+            'url': '/lyric',
+            'query': {'id': '{songId}'},
+            'response': {
+              'listPath': 'data.lrclist',
+              'lyricLines': {
+                'path': 'data.lrclist',
+                'time': 'time',
+                'text': 'lineLyric',
+                'timeUnit': 'seconds',
+              },
+            },
+          },
+        ]),
+        adapter,
+      );
+
+      final lyric = await platform.getLyric(_music());
+      expect(lyric, '[00:00.00]故事的小黄花\n[00:04.41]从出生那年就飘着');
+    });
+
+    test('逐行数组可按毫秒声明时间单位', () async {
+      final adapter = _QueueAdapter([
+        _FakeResponse(
+          jsonEncode({
+            'lines': [
+              {'t': 65000, 's': '一分零五秒'},
+            ],
+          }),
+        ),
+      ]);
+      final platform = _platformWith(
+        _queueApi([
+          _minimalSearchCall(),
+          {
+            'id': 'lyric',
+            'label': '歌词',
+            'method': 'GET',
+            'url': '/lyric',
+            'response': {
+              'listPath': 'lines',
+              'lyricLines': {
+                'path': 'lines',
+                'time': 't',
+                'text': 's',
+                'timeUnit': 'milliseconds',
+              },
+            },
+          },
+        ]),
+        adapter,
+      );
+
+      expect(await platform.getLyric(_music()), '[01:05.00]一分零五秒');
+    });
+
     test('字段候选路径按顺序回退', () async {
       final adapter = _QueueAdapter([
         _FakeResponse('{"data":{"songs":[{"id":1,"title":"只有备选字段"}]}}'),

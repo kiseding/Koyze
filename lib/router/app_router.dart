@@ -391,7 +391,7 @@ final appRouter = GoRouter(
       pageBuilder: (context, state) => expandablePage(
         state.pageKey,
         PlatformApiEditScreen(
-          platformId: state.uri.queryParameters['id'] ?? 'kg',
+          platformId: state.uri.queryParameters['id'] ?? '',
         ),
       ),
     ),

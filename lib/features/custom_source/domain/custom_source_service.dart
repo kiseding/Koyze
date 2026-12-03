@@ -387,34 +387,6 @@ class CustomSourceService {
     return engine.capabilities;
   }
 
-  Future<List<MusicItem>> searchWithSource(
-    String sourceId,
-    String keyword, {
-    String source = 'kw',
-    int page = 1,
-    int limit = 20,
-    String type = 'music',
-  }) async {
-    final customSource = _sources.firstWhere(
-      (s) => s.id == sourceId,
-      orElse: () => throw Exception('源不存在'),
-    );
-    if (!customSource.isEnabled) return [];
-    try {
-      final engine = _getEngine(sourceId);
-      await engine.loadSource(customSource);
-      return await engine.search(
-        keyword,
-        source: source,
-        page: page,
-        limit: limit,
-        type: type,
-      );
-    } catch (e) {
-      return [];
-    }
-  }
-
   Future<String?> getMusicUrl(
     String sourceId,
     MusicItem music, {
@@ -452,42 +424,6 @@ class CustomSourceService {
     } catch (e) {
       // 向上抛出由调用方记录；勿静默吞掉导致“源没生效”难排查
       rethrow;
-    }
-  }
-
-  Future<String?> getLyric(String sourceId, MusicItem music) async {
-    try {
-      final customSource = _sources.firstWhere(
-        (s) => s.id == sourceId,
-        orElse: () => throw Exception('源不存在'),
-      );
-      if (!customSource.isEnabled) return null;
-      final engine = _getEngine(sourceId);
-      await engine.loadSource(customSource);
-      return await engine.getLyric(music);
-    } catch (e) {
-      return null;
-    }
-  }
-
-  Future<List<MusicItem>> getSongListDetail(
-    String sourceId,
-    String id, {
-    String source = 'kw',
-    int page = 1,
-  }) async {
-    try {
-      final customSource = _sources.firstWhere(
-        (s) => s.id == sourceId,
-        orElse: () => throw Exception('源不存在'),
-      );
-      if (!customSource.isEnabled) return [];
-      final engine = _getEngine(sourceId);
-      final loaded = await engine.loadSource(customSource);
-      if (!loaded) return [];
-      return await engine.getSongListDetail(id, source: source, page: page);
-    } catch (e) {
-      return [];
     }
   }
 

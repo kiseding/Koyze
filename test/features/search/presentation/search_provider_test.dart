@@ -4,40 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/search/presentation/search_provider.dart';
-import 'package:koyze/core/music_source/platform/tx_source.dart';
 import 'package:koyze/core/music_source/platform/search_suggestion.dart';
 
 void main() {
-  test('QQ smartbox parser reads ordered song singer and album suggestions', () {
-    final suggestions = TxSource.parseSearchSuggestions({
-      'code': 0,
-      'data': {
-        'order': ['singer', 'song', 'album'],
-        'singer': {
-          'itemlist': [
-            {'name': '周杰伦', 'mid': 'singer-mid'},
-          ],
-        },
-        'song': {
-          'itemlist': [
-            {'name': '晴天', 'mid': 'song-mid'},
-            {'name': '周杰伦', 'mid': 'duplicate'},
-          ],
-        },
-        'album': {
-          'itemlist': [
-            {'name': '叶惠美', 'mid': 'album-mid'},
-          ],
-        },
-      },
-    });
-
-    expect(suggestions.map((item) => (item.text, item.type)), [
-      ('周杰伦', 'singer'),
-      ('晴天', 'song'),
-      ('叶惠美', 'album'),
-    ]);
-  });
 
   test('search suggestion requests reject stale results and source changes', () async {
     final old = Completer<List<SearchSuggestion>>();

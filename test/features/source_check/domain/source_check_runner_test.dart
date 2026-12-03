@@ -8,6 +8,7 @@ import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/source_check/domain/media_probe.dart';
 import 'package:koyze/features/source_check/domain/source_check_report.dart';
 import 'package:koyze/features/source_check/domain/source_check_runner.dart';
+import 'package:koyze/features/source_check/domain/source_check_samples.dart';
 
 void main() {
   final source = _source('s1');
@@ -26,7 +27,7 @@ void main() {
       ),
     );
 
-    final report = await SourceCheckRunner(
+    final report = await _runner(
       service: service,
       probe: probe,
     ).runScript(source);
@@ -51,7 +52,7 @@ void main() {
       },
     );
 
-    await SourceCheckRunner(
+    await _runner(
       service: service,
       probe: _okProbe(),
       qualitiesPerPlatform: 2,
@@ -67,7 +68,7 @@ void main() {
       respond: (_, _) async => (url: 'https://cdn/tx.mp3', type: null),
     );
 
-    final report = await SourceCheckRunner(
+    final report = await _runner(
       service: service,
       probe: _okProbe(),
     ).runScript(source);
@@ -82,7 +83,7 @@ void main() {
       respond: (_, _) async => null,
     );
 
-    final report = await SourceCheckRunner(
+    final report = await _runner(
       service: service,
       probe: _okProbe(),
     ).runScript(source);
@@ -99,7 +100,7 @@ void main() {
       respond: (_, _) async => throw Exception('token 已失效'),
     );
 
-    final report = await SourceCheckRunner(
+    final report = await _runner(
       service: service,
       probe: _okProbe(),
     ).runScript(source);
@@ -115,7 +116,7 @@ void main() {
       respond: (_, _) => Completer<({String url, String? type})?>().future,
     );
 
-    final report = await SourceCheckRunner(
+    final report = await _runner(
       service: service,
       probe: _okProbe(),
       firstTimeout: const Duration(milliseconds: 10),
@@ -141,7 +142,7 @@ void main() {
       },
     );
 
-    final report = await SourceCheckRunner(
+    final report = await _runner(
       service: service,
       probe: _okProbe(),
       firstTimeout: const Duration(milliseconds: 20),
@@ -161,7 +162,7 @@ void main() {
       respond: (_, _) async => (url: 'https://cdn/tx.mp3', type: null),
     );
 
-    final report = await SourceCheckRunner(
+    final report = await _runner(
       service: service,
       probe: _FakeProbe(
         (_, _) async =>
@@ -181,7 +182,7 @@ void main() {
       respond: (_, _) async => (url: 'https://cdn/play', type: null),
     );
 
-    final report = await SourceCheckRunner(
+    final report = await _runner(
       service: service,
       probe: _FakeProbe(
         (_, _) async => const MediaProbeResult.failed('返回内容不是音频'),
@@ -200,7 +201,7 @@ void main() {
       respond: (_, _) async => (url: 'https://cdn/tx.mp3', type: null),
     );
 
-    final report = await SourceCheckRunner(
+    final report = await _runner(
       service: service,
       probe: _FakeProbe(
         // 样本曲 4:29，64 kbps 下限约 2.05 MB；300 KB 只可能是试听片段。
@@ -224,7 +225,7 @@ void main() {
       respond: (_, _) async => (url: 'https://cdn/tx.mp3', type: null),
     );
 
-    await SourceCheckRunner(service: service, probe: _okProbe()).runScript(
+    await _runner(service: service, probe: _okProbe()).runScript(
       source,
     );
 
@@ -239,7 +240,7 @@ void main() {
     );
 
     expect(
-      await SourceCheckRunner(service: service, probe: _okProbe()).runScript(
+      await _runner(service: service, probe: _okProbe()).runScript(
         source,
       ),
       isNull,
@@ -256,7 +257,7 @@ void main() {
       },
     );
 
-    final report = await SourceCheckRunner(
+    final report = await _runner(
       service: service,
       probe: _okProbe(),
     ).runScript(source, isCancelled: () => calls >= 1);
@@ -273,7 +274,7 @@ void main() {
     );
     final progress = <SourceCheckProgress>[];
 
-    final reports = await SourceCheckRunner(
+    final reports = await _runner(
       service: service,
       probe: _okProbe(),
     ).runAll([_source('ok'), _source('broken')], onProgress: progress.add);
@@ -283,6 +284,46 @@ void main() {
     expect(progress.last.total, equals(1));
   });
 }
+
+/// 检测样本来自平台配置的试听关键词，测试里给固定的几首即可。
+const Map<String, SourceCheckSample> _samples = {
+  'tx': SourceCheckSample(
+    platform: 'tx',
+    name: '晴天',
+    singer: '周杰伦',
+    songmid: 'tx-1',
+    duration: Duration(minutes: 4, seconds: 29),
+  ),
+  'kw': SourceCheckSample(
+    platform: 'kw',
+    name: '晴天',
+    singer: '周杰伦',
+    songmid: 'kw-1',
+    duration: Duration(minutes: 4, seconds: 29),
+  ),
+  'wy': SourceCheckSample(
+    platform: 'wy',
+    name: '晴天',
+    singer: '周杰伦',
+    songmid: 'wy-1',
+    duration: Duration(minutes: 4, seconds: 29),
+  ),
+};
+
+SourceCheckRunner _runner({
+  required CustomSourceService service,
+  MediaProbe? probe,
+  Duration firstTimeout = const Duration(seconds: 8),
+  Duration retryTimeout = const Duration(seconds: 25),
+  int qualitiesPerPlatform = 2,
+}) => SourceCheckRunner(
+  service: service,
+  probe: probe,
+  samples: _samples,
+  firstTimeout: firstTimeout,
+  retryTimeout: retryTimeout,
+  qualitiesPerPlatform: qualitiesPerPlatform,
+);
 
 CustomSource _source(String id) => CustomSource(
   id: id,

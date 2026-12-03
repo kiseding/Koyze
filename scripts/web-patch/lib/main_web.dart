@@ -16,6 +16,7 @@ import 'package:koyze/app.dart';
 import 'package:koyze/core/audio/audio_handler.dart';
 import 'package:koyze/core/audio/audio_runtime.dart';
 import 'package:koyze/core/audio/playback_cache_service.dart';
+import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
 import 'package:koyze/core/network/music_source_service.dart';
 import 'package:koyze/core/network/play_url_result.dart';
 import 'package:koyze/core/storage/cache_maintenance_service.dart';
@@ -47,12 +48,13 @@ void main() {
   unawaited(_bootstrap(status));
 }
 
-Future<void> _bootstrap(
-  ValueNotifier<StartupBootstrapState> status,
-) async {
+Future<void> _bootstrap(ValueNotifier<StartupBootstrapState> status) async {
   try {
     // 浏览器用 shared_preferences_web（localStorage），不要覆盖成文件实现。
     final preferences = await SharedPreferences.getInstance();
+    ImportedPlatformRegistry.hydrate(
+      decodeImportedPlatforms(preferences.getString(ImportedPlatformStore.storageKey)),
+    );
 
     final repository = WebPlaylistRepository(preferences: preferences);
     final disposals = ResourceDisposalTracker();
@@ -65,8 +67,9 @@ Future<void> _bootstrap(
     );
     final lifecycle = StartupLifecycle(container, disposals);
 
-    final persistedQuality = AudioQualityOption.values[
-        (preferences.getInt('audio_quality') ?? AudioQualityOption.high.index)
+    final persistedQuality =
+        AudioQualityOption.values[(preferences.getInt('audio_quality') ??
+                AudioQualityOption.high.index)
             .clamp(0, AudioQualityOption.values.length - 1)];
     container
         .read(audioQualityProvider.notifier)
@@ -81,8 +84,10 @@ Future<void> _bootstrap(
     // 解析器把「未启用任何音源」当成事实，点歌一律失败。原生版在 main.dart
     // 里显式 await 过，Web 入口漏了这一步。
     await container.read(customSourceServiceProvider).init();
-    debugPrint('[web] sources loaded: '
-        '${container.read(customSourceServiceProvider).enabledSources.length}');
+    debugPrint(
+      '[web] sources loaded: '
+      '${container.read(customSourceServiceProvider).enabledSources.length}',
+    );
 
     // 歌单持久化同样必须显式初始化。原生版在 main.dart:321 有这一步，
     // Web 入口漏了之后 `_initialized` 恒为 false，任何收藏 / 建歌单 / 拖拽
@@ -170,8 +175,11 @@ Future<bool> _rejectTrialClip(MusicItem music, PlayUrlResult? result) async {
   return true;
 }
 
-void _wirePlaybackResolver(ProviderContainer container, LxAudioHandler handler) {
-  final sourceService = container.read(musicSourceServiceProvider);
+void _wirePlaybackResolver(
+  ProviderContainer container,
+  LxAudioHandler handler,
+) {
+  sourceService() => container.read(musicSourceServiceProvider);
 
   const qualityMap = {
     AudioQualityOption.low: '128k',
@@ -183,7 +191,7 @@ void _wirePlaybackResolver(ProviderContainer container, LxAudioHandler handler) 
 
   final resolver = PlaybackUrlResolver<MusicItem>(
     resolvePlayableUrl: (music, {required preferredQuality}) async {
-      final result = await sourceService.resolvePlayableUrl(
+      final result = await sourceService().resolvePlayableUrl(
         music,
         preferredQuality: preferredQuality,
         allowCrossPlatformFallback: false,
@@ -194,32 +202,34 @@ void _wirePlaybackResolver(ProviderContainer container, LxAudioHandler handler) 
       // 浏览器里流式播放，片段播完就断，用户体感就是「点了没反应」。
       return await _rejectTrialClip(music, result) ? null : result;
     },
-    fallbackPlatforms: sourceService.fallbackPlatforms,
+    fallbackPlatformsProvider: () => sourceService().fallbackPlatforms,
     resolveFallbackPlayableUrl:
         (music, {required platform, required preferredQuality}) async {
-      final result = await sourceService.resolvePlayableUrl(
-        music.copyWith(source: platform, platform: platform),
-        preferredQuality: preferredQuality,
-        allowCrossPlatformFallback: false,
-        allowQualityFallback: false,
-      );
-      return await _rejectTrialClip(music, result) ? null : result;
-    },
+          final result = await sourceService().resolvePlayableUrl(
+            music.copyWith(source: platform, platform: platform),
+            preferredQuality: preferredQuality,
+            allowCrossPlatformFallback: false,
+            allowQualityFallback: false,
+          );
+          return await _rejectTrialClip(music, result) ? null : result;
+        },
     // 浏览器不落盘：一律返回 null，交给下面的 validateStream 走流式分支。
-    acquireOrDownload: ({
-      required remoteUrl,
-      required platform,
-      required songId,
-      required quality,
-    }) async => null,
+    acquireOrDownload:
+        ({
+          required remoteUrl,
+          required platform,
+          required songId,
+          required quality,
+        }) async => null,
     // 用浏览器侧的 Range 探测确认这个地址真的能出音频字节
     // （自定义源常有防盗链 / 签名过期，不能拿到 URL 就直接塞给 <audio>）。
-    validateStream: ({required remoteUrl, required platform, required quality}) =>
-        probeMediaViaServer(
-          remoteUrl,
-          maxBytes: 16384,
-          timeout: const Duration(seconds: 12),
-        ).then((probed) => probed.error == null && probed.bytes.isNotEmpty),
+    validateStream:
+        ({required remoteUrl, required platform, required quality}) =>
+            probeMediaViaServer(
+              remoteUrl,
+              maxBytes: 16384,
+              timeout: const Duration(seconds: 12),
+            ).then((probed) => probed.error == null && probed.bytes.isNotEmpty),
     songIdFor: (music) {
       if (music.songmid?.isNotEmpty == true) return music.songmid!;
       if (music.hash?.isNotEmpty == true) return music.hash!;
@@ -263,13 +273,9 @@ void _wirePlaybackResolver(ProviderContainer container, LxAudioHandler handler) 
       exclusive: generation is int,
     );
     if (resolution == null) {
-      debugPrint(
-        '[web/urlResolver] 源未返回可播地址: ${music.name} q=$requested',
-      );
-      if (!sourceService.hasEnabledCustomSource) {
-        handler.onError?.call(
-          '未启用任何音源，请先在「设置 → 高级 → 自定义源」导入并启用音源',
-        );
+      debugPrint('[web/urlResolver] 源未返回可播地址: ${music.name} q=$requested');
+      if (!sourceService().hasEnabledCustomSource) {
+        handler.onError?.call('未启用任何音源，请先在「设置 → 高级 → 自定义源」导入并启用音源');
       }
       return null;
     }

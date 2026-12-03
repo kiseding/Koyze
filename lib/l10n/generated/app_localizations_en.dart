@@ -2381,7 +2381,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playlistLinkExample =>
-      'Example: https://y.qq.com/n/ryqq/playlist/123\nKugou: https://www.kugou.com/yy/special/single/547134.html\nor a numeric ID';
+      'Paste a share link supported by an imported platform, or enter its playlist ID.';
 
   @override
   String get sourceCheckTitle => 'Source check';

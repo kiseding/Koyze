@@ -746,7 +746,7 @@
   "connectedType_default_2": "已连接 $type $version",
   "currentConnection_default": "当前：$title · $host",
   "currentConnection_default_2": "当前：$title · $host · $username",
-  "playlistLinkExample": "示例：https://y.qq.com/n/ryqq/playlist/123\n酷狗：https://www.kugou.com/yy/special/single/547134.html\n或直接输入数字 ID",
+  "playlistLinkExample": "粘贴已导入平台支持的分享链接，或输入歌单 ID。",
   "sourceCheckTitle": "音源检测",
   "sourceCheckStart": "开始检测",
   "sourceCheckNeverRun": "未检测",

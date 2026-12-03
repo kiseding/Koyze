@@ -56,8 +56,7 @@ import 'settings_search_layer.dart';
 import 'settings_section_card.dart';
 import 'package:koyze/core/widgets/koyze_modal.dart';
 import '../../../core/music_source/platform/imported_platform_store.dart';
-import '../../../core/music_source/platform/platform_api_override_store.dart';
-import 'platform_override_provider.dart';
+import 'imported_platform_provider.dart';
 
 const double settingsOptionMaxWidth = 340;
 
@@ -148,8 +147,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
-    // 酷狗改名后，本页的「默认搜索平台」等文案要跟着换。
-    ref.watch(platformApiOverridesProvider);
+    ref.watch(importedPlatformsProvider);
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final isLandscapeShell = RootShellLayout.usesSideNavigationOf(context);
     final sections = _buildSections(context, ref, s);
@@ -2041,10 +2039,7 @@ class _PlatformPickerDialog extends ConsumerWidget {
 
 IconData platformPickerIcon(String id) {
   return switch (canonicalSearchPlatform(id)) {
-    'tx' => Icons.music_note_rounded,
-    'kw' => Icons.headphones_rounded,
-    'wy' => Icons.cloud_rounded,
-    'kg' => Icons.graphic_eq_rounded,
+    'all' => Icons.travel_explore_rounded,
     'local' => Icons.folder_rounded,
     'favorites' => Icons.favorite_rounded,
     'subsonic' => Icons.cloud_queue_rounded,
@@ -2261,15 +2256,8 @@ class _PrecacheCountPicker extends ConsumerWidget {
 String platformDisplayName(String id, {Locale? locale}) {
   final en = localeIsEnglish(locale);
   switch (canonicalSearchPlatform(id)) {
-    case 'tx':
-      return builtInPlatformShortName('tx') ??
-          (en ? 'Tencent (QQ Music)' : '腾讯 (QQ 音乐)');
-    case 'kw':
-      return builtInPlatformShortName('kw') ?? (en ? 'Kuwo' : '酷我');
-    case 'wy':
-      return builtInPlatformShortName('wy') ?? (en ? 'NetEase' : '网易云');
-    case 'kg':
-      return builtInPlatformShortName('kg') ?? (en ? 'Kugou' : '酷狗');
+    case 'all':
+      return en ? 'All platforms' : '全网';
     case 'local':
       return en ? 'Local' : '本地';
     case 'favorites':
@@ -2285,14 +2273,8 @@ String platformDisplayName(String id, {Locale? locale}) {
 String platformPickerDescription(String id, {Locale? locale}) {
   final en = localeIsEnglish(locale);
   switch (canonicalSearchPlatform(id)) {
-    case 'tx':
-      return en ? 'Broadest catalog, used first' : '覆盖最全，默认优先';
-    case 'kw':
-      return en ? 'Kuwo music source' : '酷我音乐源';
-    case 'wy':
-      return en ? 'NetEase Cloud Music source' : '网易云音乐源';
-    case 'kg':
-      return en ? 'Kugou Music source' : '酷狗音乐源';
+    case 'all':
+      return en ? 'Search imported platforms' : '搜索已导入的平台';
     case 'local':
       return en ? 'Only songs scanned on this device' : '仅本地已扫描歌曲';
     case 'favorites':

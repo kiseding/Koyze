@@ -1,16 +1,5 @@
-/// 由配置驱动的音源。
-///
-/// 内置四家各有一个手写 Source：字段嵌套、回退、音质 hash 都写在代码里。
-/// 导入的平台没有这些代码，只有一份 `PlatformApi`：能发哪些请求、响应里
-/// 哪条路径是歌名、哪个字段是 id。[ConfiguredPlatform] 就是把这份配置执行
-/// 成一个 [MusicPlatform]。
-///
-/// 边界：
-///
-/// * 只做明文请求。加密接口在导入时就被拒绝，这里不处理 eapi / weapi / wbd；
-/// * 一次操作最多三步（[maxPlatformApiChainSteps]）：上一步可以用 `extract`
-///   从响应或响应头里取值，下一步的模板拿去用。没有条件判断，也没有循环；
-/// * 拿不到音频地址。播放仍由用户导入的音源脚本解析，与内置平台一致。
+/// 执行用户导入的 [PlatformApi]，按配置发请求和映射元数据。
+/// 播放地址由用户导入的音源脚本解析。
 library;
 
 import 'dart:convert';
@@ -18,6 +7,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 
 import '../../../features/player/domain/music_item.dart';
+import '../../../features/song_info/domain/song_comment.dart';
 import 'music_platform.dart';
 import 'platform_api_config.dart';
 import 'platform_api_http.dart';
@@ -223,34 +213,134 @@ class ConfiguredPlatform extends MusicPlatform {
     }, playable: true);
   }
 
-  // ---------------------------------------------------------------------------
-  // 歌词与封面
-  // ---------------------------------------------------------------------------
+  Future<List<MusicItem>> getSimilarSongs(MusicItem music) =>
+      _fetchItemsSafely('similar', _songValues(music), playable: true);
+
+  Future<SongCommentsPage?> getComments(MusicItem music) async {
+    try {
+      final sent = await _send('comments', _songValues(music));
+      final mapping = sent?.responseMap;
+      if (sent == null || mapping == null) return null;
+      final payload = _decodePayload(sent.response.data, sent.call);
+      if (payload == null) return null;
+      List<SongComment> readComments(String path) => [
+        for (final row in readPlatformApiList(payload, path).whereType<Map>())
+          if (_mapped(row, mapping, 'content').isNotEmpty)
+            SongComment(
+              id: _mapped(row, mapping, 'id'),
+              userName: _mapped(row, mapping, 'author'),
+              content: _mapped(row, mapping, 'content'),
+              time: _commentTime(_mapped(row, mapping, 'time')),
+              likedCount: int.tryParse(_mapped(row, mapping, 'likes')) ?? 0,
+              avatarUrl: normalizePlatformArtworkUrl(
+                _mapped(row, mapping, 'avatar'),
+              ),
+              replyTo: _mapped(row, mapping, 'replyTo'),
+              location: _mapped(row, mapping, 'location'),
+            ),
+      ];
+      final hotPath = mapping.fields['hotList'];
+      final latest = readComments(mapping.listPath);
+      return SongCommentsPage(
+        hot: hotPath == null ? const [] : readComments(hotPath),
+        latest: latest,
+        total:
+            int.tryParse(_mappedPayload(payload, mapping, 'total')) ??
+            latest.length,
+        hasMore: const {
+          'true',
+          '1',
+        }.contains(_mappedPayload(payload, mapping, 'hasMore')),
+      );
+    } catch (error) {
+      noteFailure('comments', error);
+      return null;
+    }
+  }
+
+  static String _mappedPayload(
+    Object? payload,
+    PlatformApiResponseMap mapping,
+    String field,
+  ) {
+    final path = mapping.fields[field];
+    return payload == null || path == null
+        ? ''
+        : readPlatformApiStringAny(payload, path);
+  }
+
+  static DateTime _commentTime(String value) {
+    final number = int.tryParse(value);
+    if (number != null) {
+      final milliseconds = number.abs() < 100000000000 ? number * 1000 : number;
+      if (milliseconds.abs() <= 8640000000000000) {
+        return DateTime.fromMillisecondsSinceEpoch(milliseconds);
+      }
+    }
+    return DateTime.tryParse(value) ?? DateTime.fromMillisecondsSinceEpoch(0);
+  }
 
   @override
   Future<String?> getLyric(MusicItem music) async {
-    final head = api.call('lyric');
-    if (head == null) return null;
     try {
       final sent = await _send('lyric', _songValues(music));
       if (sent == null) return null;
-      clearFailure();
+      final mapping = sent.responseMap;
       final call = sent.call;
       final data = sent.response.data;
-      if (call.responseType == PlatformApiResponseType.text ||
-          call.responseType == PlatformApiResponseType.jsonp) {
-        final text = _textOf(data, call);
-        return text.isEmpty ? null : text;
+      final String text;
+      if (mapping == null) {
+        text = _textOf(data, call);
+      } else if (mapping.lyricLines != null) {
+        text = _lrcFromLines(data, mapping.lyricLines!);
+      } else {
+        final payload = _decodePayload(data, call);
+        final lyric = _textOf(_mappedPayload(payload, mapping, 'lyric'), call);
+        final translation = _textOf(
+          _mappedPayload(payload, mapping, 'translation'),
+          call,
+        );
+        text = [
+          if (lyric.isNotEmpty) lyric,
+          if (translation.isNotEmpty) translation,
+        ].join('\n');
       }
-      final payload = _decodePayload(data, call);
-      final path = sent.responseMap?.fields['lyric'];
-      if (payload == null || path == null) return null;
-      final text = _textOf(readPlatformApiStringAny(payload, path), call);
+      clearFailure();
       return text.isEmpty ? null : text;
     } catch (error) {
       noteFailure('lyric', error);
       return null;
     }
+  }
+
+  /// 把「逐行数组」形式的歌词拼成 LRC。
+  ///
+  /// 有些平台不返回 LRC 文本，而是 `[{time, text}, ...]`；解析器只认 LRC，
+  /// 所以这里按时间轴还原，时间统一折成 `[mm:ss.xx]`。
+  static String _lrcFromLines(Object? data, PlatformApiLyricLines lines) {
+    final rows = readPlatformApiList(
+      data,
+      lines.path.endsWith('[]') ? lines.path : '${lines.path}[]',
+    );
+    final buffer = StringBuffer();
+    for (final row in rows) {
+      if (row is! Map) continue;
+      final text = readPlatformApiStringAny(row, lines.text).trim();
+      if (text.isEmpty) continue;
+      final rawTime = readPlatformApiStringAny(row, lines.time);
+      final value = double.tryParse(rawTime);
+      if (value == null || value.isNaN || value.isInfinite || value < 0) {
+        continue;
+      }
+      final total = lines.timeUnit == 'milliseconds' ? value / 1000 : value;
+      final minutes = total ~/ 60;
+      final seconds = total - minutes * 60;
+      final stamp =
+          '${minutes.toString().padLeft(2, '0')}:'
+          '${seconds.toStringAsFixed(2).padLeft(5, '0')}';
+      buffer.writeln('[$stamp]$text');
+    }
+    return buffer.toString().trim();
   }
 
   @override
@@ -368,10 +458,7 @@ class ConfiguredPlatform extends MusicPlatform {
   /// 域名规则先过一遍再跑正则：同一串数字在酷我和酷狗都能匹配时，域名是
   /// 唯一能分清它们的东西。短链（`followRedirect`）只跟一跳，且必须仍是
   /// https——配置可以让应用去请求任意地址，这一层不能放开。
-  Future<String?> _playlistIdOf(
-    PlatformApiPlaylist spec,
-    String text,
-  ) async {
+  Future<String?> _playlistIdOf(PlatformApiPlaylist spec, String text) async {
     final lower = text.toLowerCase();
     for (final link in spec.links) {
       if (link.hosts.isNotEmpty &&
@@ -408,7 +495,7 @@ class ConfiguredPlatform extends MusicPlatform {
           validateStatus: (status) => status != null && status < 400,
         ),
       );
-      final location = response.headers.value('location')?.trim() ?? '';
+      final location = _responseHeader(response, 'location')?.trim() ?? '';
       if (location.isEmpty) return null;
       final resolved = uri.resolve(location);
       return resolved.scheme == 'https' ? resolved.toString() : null;
@@ -570,10 +657,7 @@ class ConfiguredPlatform extends MusicPlatform {
   ///
   /// 不能直接用 call 上的 response：`playlist.response` 允许覆盖一份映射，
   /// 两份的 listPath 可能不同（例如同一响应里既有一层包装又有裸数组）。
-  List<Object?> _rowsOf(
-    _SentCall sent,
-    PlatformApiResponseMap map,
-  ) {
+  List<Object?> _rowsOf(_SentCall sent, PlatformApiResponseMap map) {
     final payload = _decodePayload(sent.response.data, sent.call);
     if (payload == null) return const [];
     return readPlatformApiList(payload, map.listPath);
@@ -674,6 +758,12 @@ class ConfiguredPlatform extends MusicPlatform {
     }
   }
 
+  // Web uses a same-origin envelope so an upstream Location cannot redirect
+  // the browser and a Set-Cookie cannot write to the application's origin.
+  static String? _responseHeader(Response<dynamic> response, String name) =>
+      response.headers.value('x-koyze-upstream-${name.toLowerCase()}') ??
+      response.headers.value(name);
+
   static String _extractValue(
     PlatformApiCall step,
     Response<dynamic> response,
@@ -683,9 +773,12 @@ class ConfiguredPlatform extends MusicPlatform {
     final trimmed = spec.trim();
     final String value;
     if (trimmed.startsWith('@header.')) {
-      value = response.headers.value(trimmed.substring(8).trim())?.trim() ?? '';
+      value =
+          _responseHeader(response, trimmed.substring(8).trim())?.trim() ?? '';
     } else if (trimmed == '@status') {
-      value = '${response.statusCode ?? ''}';
+      value =
+          response.headers.value('x-koyze-proxy-status') ??
+          '${response.statusCode ?? ''}';
     } else {
       value = readPlatformApiStringAny(
         _decodePayload(response.data, step),
@@ -769,6 +862,8 @@ class ConfiguredPlatform extends MusicPlatform {
 
     final singer = mapped('singer');
     final album = mapped('album');
+    final albumId = mapped('albumId');
+    final releaseDate = mapped('albumReleaseDate');
     final artwork =
         normalizePlatformArtworkUrl(mapped('artwork')) ??
         renderPlatformApiArtwork(map.artworkTemplate, {
@@ -781,6 +876,7 @@ class ConfiguredPlatform extends MusicPlatform {
       name: name,
       singer: singer.isEmpty ? '未知歌手' : singer,
       album: album,
+      albumId: albumId.isEmpty ? null : albumId,
       duration: _durationOf(
         map.fields['duration'] == null
             ? null
@@ -793,7 +889,7 @@ class ConfiguredPlatform extends MusicPlatform {
       isPlayable: playable,
       songmid: songmid.isEmpty ? null : songmid,
       hash: hash.isEmpty ? null : hash,
-      meta: raw,
+      meta: {...raw, 'albumReleaseDate': releaseDate},
     );
   }
 
@@ -843,6 +939,8 @@ class ConfiguredPlatform extends MusicPlatform {
       'album': music.album,
       'keyword': '${music.name} ${music.singer}'.trim(),
       'duration': music.duration.inSeconds,
+      // 有些平台的歌词/详情接口按时长（毫秒）匹配，与秒并存互不影响。
+      'durationMs': music.duration.inMilliseconds,
       'page': 1,
       'limit': 20,
     };

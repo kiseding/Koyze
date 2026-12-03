@@ -3,24 +3,18 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/music_source/platform/platform_api_catalog.dart';
+import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/music_source/platform/platform_api_config.dart';
-import '../../../core/music_source/platform/platform_api_edit.dart';
-import '../../../core/music_source/platform/platform_api_override_store.dart';
+import '../../../core/music_source/platform/platform_api_import.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
-import '../../../core/widgets/koyze_modal.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/koyze_sheet.dart';
 import '../../../l10n/app_strings.dart';
-import 'platform_override_provider.dart';
+import 'imported_platform_provider.dart';
 
-/// 内置平台的接口编辑页。
-///
-/// 只开放请求形状：名称、方法、地址、参数、请求体、请求头、超时。响应解析
-/// 仍走平台自己的代码，所以这里改了地址或参数不需要同步改解析器；反过来，
-/// 想换一家响应格式完全不同的服务，应该走「导入平台」而不是改这里。
+/// 编辑用户导入的配置。请求以外的映射与能力声明随原配置保留。
 class PlatformApiEditScreen extends ConsumerStatefulWidget {
   const PlatformApiEditScreen({super.key, required this.platformId});
 
@@ -32,16 +26,8 @@ class PlatformApiEditScreen extends ConsumerStatefulWidget {
 }
 
 class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
-  /// 编译期常量，用作空值与「恢复默认」的参照。
-  late final PlatformApi _builtIn;
-
-  /// 补丁的基准：被导入文件整份替换过就是替换配置，否则是内置配置。
-  late final PlatformApi _base;
-
-  /// 界面显示用的配置（基准 + 已有补丁），也是「什么都没改」的比对对象。
-  late final PlatformApi _current;
-
-  late final PlatformApiOverride? _existing;
+  late final ImportedPlatform? _entry;
+  PlatformApi get _current => _entry!.api;
 
   late final TextEditingController _name;
   late final TextEditingController _shortName;
@@ -52,16 +38,10 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
   @override
   void initState() {
     super.initState();
-    _builtIn = builtInPlatformApis.firstWhere(
-      (api) => api.platformId == widget.platformId,
-      orElse: () => builtInPlatformApis.first,
-    );
-    _existing = PlatformApiOverrideRegistry.get(_builtIn.platformId);
-    _base = _existing?.replacement ?? _builtIn;
-    _current = _existing?.applyTo(_builtIn) ?? _builtIn;
-    _name = TextEditingController(text: _current.name);
-    _shortName = TextEditingController(text: _current.shortName);
-    _calls = {for (final call in _current.calls) call.id: call};
+    _entry = ImportedPlatformRegistry.get(widget.platformId);
+    _name = TextEditingController(text: _entry?.api.name);
+    _shortName = TextEditingController(text: _entry?.api.shortName);
+    _calls = {for (final call in _entry?.api.calls ?? const <PlatformApiCall>[]) call.id: call};
   }
 
   @override
@@ -71,18 +51,17 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
     super.dispose();
   }
 
-  bool get _hasOverride =>
-      PlatformApiOverrideRegistry.contains(_base.platformId);
-
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
+    final configurations = ref.watch(importedPlatformsProvider);
+    final canEdit = _entry != null && configurations.contains(_entry);
     return Scaffold(
       backgroundColor: AppColors.scaffold(context),
       appBar: KoyzePageAppBar(
         title: s.platformApiEdit,
         actions: [
-          TextButton.icon(
+          if (canEdit) TextButton.icon(
             onPressed: _saving ? null : _save,
             icon: const Icon(Icons.check_rounded, size: 17),
             label: Text(s.save),
@@ -94,7 +73,7 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
         ],
       ),
       extendBodyBehindAppBar: true,
-      body: SafeArea(
+      body: !canEdit ? Center(child: Text(s.noData)) : SafeArea(
         top: false,
         child: ListView(
           padding: EdgeInsets.fromLTRB(
@@ -110,7 +89,7 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
             _EditField(
               fieldKey: const ValueKey('platform-api-edit-name'),
               controller: _name,
-              hint: _builtIn.name,
+              hint: _current.name,
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 10),
@@ -118,7 +97,7 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
             _EditField(
               fieldKey: const ValueKey('platform-api-edit-short-name'),
               controller: _shortName,
-              hint: _builtIn.shortName,
+              hint: _current.shortName,
               textInputAction: TextInputAction.done,
             ),
             const SizedBox(height: 4),
@@ -138,13 +117,6 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
                   call: edited,
                   onTap: () => _editCall(call.id),
                 ),
-            if (_hasOverride) ...[
-              const SizedBox(height: 18),
-              _ResetButton(
-                onPressed: _saving ? null : _confirmReset,
-                label: s.platformApiEditReset,
-              ),
-            ],
           ],
         ),
       ),
@@ -156,69 +128,21 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
     final name = _name.text.trim();
     setState(() => _saving = true);
     try {
-      final override = buildPlatformApiOverride(
-        base: _base,
-        name: name,
-        shortName: _shortName.text,
-        calls: _calls,
-        replacement: _existing?.replacement,
-      );
-      if (override.isEmpty) {
-        // 什么都没改：不必写盘，直接回去。
-        if (!mounted) return;
-        Navigator.pop(context, false);
+      final original = _entry!;
+      final edited = parsePlatformApiMap({
+        ...original.api.toJson(),
+        'name': name,
+        'shortName': _shortName.text.trim(),
+        'calls': _calls.values.map((call) => call.toJson()).toList(),
+      });
+      if (jsonEncode(edited.toJson()) == jsonEncode(original.api.toJson())) {
+        if (mounted) Navigator.pop(context, false);
         return;
       }
-      await ref.read(platformApiOverridesProvider.notifier).save(override);
+      await ref.read(importedPlatformStoreProvider).update(original, edited);
       if (!mounted) return;
       showAppNotification(
         s.platformApiEditSaveDone(name),
-        type: AppNotificationType.success,
-      );
-      Navigator.pop(context, true);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      showAppNotification(
-        s.platformApiEditSaveFailed(_reasonOf(error)),
-        type: AppNotificationType.error,
-      );
-    }
-  }
-
-  Future<void> _confirmReset() async {
-    final s = S.of(context);
-    final confirmed = await showKoyzeDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(s.platformApiEditReset),
-        content: Text(s.platformApiEditResetConfirm(_current.name)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(s.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(
-              s.reset,
-              style: TextStyle(
-                color: Theme.of(dialogContext).colorScheme.error,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() => _saving = true);
-    try {
-      await ref
-          .read(platformApiOverridesProvider.notifier)
-          .reset(_base.platformId);
-      if (!mounted) return;
-      showAppNotification(
-        s.platformApiEditResetDone,
         type: AppNotificationType.success,
       );
       Navigator.pop(context, true);
@@ -240,21 +164,27 @@ class _PlatformApiEditScreenState extends ConsumerState<PlatformApiEditScreen> {
       isScrollControlled: true,
       builder: (_) => _CallEditorSheet(
         call: call,
+        baseUrl: _current.baseUrl,
         onSave: (edited) => setState(() => _calls[id] = edited),
       ),
     );
   }
 
   static String _reasonOf(Object error) {
-    if (error is PlatformApiEditException) return error.message;
+    if (error is PlatformApiImportException) return error.message;
     return '$error';
   }
 }
 
 class _CallEditorSheet extends StatefulWidget {
-  const _CallEditorSheet({required this.call, required this.onSave});
+  const _CallEditorSheet({
+    required this.call,
+    required this.baseUrl,
+    required this.onSave,
+  });
 
   final PlatformApiCall call;
+  final String baseUrl;
   final ValueChanged<PlatformApiCall> onSave;
 
   @override
@@ -299,34 +229,25 @@ class _CallEditorSheetState extends State<_CallEditorSheet> {
   void _submit() {
     final s = S.of(context);
     try {
-      final edited = PlatformApiCall(
-        id: _call.id,
-        label: _label.text.trim(),
-        description: _call.description,
-        method: _method,
-        url: _url.text.trim(),
-        query: _parseJsonObject(_query.text, s.platformApiEditQuery),
-        body: _call.hasBody
-            ? _parseJsonObject(_body.text, s.platformApiEditBody)
-            : _call.body,
-        headers: _parseHeaderMap(
+      final edited = parsePlatformApiCall({
+        ..._call.toJson(),
+        'label': _label.text.trim(),
+        'method': _method.name.toUpperCase(),
+        'url': _url.text.trim(),
+        'query': _parseJsonObject(_query.text, s.platformApiEditQuery),
+        if (_call.hasBody) 'body': _parseJsonObject(_body.text, s.platformApiEditBody),
+        'headers': _parseHeaderMap(
           _headers.text,
           s.platformApiEditHeaders,
           s.platformApiEditInvalidJson(s.platformApiEditHeaders),
         ),
-        bodyEncoding: _call.bodyEncoding,
-        responseType: _call.responseType,
-        signPath: _call.signPath,
-        response: _call.response,
-        timeoutSeconds: int.tryParse(_timeout.text.trim()) ?? 0,
-        notes: _call.notes,
-      );
-      validatePlatformApiCall(edited);
+        'timeoutSeconds': int.tryParse(_timeout.text.trim()) ?? 0,
+      }, baseUrl: widget.baseUrl);
       widget.onSave(edited);
       Navigator.pop(context);
     } on _FieldError catch (error) {
       setState(() => _error = error.message);
-    } on PlatformApiEditException catch (error) {
+    } on PlatformApiImportException catch (error) {
       setState(() => _error = error.message);
     }
   }
@@ -714,26 +635,6 @@ class _MethodTag extends StatelessWidget {
           letterSpacing: 0.4,
           color: color,
         ),
-      ),
-    );
-  }
-}
-
-class _ResetButton extends StatelessWidget {
-  const _ResetButton({required this.onPressed, required this.label});
-
-  final VoidCallback? onPressed;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextButton.icon(
-      onPressed: onPressed,
-      icon: const Icon(Icons.restart_alt_rounded, size: 17),
-      label: Text(label),
-      style: TextButton.styleFrom(
-        foregroundColor: Theme.of(context).colorScheme.error,
-        visualDensity: VisualDensity.compact,
       ),
     );
   }

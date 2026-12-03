@@ -25,45 +25,11 @@ class _MutableGroup {
   DateTime? time;
 }
 
-/// 常见的发行时间字段名。各平台原始 meta 保留在 MusicItem.meta 里，
-/// 字段名并不统一；本地曲库则提供 modifiedAt。
-const List<String> _timeKeys = <String>[
-  'publishTime',
-  'publish_time',
-  'pubtime',
-  'pubTime',
-  'releaseDate',
-  'release_time',
-  'releaseTime',
-  'PublishDate',
-  'PublishTime',
-  'issueDate',
-  'musicBrainzReleaseDate',
-  'year',
-  'modifiedAt',
-  'mtime',
-  // 不纳入 'time'：平台里通常是歌曲时长而非发行时间。
-];
-
-DateTime? groupSongsByAlbumTime(MusicItem song) {
-  final meta = song.meta;
-  if (meta == null || meta.isEmpty) return null;
-  for (final key in _timeKeys) {
-    final value = meta[key] ?? meta[key.toLowerCase()];
-    final parsed = parseAlbumTime(value);
-    if (parsed != null) return parsed;
-  }
-  // 网易云的 al / alias 结构里偶尔带 publishTime。
-  for (final key in const <String>['al', 'album', 'bizInfo']) {
-    final nested = meta[key];
-    if (nested is! Map) continue;
-    for (final timeKey in _timeKeys) {
-      final parsed = parseAlbumTime(nested[timeKey]);
-      if (parsed != null) return parsed;
-    }
-  }
-  return null;
-}
+DateTime? groupSongsByAlbumTime(MusicItem song) =>
+    parseAlbumTime(song.meta?['albumReleaseDate']) ??
+    (song.platform == 'local' || song.source == 'local'
+        ? parseAlbumTime(song.meta?['modifiedAt'])
+        : null);
 
 /// 把时间戳、年份、ISO 日期字符串统一解析成 DateTime。
 DateTime? parseAlbumTime(Object? value) {

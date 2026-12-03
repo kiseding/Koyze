@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   const centralizedClients = {
     'lib/core/music_source/platform/music_platform.dart': 'AppHttpClient.create(',
-    'lib/features/playlist/domain/playlist_import_service.dart': 'AppHttpClient.create(',
     'lib/core/audio/playback_cache_service.dart': 'AppHttpClient.createDownload(',
     'lib/features/download/domain/download_service.dart': 'AppHttpClient.createDownload(',
   };

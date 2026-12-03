@@ -260,7 +260,7 @@ class DownloadService {
   /// 换目录之后旧文件仍要能删、能统计、能通过启动时的归属校验，所以这里
   /// 是一个集合而不是单个值，并且会被持久化（见 [DownloadTaskStorage]）。
   final Set<String> _ownedRoots = <String>{};
-  MusicSourceService? _musicSourceService;
+  MusicSourceService Function()? _musicSourceServiceReader;
   DownloadTaskStorage? _storage;
   bool _initialized = false;
   bool _disposed = false;
@@ -358,7 +358,11 @@ class DownloadService {
   }
 
   void setMusicSourceService(MusicSourceService service) {
-    _musicSourceService = service;
+    _musicSourceServiceReader = () => service;
+  }
+
+  void setMusicSourceServiceReader(MusicSourceService Function() reader) {
+    _musicSourceServiceReader = reader;
   }
 
   void setPlaybackCache(PlaybackCacheService cache) {
@@ -371,7 +375,10 @@ class DownloadService {
     // 必须早于任务加载：历史任务里的 savePath 可能落在换目录之前的旧根
     // 目录里，归属校验没有这些根就会把它们全判成越权并隔离掉。
     _ownedRoots.addAll(
-      _storage!.loadRoots().map((root) => root.trim()).where((r) => r.isNotEmpty),
+      _storage!
+          .loadRoots()
+          .map((root) => root.trim())
+          .where((r) => r.isNotEmpty),
     );
     await _initDownloadDir();
     await _loadFromStorageIndependently();
@@ -457,7 +464,7 @@ class DownloadService {
       AppLog.instance.record(
         'download.reconcile',
         'listing download directory failed, skipping reconcile: '
-        '$dirPath ($error)',
+            '$dirPath ($error)',
         level: AppLogLevel.warning,
         stackTrace: stackTrace,
       );
@@ -627,7 +634,7 @@ class DownloadService {
         AppLog.instance.record(
           'download.directory',
           'custom download directory unavailable, falling back to default: '
-          '$custom ($error)',
+              '$custom ($error)',
           level: AppLogLevel.warning,
         );
       }
@@ -915,7 +922,7 @@ class DownloadService {
           ? '320k'
           : latest.quality!;
       final cachedPath = await _playbackCache?.copyCachedToDirectory(
-        platform: latest.platform ?? latest.source ?? 'kw',
+        platform: latest.platform ?? latest.source ?? '',
         songId: latest.songmid?.isNotEmpty == true
             ? latest.songmid!
             : (latest.hash?.isNotEmpty == true ? latest.hash! : latest.musicId),
@@ -1138,7 +1145,8 @@ class DownloadService {
     String quality, {
     CancelToken? cancelToken,
   }) async {
-    if (_musicSourceService == null) return null;
+    final musicSourceService = _musicSourceServiceReader?.call();
+    if (musicSourceService == null) return null;
     throwIfDownloadCancelled(cancelToken);
     // 仅 file:// 本地路径可直用
     final existing = music.url;
@@ -1170,7 +1178,7 @@ class DownloadService {
         music: clean,
         quality: quality,
         cancelToken: cancelToken,
-        resolve: (music, quality, token) => _musicSourceService!
+        resolve: (music, quality, token) => musicSourceService
             .resolvePlayableUrl(
               music,
               preferredQuality: quality,
@@ -1197,23 +1205,12 @@ class DownloadService {
     String platform, {
     Map<String, String>? extra,
   }) {
-    final headers = {
-      'User-Agent':
-          'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
-      'Referer': _refererFor(url, platform),
-      'Accept': '*/*',
-      // 部分 CDN 对无 Range 的整文件 GET 更友好；明确不要条件缓存
+    return <String, String>{
+      ...mediaRequestHeaders(url, platform),
       'Cache-Control': 'no-cache',
       'Pragma': 'no-cache',
+      ...?extra,
     };
-    // 自建服务器的鉴权头（Plex 的 X-Plex-Token、WebDAV 的 Basic）由解析
-    // 播放地址时一并给出，不带上就只会拿到 401。
-    if (extra != null) {
-      for (final entry in extra.entries) {
-        headers.putIfAbsent(entry.key, () => entry.value);
-      }
-    }
-    return headers;
   }
 
   Future<void> _downloadBoundedWithDio(
@@ -1271,7 +1268,7 @@ class DownloadService {
       album: task.album ?? '',
       duration: Duration(seconds: task.duration ?? 0),
       source: task.source ?? '',
-      platform: task.platform ?? 'kw',
+      platform: task.platform ?? '',
       artwork: task.artwork,
       songmid: task.songmid,
       hash: task.hash,
@@ -1662,23 +1659,6 @@ class DownloadService {
     await _saveToStorage();
   }
 
-  String _refererFor(String url, String platform) {
-    final p = platform.toLowerCase();
-    if (p == 'tx' || url.contains('qq.com') || url.contains('gtimg')) {
-      return 'https://y.qq.com/';
-    }
-    if (p == 'wy' || url.contains('163.com') || url.contains('music.126')) {
-      return 'https://music.163.com/';
-    }
-    if (p == 'kw' || url.contains('kuwo')) {
-      return 'https://www.kuwo.cn/';
-    }
-    if (p == 'kg' || url.contains('kugou')) {
-      return 'https://www.kugou.com/';
-    }
-    return 'https://www.google.com/';
-  }
-
   bool _looksLikeNonAudio(List<int> header) {
     if (header.isEmpty) return true;
     final start = String.fromCharCodes(
@@ -1741,7 +1721,11 @@ class DownloadService {
       final f = File(path);
       if (await f.exists()) await f.delete();
     } catch (error) {
-      AppLog.instance.record('download.cleanup', 'deleting file $path failed: $error', level: AppLogLevel.warning);
+      AppLog.instance.record(
+        'download.cleanup',
+        'deleting file $path failed: $error',
+        level: AppLogLevel.warning,
+      );
     }
   }
 

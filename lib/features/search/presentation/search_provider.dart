@@ -343,7 +343,17 @@ class SearchNotifier extends BuildlessNotifier<SearchState> {
 
   @override
   SearchState build() {
-    if (_loadOverride == null) _load = _defaultSearchLoader(ref);
+    if (_loadOverride == null) {
+      _load = _defaultSearchLoader(ref);
+      ref.listen(importedPlatformsProvider, (previous, next) {
+        if (value.query.isEmpty || !mounted) return;
+        final source = _readSelectedSource();
+        final changed = source == 'all' ||
+            previous?.any((item) => item.id == source && !next.contains(item)) == true ||
+            next.any((item) => item.id == source && previous?.contains(item) != true);
+        if (changed) unawaited(search(value.query));
+      });
+    }
     if (_readSelectedSourceOverride == null) {
       _readSelectedSource = () => ref.read(selectedSourceIdProvider);
     }
@@ -459,7 +469,6 @@ final localSongSearchCacheProvider = Provider<LocalSongSearchCache>(
 );
 
 SearchLoader _defaultSearchLoader(Ref ref) {
-  final service = ref.watch(musicSourceServiceProvider);
   final searchCache = ref.watch(localSongSearchCacheProvider);
   return (query, sourceId, page) async {
     if (sourceId == 'local' || sourceId == 'favorites') {
@@ -474,6 +483,7 @@ SearchLoader _defaultSearchLoader(Ref ref) {
       if (start >= matches.length) return const [];
       return matches.skip(start).take(20).toList();
     }
+    final service = ref.read(musicSourceServiceProvider);
     if (sourceId == 'subsonic' || nasKindIds.contains(sourceId)) {
       return _searchConnectedNas(ref, query, page, service);
     }

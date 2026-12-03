@@ -6,13 +6,16 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/state/buildless_notifier.dart';
+import '../../search/presentation/search_provider.dart';
 import '../../custom_source/domain/custom_source.dart';
 import '../../custom_source/presentation/custom_source_provider.dart';
 import '../data/source_check_store.dart';
 import '../domain/source_check_policy.dart';
 import '../domain/source_check_report.dart';
 import '../domain/source_check_runner.dart';
+import '../domain/source_check_samples.dart';
 
 final sourceCheckStoreProvider = Provider<SourceCheckStore>(
   (ref) => SourceCheckStore(),
@@ -34,7 +37,26 @@ final sourceCheckPolicyProvider = Provider<SourceCheckPolicy>((ref) {
 });
 
 final sourceCheckRunnerProvider = Provider<SourceCheckRunner>((ref) {
-  return SourceCheckRunner(service: ref.watch(customSourceServiceProvider));
+  return SourceCheckRunner(
+    service: ref.watch(customSourceServiceProvider),
+    findSample: (platform) async {
+      final entry = ImportedPlatformRegistry.get(platform);
+      final query = entry?.api.checkQuery ?? '';
+      if (query.isEmpty) return null;
+      final songs = await ref.read(musicSourceServiceProvider).search(
+        query,
+        customSourceId: platform,
+        limit: 5,
+      );
+      if (!identical(ImportedPlatformRegistry.get(platform), entry)) return null;
+      for (final song in songs) {
+        if (song.isPlayable && song.platform == platform) {
+          return SourceCheckSample.fromMusicItem(song);
+        }
+      }
+      return null;
+    },
+  );
 });
 
 @immutable

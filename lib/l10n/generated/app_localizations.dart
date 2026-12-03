@@ -4337,7 +4337,7 @@ abstract class AppLocalizations {
   /// No description provided for @playlistLinkExample.
   ///
   /// In en, this message translates to:
-  /// **'Example: https://y.qq.com/n/ryqq/playlist/123\nKugou: https://www.kugou.com/yy/special/single/547134.html\nor a numeric ID'**
+  /// **'Paste a share link supported by an imported platform, or enter its playlist ID.'**
   String get playlistLinkExample;
 
   /// No description provided for @sourceCheckTitle.

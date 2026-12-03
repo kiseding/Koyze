@@ -106,23 +106,6 @@ PY
 cp -r "$PATCH/lib/." "$WORK/lib/"
 [ -f "$PATCH/pubspec_web.yaml" ] && cp "$PATCH/pubspec_web.yaml" "$WORK/pubspec.yaml"
 
-# Web 版多一个直接依赖：`archive`。dart:io 的 zlib 在 dart2js 下是空壳，
-# QRC 歌词解压要用 archive 的纯 Dart inflate。它本来就已经是 image 包的
-# 传递依赖（lock 里锁着 4.5.2），这里只是提升为直接依赖，不会引入新版本。
-python3 - "$WORK/pubspec.yaml" <<'PY'
-import sys
-p = sys.argv[1]
-t = open(p, encoding='utf-8').read()
-if '\n  archive:' not in t:
-    anchor = '\n  # 工具\n'
-    if anchor not in t:
-        raise SystemExit('archive dependency anchor not found')
-    t = t.replace(anchor, '\n  # Web: QRC 歌词的 zlib 解压（dart:io 的 zlib 在 dart2js 下不可用）\n'
-                          '  archive: ^4.5.2\n' + anchor, 1)
-    open(p, 'w', encoding='utf-8').write(t)
-    print('  added archive dependency for web build')
-PY
-
 # 剩下三处必须动到主源码：链接导入改走服务端、首启登录页隐藏侧栏。
 # 用锚点替换而不是整文件覆盖，上游改动会让构建直接失败而不是静默跑旧逻辑。
 echo "  applying surgical edits"

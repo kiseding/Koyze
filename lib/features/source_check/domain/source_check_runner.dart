@@ -44,17 +44,18 @@ class SourceCheckRunner {
   SourceCheckRunner({
     required this.service,
     MediaProbe? probe,
-    Map<String, SourceCheckSample>? samples,
+    this.samples = const {},
+    this.findSample,
     this.firstTimeout = const Duration(seconds: 8),
     this.retryTimeout = const Duration(seconds: 25),
     this.qualitiesPerPlatform = 2,
-  }) : probe = probe ?? HttpMediaProbe(),
-       samples = samples ?? sourceCheckSamples;
+  }) : probe = probe ?? HttpMediaProbe();
 
   /// 取链走的是应用真实的脚本执行链路，检测结果才有意义。
   final CustomSourceService service;
   final MediaProbe probe;
   final Map<String, SourceCheckSample> samples;
+  final Future<SourceCheckSample?> Function(String platform)? findSample;
   final Duration firstTimeout;
   final Duration retryTimeout;
   final int qualitiesPerPlatform;
@@ -74,10 +75,14 @@ class SourceCheckRunner {
     if (capabilities == null) return null;
 
     final declared = capabilities.platformsFor('musicUrl');
-    final tested = declared.where(samples.containsKey).toList(growable: false);
-    final skipped = declared.where((p) => !samples.containsKey(p)).toList(
-      growable: false,
-    );
+    final resolvedSamples = <String, SourceCheckSample>{};
+    for (final platform in declared) {
+      if (cancelled()) return null;
+      final sample = samples[platform] ?? await findSample?.call(platform);
+      if (sample != null) resolvedSamples[platform] = sample;
+    }
+    final tested = resolvedSamples.keys;
+    final skipped = declared.where((id) => !resolvedSamples.containsKey(id)).toList(growable: false);
     if (tested.isEmpty) {
       return SourceCheckReport(
         sourceId: source.id,
@@ -118,7 +123,7 @@ class SourceCheckRunner {
 
     for (final platform in tested) {
       if (cancelled()) break;
-      final sample = samples[platform]!;
+      final sample = resolvedSamples[platform]!;
       final qualities = <String, SourceCheckResult>{};
       for (final quality in plan[platform]!) {
         if (cancelled()) break;

@@ -72,9 +72,19 @@ class _QishuiAdapter implements HttpClientAdapter {
 }
 
 void main() {
+  final file = File(
+    const String.fromEnvironment('KOYZE_PLATFORM_BUNDLE', defaultValue: 'docs/platforms-five-bundle.json'),
+  );
+  if (!file.existsSync()) {
+    test('本地五平台交付文件的集成验证', () {}, skip: '平台配置由用户单独导入，不随仓库发布。');
+    return;
+  }
+
   late String raw;
   setUpAll(() {
-    raw = File('docs/qishui-platform.json').readAsStringSync();
+    final apis = parsePlatformApisJson(file.readAsStringSync());
+    expect(apis.map((api) => api.platformId), ['tx', 'kw', 'wy', 'kg', 'qishui']);
+    raw = apis.singleWhere((api) => api.platformId == 'qishui').toPrettyJson();
   });
 
   test('汽水配置可被导入器解析，search 是取 token + 搜索的两步链', () {

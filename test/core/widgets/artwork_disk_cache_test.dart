@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
+import 'package:koyze/core/music_source/platform/platform_api_config.dart';
 import 'package:koyze/core/widgets/artwork_disk_cache.dart';
 import 'package:koyze/core/widgets/artwork_image.dart';
 
@@ -56,8 +58,34 @@ void main() {
     },
   );
 
-  test('QQ 1000px miss falls back to 500px and caches under the original URL',
+  test('configured fallback rendition is cached under the original URL',
       () async {
+    // 降级候选来自平台配置，而不是代码里认识的 CDN。
+    ImportedPlatformRegistry.hydrate([
+      ImportedPlatform(
+        api: const PlatformApi(
+          platformId: 'tx',
+          name: 'tx',
+          shortName: 'tx',
+          baseUrl: 'https://y.qq.com/',
+          userAgent: 'UA',
+          referer: 'https://y.qq.com/',
+          calls: [],
+          artwork: PlatformApiArtwork(
+            hosts: ['gtimg.cn'],
+            fallbacks: [
+              PlatformApiArtworkRule(
+                pattern: 'R1000x1000',
+                replace: 'R500x500',
+              ),
+            ],
+          ),
+        ),
+        importedAt: DateTime(2026),
+      ),
+    ]);
+    addTearDown(ImportedPlatformRegistry.clearForTesting);
+
     final root = await Directory.systemTemp.createTemp('artwork_cache_');
     addTearDown(() => root.delete(recursive: true));
     const requested =

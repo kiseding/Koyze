@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/configured_platform.dart';
-import 'package:koyze/core/music_source/platform/platform_api_catalog.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 import 'package:koyze/core/music_source/platform/platform_manager.dart';
 
@@ -67,9 +66,13 @@ const String _searchCall = '''
 }
 ''';
 
-String _config({required String calls, required String playlist}) => '''
+String _config({
+  required String calls,
+  required String playlist,
+  String id = 'demo',
+}) => '''
 {
-  "platform": "demo",
+  "platform": "$id",
   "name": "示例平台",
   "shortName": "示例",
   "baseUrl": "https://api.example.com",
@@ -314,69 +317,50 @@ void main() {
     });
   });
 
-  group('内置平台的歌单规则', () {
-    test('四家内置配置都能从真实分享链接里取出歌单 id', () async {
-      final cases = {
-        qqApi: 'https://y.qq.com/n/ryqq/playlist/7011264342',
-        kuwoApi: 'https://www.kuwo.cn/playlist_detail/3487654321',
-        kugouApi: 'https://www.kugou.com/yy/special/single/1234567.html',
-        neteaseApi: 'https://music.163.com/#/playlist?id=24381616',
-      };
-      for (final entry in cases.entries) {
-        final adapter = _Adapter([
-          const _Fake('{"code":0,"data":[],"playlist":{"trackIds":[]}}'),
-          const _Fake('{"data":[]}'),
-          const _Fake('{"songs":[]}'),
-        ]);
-        final platform = ConfiguredPlatform(
-          api: entry.key,
-          dio: Dio()..httpClientAdapter = adapter,
-        );
-        final result = await platform.importPlaylistFromLink(entry.value);
-        expect(
-          result?.playlistId,
-          isNotEmpty,
-          reason: '${entry.key.platformId} 没从链接里取到 id',
-        );
-        expect(adapter.requests, isNotEmpty);
-      }
-    });
+  group('平台管理器的歌单路由', () {
+    _Fixture importer(String id, List<_Fake> responses) => _fixture(
+      _config(
+        id: id,
+        calls: _detailCall('', 'songs'),
+        playlist: jsonEncode({
+          'links': [
+            {'hosts': ['example.com'], 'idPatterns': [r'playlist/(\d+)']},
+          ],
+          'detail': 'songList',
+          'name': 'title',
+        }),
+      ),
+      responses,
+    );
 
-    test('管理器优先试用户选中的平台', () async {
-      final qq = ConfiguredPlatform(
-        api: qqApi,
-        dio: Dio()
-          ..httpClientAdapter = _Adapter([
-            const _Fake(
-              '{"code":0,"cdlist":[{"dissname":"QQ 歌单","songlist":[]}]}',
-            ),
-          ]),
-      );
-      final kuwo = ConfiguredPlatform(
-        api: kuwoApi,
-        dio: Dio()..httpClientAdapter = _Adapter(const []),
-      );
-
+    test('两个配置匹配同一个链接时优先试用户选中的平台', () async {
+      final first = importer('first', const [_Fake('{"songs":[]}' )]);
+      final second = importer('second', const [
+        _Fake('{"title":"Selected","songs":[{"id":"1","name":"Song"}]}'),
+      ]);
       final result = await PlatformManager(
-        platforms: [kuwo, qq],
-      ).importPlaylist('https://y.qq.com/n/ryqq/playlist/42', hint: 'tx');
+        platforms: [first.platform, second.platform],
+      ).importPlaylist('https://example.com/playlist/42', hint: 'second');
 
-      expect(result!.platformId, 'tx');
-      expect(result.name, 'QQ 歌单');
+      expect(result!.platformId, 'second');
+      expect(result.playlistId, '42');
+      expect(result.name, 'Selected');
+      expect(first.adapter.requests, isEmpty);
+      expect(second.adapter.requests, hasLength(1));
     });
 
     test('平台管理器只列声明了 playlist 的平台', () {
-      final qq = ConfiguredPlatform(api: qqApi, dio: Dio());
+      final configured = importer('with_playlist', const []).platform;
       final bare = parsePlatformApiMap({
         'platform': 'demo',
         'name': '示例',
         'calls': [jsonDecode(_searchCall)],
       });
       final manager = PlatformManager(
-        platforms: [qq, ConfiguredPlatform(api: bare, dio: Dio())],
+        platforms: [configured, ConfiguredPlatform(api: bare, dio: Dio())],
       );
 
-      expect(manager.playlistImporters.map((item) => item.id), ['tx']);
+      expect(manager.playlistImporters.map((item) => item.id), ['with_playlist']);
     });
   });
 }

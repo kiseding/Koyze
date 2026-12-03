@@ -26,7 +26,6 @@ import {
   handlePlaylistDelete,
   handleLoveAdd,
   handleLoveRemove,
-  handlePlaylistRefresh,
 } from './routes/user/playlist';
 import { handlePlaylistImport } from './routes/playlist-import';
 import { handleSyncStage, handleSyncAbort, handleSyncCommit, handleSyncStateGet, handleSyncStateSet } from './routes/user/sync';
@@ -64,9 +63,8 @@ const routes = new Map<string, RouteHandler>([
   ['POST/api/user/auth/verify', (req, _url, env) => handleUserVerify(req, env)],
   ['POST/api/user/password', (req, _url, env) => handleChangePassword(req, env)],
 
-  ['POST/api/music/playlist/import', (req, _url, env, ctx) => handlePlaylistImport(req, env, ctx)],
+  ['POST/api/music/playlist/import', (req, _url, env) => handlePlaylistImport(req, env)],
   ['DELETE/api/user/playlist', (req, url, env) => handlePlaylistDelete(req, url, env)],
-  ['POST/api/user/playlist/refresh', (req, _url, env, ctx) => handlePlaylistRefresh(req, env, ctx)],
   ['GET/api/user/list', (req, _url, env) => handleUserPlaylist(req, env)],
   ['GET/api/user/sync/status', (req, _url, env) => handleUserSyncStatus(req, env)],
   ['POST/api/user/sync/stage', (req, _url, env) => handleSyncStage(req, env)],

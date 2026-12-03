@@ -34,11 +34,12 @@ const project = readNormalized(join(repo, 'ios/Runner.xcodeproj/project.pbxproj'
 if (/\b(?:CREATE|ALTER|DROP)\s+(?:TABLE|INDEX)\b/i.test(runtimeSource)) {
   fail('workers/src still contains request-time DDL');
 }
-if (!importRoute.includes('const allResults = await Promise.all(')) {
-  fail('anonymous preview fan-out changed');
+if (/\b(?:fetch|safeFetch)\s*\(|from\s+['"][^'"]*\/sources\//.test(importRoute)) {
+  fail('playlist persistence must not resolve external metadata');
 }
-if (!importRoute.includes('No hard cap on playlist size.')) {
-  fail('unbounded Phase 2 song behavior changed');
+if (!importRoute.includes('await writePlaylistAtomically(') ||
+    !importRoute.includes('await advanceSyncRevision(')) {
+  fail('playlist persistence must use atomic writes and advance the sync revision');
 }
 if (/MAX_(?:BODY|SONGS|PLAYLIST)|songs\.length\s*>|content-length/i.test(importRoute)) {
   fail('an excluded playlist-import bound was introduced');

@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/music_source/platform/platform_api_import_source.dart';
-import '../../../core/state/buildless_notifier.dart';
 
 final importedPlatformStoreProvider = Provider<ImportedPlatformStore>(
   (ref) => ImportedPlatformStore(),
@@ -12,29 +11,21 @@ final platformApiImportSourceProvider = Provider<PlatformApiImportSource>(
   (ref) => PlatformApiImportSource(),
 );
 
-/// 已导入的平台。启动阶段由 `main.dart` 预载进
-/// [ImportedPlatformRegistry]，所以这里首次读取就能拿到值，不会先空一帧。
 final importedPlatformsProvider =
     NotifierProvider<ImportedPlatformsNotifier, List<ImportedPlatform>>(
       ImportedPlatformsNotifier.new,
     );
 
-class ImportedPlatformsNotifier
-    extends BuildlessNotifier<List<ImportedPlatform>> {
-  ImportedPlatformsNotifier({ImportedPlatformStore? store})
-    : _storeOverride = store,
-      super(ImportedPlatformRegistry.platforms);
-
-  final ImportedPlatformStore? _storeOverride;
-
-  ImportedPlatformStore get _store =>
-      _storeOverride ?? ref.read(importedPlatformStoreProvider);
-
-  Future<void> remove(String platformId) async {
-    await _store.remove(platformId);
-    publish(ImportedPlatformRegistry.platforms);
+class ImportedPlatformsNotifier extends Notifier<List<ImportedPlatform>> {
+  @override
+  List<ImportedPlatform> build() {
+    final changes = ImportedPlatformRegistry.changes;
+    void publish() => state = changes.value;
+    changes.addListener(publish);
+    ref.onDispose(() => changes.removeListener(publish));
+    return changes.value;
   }
 
-  /// 安装流程直接读写注册表，完成后由界面调这里把新状态发出去。
-  void reload() => publish(ImportedPlatformRegistry.platforms);
+  Future<void> remove(String platformId) =>
+      ref.read(importedPlatformStoreProvider).remove(platformId);
 }

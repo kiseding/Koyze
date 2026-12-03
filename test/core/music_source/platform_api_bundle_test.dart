@@ -1,11 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 import 'package:koyze/core/music_source/platform/platform_api_install.dart';
-import 'package:koyze/core/music_source/platform/platform_api_override_store.dart';
 import 'package:koyze/core/storage/storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -35,21 +33,15 @@ String _bundleJson(List<Map<String, Object?>> platforms) =>
 void main() {
   late StorageService storage;
   late ImportedPlatformStore importedStore;
-  late PlatformApiOverrideStore overrideStore;
 
   setUp(() async {
     ImportedPlatformRegistry.clearForTesting();
-    PlatformApiOverrideRegistry.clearForTesting();
     SharedPreferences.setMockInitialValues(<String, Object>{});
     storage = StorageService.forTesting(await SharedPreferences.getInstance());
     importedStore = ImportedPlatformStore(storage: () async => storage);
-    overrideStore = PlatformApiOverrideStore(storage: () async => storage);
   });
 
-  tearDown(() {
-    ImportedPlatformRegistry.clearForTesting();
-    PlatformApiOverrideRegistry.clearForTesting();
-  });
+  tearDown(ImportedPlatformRegistry.clearForTesting);
 
   group('平台包解析', () {
     test('platforms 数组能一次解析出多个平台', () {
@@ -143,7 +135,6 @@ void main() {
       final bundle = await installPlatformApisJson(
         _bundleJson([_platform('alpha'), _platform('beta')]),
         importedStore: importedStore,
-        overrideStore: overrideStore,
         source: 'file',
         origin: 'bundle.json',
       );
@@ -171,8 +162,7 @@ void main() {
         installPlatformApisJson(
           raw,
           importedStore: importedStore,
-          overrideStore: overrideStore,
-          source: 'file',
+            source: 'file',
         ),
         throwsA(isA<PlatformApiImportException>()),
       );
@@ -183,13 +173,11 @@ void main() {
       await installPlatformApisJson(
         _bundleJson([_platform('alpha')]),
         importedStore: importedStore,
-        overrideStore: overrideStore,
         source: 'file',
       );
       final bundle = await installPlatformApisJson(
         _bundleJson([_platform('alpha', name: 'alpha 改名'), _platform('beta')]),
         importedStore: importedStore,
-        overrideStore: overrideStore,
         source: 'file',
       );
 
@@ -202,8 +190,7 @@ void main() {
         installPlatformApisJson(
           _bundleJson([_platform('alpha'), _platform('beta')]),
           importedStore: importedStore,
-          overrideStore: overrideStore,
-          source: 'file',
+            source: 'file',
           expectedPlatformId: 'alpha',
         ),
         throwsA(
@@ -227,8 +214,7 @@ void main() {
         installPlatformApisJson(
           _bundleJson([_platform('alpha'), _platform('beta')]),
           importedStore: small,
-          overrideStore: overrideStore,
-          source: 'file',
+            source: 'file',
         ),
         throwsA(
           isA<PlatformApiImportException>().having(
@@ -245,7 +231,6 @@ void main() {
       final result = await installPlatformApiJson(
         jsonEncode(_platform('solo')),
         importedStore: importedStore,
-        overrideStore: overrideStore,
         source: 'file',
       );
 
@@ -253,18 +238,25 @@ void main() {
       expect(result.replaced, isFalse);
     });
 
-    test('仓库里的示例平台包能导入，且带歌单与封面规则', () {
-      // docs/platforms-bundle.json 是发给用户看的「一次装两个平台」示例，
-      // 改了解析规则忘了同步它，用户照着复制就会导入失败。
-      final raw = File('docs/platforms-bundle.json').readAsStringSync();
-      final apis = parsePlatformApisJson(raw);
+    test('五个平台组成的包在一次注册表更新中发布并可重新加载', () async {
+      const ids = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
+      final changes = ImportedPlatformRegistry.changes;
+      final updates = <List<String>>[];
+      void onChange() => updates.add(changes.value.map((item) => item.id).toList());
+      changes.addListener(onChange);
+      addTearDown(() => changes.removeListener(onChange));
 
-      expect(apis.map((api) => api.platformId), ['qishui', 'demo']);
-      final demo = apis.last;
-      expect(demo.playlist, isNotNull);
-      expect(demo.playlist!.links.single.hosts, ['example.com']);
-      expect(demo.playlist!.paging!.pageSize, 100);
-      expect(demo.artwork!.upgrades, isNotEmpty);
+      await installPlatformApisJson(
+        _bundleJson([for (final id in ids) _platform(id)]),
+        importedStore: importedStore,
+        source: 'file',
+      );
+
+      expect(updates, [ids]);
+      final persisted = decodeImportedPlatforms(
+        storage.getString(ImportedPlatformStore.storageKey),
+      );
+      expect(persisted.map((item) => item.id), ids);
     });
   });
 }

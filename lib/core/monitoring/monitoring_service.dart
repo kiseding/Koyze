@@ -4,24 +4,20 @@
 /// Unified monitoring configuration and initialization.
 /// 
 /// Provides a single entry point to initialize all monitoring services:
-/// - Source health monitoring
 /// - Crash reporting
 /// - Performance monitoring
 
 import 'package:flutter/foundation.dart';
-import 'source_health_monitor.dart';
 import 'crash_reporter.dart';
 import 'performance_monitor.dart';
 
 class MonitoringConfig {
-  final bool enableHealthMonitoring;
   final bool enableCrashReporting;
   final bool enablePerformanceMonitoring;
   final String? userId;
   final Map<String, dynamic> globalContext;
 
   const MonitoringConfig({
-    this.enableHealthMonitoring = true,
     this.enableCrashReporting = true,
     this.enablePerformanceMonitoring = true,
     this.userId,
@@ -30,21 +26,18 @@ class MonitoringConfig {
 
   /// Production configuration
   static const production = MonitoringConfig(
-    enableHealthMonitoring: true,
     enableCrashReporting: true,
     enablePerformanceMonitoring: true,
   );
 
   /// Development configuration (minimal monitoring)
   static const development = MonitoringConfig(
-    enableHealthMonitoring: false,
     enableCrashReporting: true,
     enablePerformanceMonitoring: false,
   );
 
   /// Disabled (for testing)
   static const disabled = MonitoringConfig(
-    enableHealthMonitoring: false,
     enableCrashReporting: false,
     enablePerformanceMonitoring: false,
   );
@@ -55,7 +48,6 @@ class MonitoringService {
   factory MonitoringService() => _instance;
   MonitoringService._internal();
 
-  SourceHealthMonitor? _healthMonitor;
   CrashReporter? _crashReporter;
   PerformanceMonitor? _performanceMonitor;
 
@@ -91,19 +83,9 @@ class MonitoringService {
       debugPrint('✅ Performance monitoring initialized');
     }
 
-    // 3. Initialize health monitoring
-    if (config.enableHealthMonitoring) {
-      _healthMonitor = SourceHealthMonitor();
-      _healthMonitor!.startMonitoring();
-      debugPrint('✅ Health monitoring initialized');
-    }
-
     _isInitialized = true;
     debugPrint('🎉 All monitoring services initialized');
   }
-
-  /// Get health monitor instance
-  SourceHealthMonitor? get healthMonitor => _healthMonitor;
 
   /// Get crash reporter instance
   CrashReporter? get crashReporter => _crashReporter;
@@ -125,11 +107,9 @@ class MonitoringService {
       'timestamp': DateTime.now().toIso8601String(),
       'isInitialized': _isInitialized,
       'config': {
-        'healthMonitoring': _config?.enableHealthMonitoring,
-        'crashReporting': _config?.enableCrashReporting,
+          'crashReporting': _config?.enableCrashReporting,
         'performanceMonitoring': _config?.enablePerformanceMonitoring,
       },
-      'health': _healthMonitor?.exportHealthReport(),
       'crashes': _crashReporter?.exportReports(),
       'performance': _performanceMonitor?.exportReport(),
     };
@@ -137,7 +117,6 @@ class MonitoringService {
 
   /// Dispose all monitoring services
   void dispose() {
-    _healthMonitor?.dispose();
     _performanceMonitor?.dispose();
     _isInitialized = false;
     debugPrint('🛑 All monitoring services disposed');

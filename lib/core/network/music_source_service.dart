@@ -13,7 +13,6 @@ import '../../features/subsonic/domain/subsonic_url.dart';
 import '../music_source/platform/platform_manager.dart';
 import 'play_url_result.dart';
 import 'outbound_url.dart';
-import '../logging/app_log.dart';
 
 typedef QualityResolver =
     Future<PlayUrlResult?> Function(
@@ -173,85 +172,32 @@ class MusicSourceService {
     int limit = 20,
     String type = 'music',
   }) async {
-    final platform = customSourceId ?? 'kw';
-    final enabledCustomSources = _customSourceService.enabledSources;
-
-    if (enabledCustomSources.isNotEmpty) {
-      try {
-        final results = await _customSourceService
-            .searchWithSource(
-              enabledCustomSources.first.id,
-              keyword,
-              source: platform,
-              page: page,
-              limit: limit,
-              type: type,
-            )
-            .timeout(const Duration(seconds: 15));
-        if (results.isNotEmpty) {
-          return results;
-        }
-      } catch (e) {
-        // Custom source search error, continue to built-in
-      }
-    }
-
-    if (platform == 'all') {
-      return _searchAllPlatforms(keyword, page: page, limit: limit);
-    }
-
-    if (type == 'songlist') {
-      final builtInResult = await _platforms.searchSongLists(
-        platform,
-        keyword,
-        page: page,
-        limit: limit,
-      );
-      if (builtInResult.isNotEmpty) return builtInResult;
-    } else {
-      final builtInResult = await _platforms.search(
-        platform,
-        keyword,
-        page: page,
-        limit: limit,
-      );
-      if (builtInResult.isNotEmpty) return builtInResult;
-    }
-
-    if (enabledCustomSources.isNotEmpty) {
-      return await _customSourceService
-          .searchWithSource(
-            enabledCustomSources.first.id,
-            keyword,
-            source: platform,
-            page: page,
-            limit: limit,
-            type: type,
-          )
-          .catchError((e) {
-            return <MusicItem>[];
-          });
-    }
-
-    return [];
+    final requested = customSourceId?.trim() ?? '';
+    return _searchPlatforms(
+      requested.isEmpty || requested == 'all' ? _platforms.allIds : [requested],
+      keyword,
+      page: page,
+      limit: limit,
+      songLists: type == 'songlist',
+    );
   }
 
-  Future<List<MusicItem>> _searchAllPlatforms(
+  Future<List<MusicItem>> _searchPlatforms(
+    List<String> platforms,
     String keyword, {
-    int page = 1,
-    int limit = 20,
+    required int page,
+    required int limit,
+    required bool songLists,
   }) async {
-    final platforms = _platforms.allIds;
+    Future<List<MusicItem>> searchOne(String id) => songLists
+        ? _platforms.searchSongLists(id, keyword, page: page, limit: limit)
+        : _platforms.search(id, keyword, page: page, limit: limit);
+
+    if (platforms.length == 1) return searchOne(platforms.single);
     final results = await Future.wait(
-      platforms.map(
-        (p) => _platforms
-            .search(p, keyword, page: page, limit: limit)
-            .timeout(
-              const Duration(seconds: 10),
-              onTimeout: () => <MusicItem>[],
-            )
-            .catchError((_) => <MusicItem>[]),
-      ),
+      platforms.map((id) => searchOne(id)
+          .timeout(const Duration(seconds: 10))
+          .catchError((_) => <MusicItem>[])),
     );
 
     final List<MusicItem> combined = [];
@@ -943,22 +889,12 @@ class MusicSourceService {
 
     final platform = music.platform.isNotEmpty ? music.platform : music.source;
     final tasks = <Future<LyricPayload?>>[];
-    if (platform.isNotEmpty && platform != 'custom' && platform != 'test') {
+    if (_platforms.contains(platform)) {
       tasks.add(
         _tryLyricSource(
-          '内置源 $platform',
+          '平台 $platform',
           () => _platforms.getLyricPayload(platform, music),
         ),
-      );
-    }
-    for (final source in _customSourceService.enabledSources) {
-      tasks.add(
-        _tryLyricSource('自定义源 ${source.id}', () async {
-          final lyric = await _customSourceService.getLyric(source.id, music);
-          return lyric == null || lyric.trim().isEmpty
-              ? null
-              : LyricPayload(main: lyric);
-        }),
       );
     }
 
@@ -1068,25 +1004,7 @@ class MusicSourceService {
     String songListId, {
     int page = 1,
     int limit = 50,
-  }) async {
-    final enabledSources = _customSourceService.enabledSources;
-    for (final source in enabledSources) {
-      try {
-        final songs = await _customSourceService.getSongListDetail(
-          source.id,
-          songListId,
-          source: platformId,
-          page: page,
-        );
-        if (songs.isNotEmpty) return songs;
-      } catch (error) {
-        AppLog.instance.record(
-          'source.fallback',
-          'playlist fetch via $platformId failed, trying next source: $error',
-          level: AppLogLevel.warning,
-        );
-      }
-    }
+  }) {
     return _platforms.getSongListDetail(
       platformId,
       songListId,

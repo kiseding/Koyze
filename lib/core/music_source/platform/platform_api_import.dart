@@ -6,9 +6,7 @@
 ///
 /// * 只接受 HTTPS 绝对地址（或以 `/` 开头、配合 `baseUrl` 的相对地址），
 ///   避免明文与内网地址被写进配置；
-/// * 只接受 `none` / `form` / `json` 三种请求体编码。eapi / weapi / wbd
-///   需要各平台的私钥与算法，导入的配置没有地方放密钥，也不该把密钥
-///   跟着文件传播；
+/// * 只接受 `none` / `form` / `json` 三种请求体编码；
 /// * 签名（`sign`）是例外：它是配置作者自己声明的摘要规则，密钥也由作者
 ///   提供。这类配置导出时会带着密钥，界面上有提示；
 /// * 必须有 `search`，否则这个平台无法出现在搜索里；
@@ -18,30 +16,13 @@
 ///
 /// 校验失败一律抛 [PlatformApiImportException]，消息直接展示给用户——
 /// 「导入失败」四个字帮不上忙，得说清是哪一条接口、哪个字段。
-///
-/// 上面的限制针对「导入一个新平台」。替换内置平台（[PlatformApiParseMode
-/// .builtInReplacement]）走的是内置 Source 里手写的加密与解析，所以
-/// eapi / weapi / wbd、`bytes` 响应、`signPath` 与空字段路径都放行，也不
-/// 强制响应映射——那几项本来就不由配置驱动。
 library;
 
 import 'dart:convert';
 
-import 'platform_api_catalog.dart';
 import 'platform_api_config.dart';
 
-/// 解析模式。
-enum PlatformApiParseMode {
-  /// 作为新平台导入：只能用明文请求，列表接口必须能映射响应。
-  importedPlatform,
-
-  /// 替换内置平台的请求配置。内置 Source 自己处理加密与字节响应，
-  /// 解析器也不读 `response` 映射，所以这几项限制在替换时放开。
-  builtInReplacement,
-}
-
-/// 单个导入文件的上限。29 条内置接口导出来约 20 KiB，512 KiB 足够宽松，
-/// 又能挡住把整个仓库当配置拖进来的情况。
+/// 单个导入文件的上限。
 const int maxPlatformImportBytes = 512 * 1024;
 
 /// 一份配置最多多少条接口（多步调用按步数计）。
@@ -56,8 +37,7 @@ const int maxPlatformsPerBundle = 20;
 
 /// 搜索与 NAS 等虚拟来源占用的 id，导入平台不能重名。
 ///
-/// 应用不内置任何音乐平台，所以音乐平台的 id（tx/kw/wy/kg/mg 等）一律开放
-/// 给导入配置使用；这里只保留并非真实音乐平台的入口。
+/// 除应用已有的虚拟入口外，平台标识由导入配置声明。
 const Set<String> reservedPlatformIds = {
   'all',
   'local',
@@ -97,12 +77,25 @@ const Set<String> _knownFieldKeys = {
   'name',
   'singer',
   'album',
+  'albumId',
   'duration',
   'artwork',
   'songmid',
   'hash',
   'cover',
   'lyric',
+  'translation',
+  'author',
+  'content',
+  'time',
+  'likes',
+  'avatar',
+  'replyTo',
+  'location',
+  'hotList',
+  'total',
+  'hasMore',
+  'albumReleaseDate',
 };
 
 const Set<String> _listCallIds = {
@@ -143,11 +136,8 @@ String stripPlatformApiBom(String raw) =>
 ///
 /// 平台包（`platforms` 数组或顶层数组）要走 [parsePlatformApisJson]——
 /// 这里直接报错，避免「只装进去第一个平台」这种安静的半份导入。
-PlatformApi parsePlatformApiJson(
-  String rawJson, {
-  PlatformApiParseMode mode = PlatformApiParseMode.importedPlatform,
-}) {
-  final apis = parsePlatformApisJson(rawJson, mode: mode);
+PlatformApi parsePlatformApiJson(String rawJson) {
+  final apis = parsePlatformApisJson(rawJson);
   if (apis.length > 1) {
     throw PlatformApiImportException('这份配置里有 ${apis.length} 个平台，请用批量导入一次装完。');
   }
@@ -161,10 +151,7 @@ PlatformApi parsePlatformApiJson(
 /// - 带版本的单平台：`{ "format": ..., "platform": { ... } }`
 /// - 平台包：`{ "format": ..., "platforms": [ { ... }, { ... } ] }`
 ///   或直接一个数组 `[ { ... }, { ... } ]`
-List<PlatformApi> parsePlatformApisJson(
-  String rawJson, {
-  PlatformApiParseMode mode = PlatformApiParseMode.importedPlatform,
-}) {
+List<PlatformApi> parsePlatformApisJson(String rawJson) {
   final text = stripPlatformApiBom(rawJson);
   if (text.trim().isEmpty) {
     throw const PlatformApiImportException('配置是空的。');
@@ -182,7 +169,7 @@ List<PlatformApi> parsePlatformApisJson(
   final apis = <PlatformApi>[];
   final seen = <String>{};
   for (final entry in entries) {
-    final api = parsePlatformApiMap(entry, mode: mode);
+    final api = parsePlatformApiMap(entry);
     if (!seen.add(api.platformId)) {
       throw PlatformApiImportException('这份配置里「${api.platformId}」出现了不止一次。');
     }
@@ -266,11 +253,7 @@ String? peekPlatformApiId(String rawJson) {
 }
 
 /// 从已经解析好的对象构造平台配置。
-PlatformApi parsePlatformApiMap(
-  Map<String, dynamic> raw, {
-  PlatformApiParseMode mode = PlatformApiParseMode.importedPlatform,
-}) {
-  final replacing = mode == PlatformApiParseMode.builtInReplacement;
+PlatformApi parsePlatformApiMap(Map<String, dynamic> raw) {
   // 兼容两种外壳：直接是 PlatformApi.toJson() 的结果，或
   // `{ "format": ..., "platform": { ... } }` 这种带版本信息的包裹。
   var root = raw;
@@ -285,12 +268,8 @@ PlatformApi parsePlatformApiMap(
       'platform 只能是小写字母开头、由小写字母、数字和下划线组成的 2–24 位标识。',
     );
   }
-  if (replacing) {
-    if (!editableBuiltInPlatformIds.contains(platformId)) {
-      throw PlatformApiImportException('「$platformId」不是可在应用内修改的内置平台，不能作为替换导入。');
-    }
-  } else if (reservedPlatformIds.contains(platformId)) {
-    throw PlatformApiImportException('「$platformId」是内置或保留标识，导入的平台不能占用。');
+  if (reservedPlatformIds.contains(platformId)) {
+    throw PlatformApiImportException('「$platformId」是应用保留标识，导入的平台不能占用。');
   }
 
   final name = _requiredString(root, 'name', 'name').trim();
@@ -342,7 +321,6 @@ PlatformApi parsePlatformApiMap(
       entry.cast<String, dynamic>(),
       'calls[$index]',
       baseUrl: baseUrl,
-      mode: mode,
     );
     if (!seenIds.add(call.id)) {
       throw PlatformApiImportException('接口 id「${call.id}」重复了。');
@@ -360,14 +338,11 @@ PlatformApi parsePlatformApiMap(
   if (searchMatches.isEmpty) {
     throw const PlatformApiImportException('缺少 search 接口，平台无法搜索。');
   }
-  if (!replacing) {
-    final search = searchMatches.first;
-    final searchResponse = search.terminal.response ?? search.response;
-    if (searchResponse == null) {
-      throw const PlatformApiImportException(
-        'search 接口必须提供 response 字段映射，否则无法从响应里取出歌曲。',
-      );
-    }
+  final search = searchMatches.first;
+  if ((search.terminal.response ?? search.response) == null) {
+    throw const PlatformApiImportException(
+      'search 接口必须提供 response 字段映射，否则无法从响应里取出歌曲。',
+    );
   }
 
   return PlatformApi(
@@ -383,7 +358,27 @@ PlatformApi parsePlatformApiMap(
     leaderboards: _parseLeaderboards(root['leaderboards']),
     playlist: _parsePlaylist(root['playlist'], calls),
     artwork: _parseArtwork(root['artwork']),
+    scriptFields: _parseScriptFields(root['scriptFields']),
+    checkQuery: _parseCheckQuery(root),
   );
+}
+
+Map<String, String> _parseScriptFields(Object? raw) {
+  final fields = _stringMap(raw, 'scriptFields');
+  if (fields.length > 32 || fields.entries.any((entry) =>
+      !_variablePattern.hasMatch(entry.key) ||
+      entry.value.trim().isEmpty || entry.value.length > 256)) {
+    throw const PlatformApiImportException('scriptFields 最多 32 项，字段名或取值路径无效。');
+  }
+  return Map.unmodifiable(fields);
+}
+
+String _parseCheckQuery(Map<String, dynamic> root) {
+  final query = _optionalString(root, 'checkQuery')?.trim() ?? '';
+  if (query.length > 128) {
+    throw const PlatformApiImportException('checkQuery 最长 128 个字符。');
+  }
+  return query;
 }
 
 /// 静态榜单目录：没有榜单列表接口时，让配置直接列出榜单 id 与名称。
@@ -724,14 +719,31 @@ PlatformApiArtwork? _parseArtwork(Object? raw) {
     throw const PlatformApiImportException('artwork 必须是对象。');
   }
   final map = raw.cast<String, dynamic>();
+  final hosts = _stringList(map['hosts'], 'artwork.hosts');
+  if (hosts.length > maxPlaylistHosts) {
+    throw const PlatformApiImportException('artwork.hosts 最多 $maxPlaylistHosts 项。');
+  }
+  final hostPattern = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$');
+  final normalizedHosts = <String>{};
+  for (final host in hosts) {
+    final value = host.trim().toLowerCase();
+    if (value.length > 253 || !hostPattern.hasMatch(value)) {
+      throw PlatformApiImportException('artwork.hosts 里的「$host」必须是域名。');
+    }
+    normalizedHosts.add(value);
+  }
   final upgrades = _parseArtworkRules(map['upgrades'], 'artwork.upgrades');
   final fallbacks = _parseArtworkRules(map['fallbacks'], 'artwork.fallbacks');
-  if (upgrades.isEmpty && fallbacks.isEmpty) {
+  if (normalizedHosts.isEmpty && upgrades.isEmpty && fallbacks.isEmpty) {
     throw const PlatformApiImportException(
-      'artwork 至少要给一条 upgrades 或 fallbacks 规则。',
+      'artwork 至少要给一项 hosts、upgrades 或 fallbacks。',
     );
   }
-  return PlatformApiArtwork(upgrades: upgrades, fallbacks: fallbacks);
+  return PlatformApiArtwork(
+    hosts: normalizedHosts.toList(growable: false),
+    upgrades: upgrades,
+    fallbacks: fallbacks,
+  );
 }
 
 List<PlatformApiArtworkRule> _parseArtworkRules(Object? raw, String field) {
@@ -764,15 +776,19 @@ List<PlatformApiArtworkRule> _parseArtworkRules(Object? raw, String field) {
   return rules;
 }
 
+/// Validate an edited endpoint with the same rules as a JSON import.
+PlatformApiCall parsePlatformApiCall(
+  Map<String, dynamic> raw, {
+  required String baseUrl,
+}) => _parseCall(raw, 'calls', baseUrl: baseUrl, depth: 1, nested: false);
+
 PlatformApiCall _parseCall(
   Map<String, dynamic> raw,
   String path, {
   required String baseUrl,
-  PlatformApiParseMode mode = PlatformApiParseMode.importedPlatform,
   int depth = 1,
   bool nested = false,
 }) {
-  final replacing = mode == PlatformApiParseMode.builtInReplacement;
   if (depth > maxPlatformApiChainSteps) {
     throw PlatformApiImportException(
       '多步接口最多 $maxPlatformApiChainSteps 步，「$path」已经是第 $depth 步。',
@@ -811,12 +827,6 @@ PlatformApiCall _parseCall(
     'none' || '' => PlatformApiBodyEncoding.none,
     'form' => PlatformApiBodyEncoding.form,
     'json' => PlatformApiBodyEncoding.json,
-    'eapi' when replacing => PlatformApiBodyEncoding.eapi,
-    'weapi' when replacing => PlatformApiBodyEncoding.weapi,
-    'wbd' when replacing => PlatformApiBodyEncoding.wbd,
-    'eapi' || 'weapi' || 'wbd' => throw PlatformApiImportException(
-      '接口「$path」需要 $encodingRaw 加密，导入的平台只支持明文请求。',
-    ),
     _ => throw PlatformApiImportException(
       '接口「$path」的 bodyEncoding「$encodingRaw」不支持。',
     ),
@@ -828,10 +838,6 @@ PlatformApiCall _parseCall(
     'json' || '' => PlatformApiResponseType.json,
     'text' => PlatformApiResponseType.text,
     'jsonp' => PlatformApiResponseType.jsonp,
-    'bytes' when replacing => PlatformApiResponseType.bytes,
-    'bytes' => throw PlatformApiImportException(
-      '接口「$path」返回原始字节，需要平台私有的解码逻辑，不能由配置驱动。',
-    ),
     _ => throw PlatformApiImportException(
       '接口「$path」的 responseType「$responseTypeRaw」不支持。',
     ),
@@ -846,15 +852,8 @@ PlatformApiCall _parseCall(
       '接口「$path」的 decode「$decodeRaw」不支持，只能是 base64。',
     ),
   };
-  if (textDecode == PlatformApiTextDecode.base64 &&
-      responseType == PlatformApiResponseType.json) {
-    throw PlatformApiImportException(
-      '接口「$path」是 JSON 响应，decode: base64 只能配合 text / jsonp 使用。',
-    );
-  }
-
-  if (raw['signPath'] != null && !replacing) {
-    throw PlatformApiImportException('接口「$path」带签名路径，导入的平台不支持 eapi/weapi 签名。');
+  if (raw['signPath'] != null) {
+    throw PlatformApiImportException('接口「$path」不支持 signPath，请使用通用 sign 配置。');
   }
 
   final url = _requiredString(raw, 'url', '$path.url').trim();
@@ -885,7 +884,6 @@ PlatformApiCall _parseCall(
           (thenRaw as Map).cast<String, dynamic>(),
           '$path.then',
           baseUrl: baseUrl,
-          mode: mode,
           depth: depth + 1,
           nested: true,
         )
@@ -900,20 +898,34 @@ PlatformApiCall _parseCall(
   final responseRaw = raw['response'];
   final response = responseRaw == null
       ? null
-      : _parseResponseMap(responseRaw, path, allowEmptyPath: replacing);
+      : _parseResponseMap(responseRaw, path);
 
-  if (!nested && !replacing) {
+  if (!nested) {
     if (_listCallIds.contains(id) && response == null && then == null) {
       throw PlatformApiImportException('接口「$id」是列表接口，必须提供 response 映射。');
     }
     if (id == 'lyric' &&
         responseType == PlatformApiResponseType.json &&
         then == null &&
-        response?.fields['lyric'] == null) {
+        response?.fields['lyric'] == null &&
+        response?.lyricLines == null) {
       throw const PlatformApiImportException(
-        'lyric 接口返回 JSON 时，response.fields 里必须用 lyric 指明歌词文本的路径。',
+        'lyric 接口返回 JSON 时，必须用 response.fields.lyric 指明歌词文本的路径，'
+        '或用 response.lyricLines 声明逐行数组（time + text）。',
       );
     }
+  }
+
+  // decode 作用在「一个文本值」上：整体文本响应，或映射出来的单个字段。
+  // JSON 响应里只有用 response.fields.lyric 指明了唯一文本字段时才允许
+  // base64；列表接口与逐行数组没有唯一的文本位置，仍然拒绝。
+  if (textDecode == PlatformApiTextDecode.base64 &&
+      responseType == PlatformApiResponseType.json &&
+      response?.fields['lyric'] == null) {
+    throw PlatformApiImportException(
+      '接口「$path」是 JSON 响应，decode: base64 需要把歌词文本路径写在 '
+      'response.fields.lyric 里（例如 {"fields": {"lyric": "content"}}）。',
+    );
   }
 
   return PlatformApiCall(
@@ -928,7 +940,6 @@ PlatformApiCall _parseCall(
     bodyEncoding: bodyEncoding,
     responseType: responseType,
     textDecode: textDecode,
-    signPath: _optionalString(raw, 'signPath')?.trim(),
     sign: sign,
     extract: extract,
     then: then,
@@ -1046,11 +1057,7 @@ Map<String, String> _parseExtract(
   return result;
 }
 
-PlatformApiResponseMap _parseResponseMap(
-  Object raw,
-  String callId, {
-  bool allowEmptyPath = false,
-}) {
+PlatformApiResponseMap _parseResponseMap(Object raw, String callId) {
   if (raw is! Map) {
     throw PlatformApiImportException('接口「$callId」的 response 必须是对象。');
   }
@@ -1091,11 +1098,6 @@ PlatformApiResponseMap _parseResponseMap(
       for (final path in paths) {
         final trimmed = path.trim();
         if (trimmed.isEmpty) {
-          // 内置配置用空路径表示「这个字段不映射」，替换时保留原样。
-          if (allowEmptyPath) {
-            cleaned.add('');
-            continue;
-          }
           throw PlatformApiImportException('接口「$callId」的字段「$key」含空路径。');
         }
         if (trimmed.contains('\r') || trimmed.contains('\n')) {
@@ -1133,7 +1135,40 @@ PlatformApiResponseMap _parseResponseMap(
     fields: fields,
     durationUnit: durationUnit,
     artworkTemplate: artworkTemplate.isEmpty ? null : artworkTemplate,
+    lyricLines: _parseLyricLines(map['lyricLines'], callId),
     notes: _stringList(map['notes'], '接口「$callId」的 response.notes'),
+  );
+}
+
+/// 歌词逐行数组的声明。
+PlatformApiLyricLines? _parseLyricLines(Object? raw, String callId) {
+  if (raw == null) return null;
+  if (raw is! Map) {
+    throw PlatformApiImportException('接口「$callId」的 response.lyricLines 必须是对象。');
+  }
+  final map = raw.cast<String, dynamic>();
+  String required(String key) {
+    final value = _optionalString(map, key)?.trim() ?? '';
+    if (value.isEmpty) {
+      throw PlatformApiImportException(
+        '接口「$callId」的 response.lyricLines.$key 必须是非空路径。',
+      );
+    }
+    return value;
+  }
+
+  final timeUnit = _optionalString(map, 'timeUnit')?.trim() ?? 'seconds';
+  if (timeUnit != 'seconds' && timeUnit != 'milliseconds') {
+    throw PlatformApiImportException(
+      '接口「$callId」的 response.lyricLines.timeUnit 只能是 seconds 或 milliseconds。',
+    );
+  }
+
+  return PlatformApiLyricLines(
+    path: required('path'),
+    time: required('time'),
+    text: required('text'),
+    timeUnit: timeUnit,
   );
 }
 

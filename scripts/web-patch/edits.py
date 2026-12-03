@@ -129,58 +129,6 @@ EDITS = [
         ],
     ),
     (
-        'lib/core/music_source/platform/qrc_decoder.dart',
-        'QRC 歌词的 zlib 解压改用 archive 的纯 Dart inflate',
-        [
-            (
-                "import 'dart:typed_data';\n",
-                "import 'dart:typed_data';\n"
-                "\n"
-                "import 'package:archive/archive.dart';\n",
-            ),
-            (
-                "Uint8List _inflate(List<int> data) {\n"
-                "  try {\n"
-                "    return Uint8List.fromList(zlib.decode(data));\n"
-                "  } catch (_) {\n"
-                "    // The decrypted stream may carry zero-byte block padding; retry after\n"
-                "    // trimming it and fall back to raw deflate for robustness.\n"
-                "  }\n"
-                "  var end = data.length;\n"
-                "  while (end > 0 && data[end - 1] == 0) {\n"
-                "    end--;\n"
-                "  }\n"
-                "  final trimmed = Uint8List.fromList(data.sublist(0, end));\n"
-                "  try {\n"
-                "    return Uint8List.fromList(zlib.decode(trimmed));\n"
-                "  } catch (_) {\n"
-                "    return Uint8List.fromList(ZLibCodec(raw: true).decode(trimmed));\n"
-                "  }\n"
-                "}\n",
-                "// Web: `dart:io` 的 zlib / ZLibCodec 在 dart2js 下只是类型 stub，\n"
-                "// 一调用就抛 `UnsupportedError: _newZLibInflateFilter`。`archive`\n"
-                "// 用条件导入做了平台分流（Web 走纯 Dart inflate），这里直接用它。\n"
-                "// 与原生版严格同序：先 zlib 头；失败后去掉尾部零填充再试 zlib；\n"
-                "// 最后才试裸 deflate。顺序错了会把可解的数据判成坏数据。\n"
-                "Uint8List _inflate(List<int> data) {\n"
-                "  const decoder = ZLibDecoderWeb();\n"
-                "  try {\n"
-                "    return decoder.decodeBytes(data, verify: false);\n"
-                "  } catch (_) {}\n"
-                "  var end = data.length;\n"
-                "  while (end > 0 && data[end - 1] == 0) {\n"
-                "    end--;\n"
-                "  }\n"
-                "  final trimmed = data.sublist(0, end);\n"
-                "  try {\n"
-                "    return decoder.decodeBytes(trimmed, verify: false);\n"
-                "  } catch (_) {}\n"
-                "  return decoder.decodeBytes(trimmed, verify: false, raw: true);\n"
-                "}\n",
-            ),
-        ],
-    ),
-    (
         'lib/core/audio/playback_command_coordinator.dart',
         'Web 上 setAudioSource 的时长不可信，改用播放器实际时长',
         [
@@ -293,6 +241,7 @@ EDITS = [
                 "        uri,\n"
                 "        maximumBytes: maximumBytes,\n"
                 "        timeout: timeout,\n"
+                "        headers: headers,\n"
                 "        onProgress: onProgress,\n"
                 "      );\n"
                 "    }\n"

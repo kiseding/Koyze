@@ -3,8 +3,6 @@ import 'dart:io';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:koyze/core/music_source/platform/platform_api_catalog.dart';
-import 'package:koyze/core/music_source/platform/platform_artwork.dart';
 import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/features/local_music/domain/local_music_library.dart';
 import 'package:koyze/features/local_music/domain/local_music_scanner.dart';
@@ -765,45 +763,6 @@ void main() {
       ]);
 
       expect(identity, isNull);
-    });
-
-    test('upgrades scraped artwork URLs for player-sized covers', () {
-      // 尺寸规则来自平台配置，刮削这里不再认识任何具体 CDN 的写法。
-      String? upgrade(String platform, String url) =>
-          upgradedArtworkUrl(url, platformApiFor(platform)?.artwork);
-
-      expect(
-        upgrade(
-          'tx',
-          'https://y.gtimg.cn/music/photo_new/T002R500x500M000album.jpg',
-        ),
-        'https://y.gtimg.cn/music/photo_new/T002R1000x1000M000album.jpg',
-      );
-      expect(
-        upgrade('wy', 'https://p1.music.126.net/cover.jpg?param=120y120'),
-        'https://p1.music.126.net/cover.jpg?param=1000y1000',
-      );
-      expect(
-        upgrade('kw', 'https://img1.kuwo.cn/star/albumcover/120/cover.jpg'),
-        'https://img1.kuwo.cn/star/albumcover/500/cover.jpg',
-      );
-    });
-
-    test('artwork candidates include lower resolution CDN fallbacks', () {
-      List<String> variants(String platform, String url) =>
-          artworkVariantUrls(url, platformApiFor(platform)?.artwork);
-
-      expect(
-        variants(
-          'tx',
-          'https://y.gtimg.cn/music/photo_new/T002R500x500M000abc.jpg',
-        ),
-        contains('https://y.gtimg.cn/music/photo_new/T002R500x500M000abc.jpg'),
-      );
-      expect(
-        variants('wy', 'https://p1.music.126.net/abc.jpg?param=1000y1000'),
-        contains('https://p1.music.126.net/abc.jpg?param=500y500'),
-      );
     });
   });
 

@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/audio/playback_cache_service.dart';
+import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
+import 'package:koyze/core/music_source/platform/platform_api_config.dart';
 import 'package:koyze/core/network/source_media_transport.dart';
 import 'package:koyze/core/network/source_request_policy.dart';
 
@@ -31,6 +33,24 @@ class _RangeResponseAdapter implements HttpClientAdapter {
   int closeCalls = 0;
 }
 
+// 播放请求头只来自平台配置：测试按「用户已导入」的前提注册一条。
+ImportedPlatform configuredPlatform({
+  required String id,
+  required String referer,
+  required String userAgent,
+}) => ImportedPlatform(
+  api: PlatformApi(
+    platformId: id,
+    name: id,
+    shortName: id,
+    baseUrl: referer,
+    userAgent: userAgent,
+    referer: referer,
+    calls: const [],
+  ),
+  importedAt: DateTime(2026),
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -40,6 +60,13 @@ void main() {
   String? downloadedUrl;
 
   setUp(() async {
+    ImportedPlatformRegistry.hydrate([
+      configuredPlatform(
+        id: 'tx',
+        referer: 'https://y.qq.com/',
+        userAgent: 'QQMusic/1.0',
+      ),
+    ]);
     tempDir = await Directory.systemTemp.createTemp('playback_cache_test_');
     downloadCount = 0;
     downloadedUrl = null;
@@ -378,10 +405,13 @@ void main() {
       'custom',
     );
 
-    expect(tx['User-Agent'], mediaUserAgent);
+    // 有配置时用配置里的 UA/Referer。
+    expect(tx['User-Agent'], 'QQMusic/1.0');
     expect(tx['Referer'], 'https://y.qq.com/');
     expect(tx['Accept'], '*/*');
-    expect(detected['Referer'], 'https://music.163.com/');
+    // 没有配置的平台退回默认 UA，也不编造 Referer。
+    expect(detected['User-Agent'], mediaUserAgent);
+    expect(detected.containsKey('Referer'), isFalse);
   });
 
   test('expired entries are deleted and re-downloaded', () async {

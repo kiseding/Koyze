@@ -15,16 +15,3 @@ export interface SongInfo {
   lrcUrl?: string;
   trcUrl?: string;
 }
-
-export interface PlaylistImportResult {
-  name: string;
-  songs: SongInfo[];
-}
-
-// Request body types
-export interface PlaylistImportSaveBody {
-  name: string;
-  source?: string;
-  sourceId?: string;
-  songs: SongInfo[];
-}

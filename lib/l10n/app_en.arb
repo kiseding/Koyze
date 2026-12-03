@@ -1421,7 +1421,7 @@
   "connectedType_default_2": "Connected to $type $version",
   "currentConnection_default": "Current: $title · $host",
   "currentConnection_default_2": "Current: $title · $host · $username",
-  "playlistLinkExample": "Example: https://y.qq.com/n/ryqq/playlist/123\nKugou: https://www.kugou.com/yy/special/single/547134.html\nor a numeric ID",
+  "playlistLinkExample": "Paste a share link supported by an imported platform, or enter its playlist ID.",
   "sourceCheckTitle": "Source check",
   "sourceCheckStart": "Run check",
   "sourceCheckNeverRun": "Not tested",

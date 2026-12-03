@@ -29,8 +29,8 @@ void main() {
     expect(fallback.computeLuminance(), lessThan(0.2));
   });
 
-  test('历史别名 qq 和 tx 是同一家', () {
-    expect(platformBrandFill('qq'), platformBrandFill('tx'));
+  test('任意平台标识的填充色保持稳定，且忽略大小写和空格', () {
+    expect(platformBrandFill(' demo '), platformBrandFill('DEMO'));
   });
 
   testWidgets('墨色：浅色主题就是填充色，深色主题一定更亮', (tester) async {

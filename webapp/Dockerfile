@@ -62,7 +62,6 @@ WORKDIR /app
 COPY --chown=node:node webapp/package.json ./
 COPY --chown=node:node webapp/server ./server
 COPY --chown=node:node --from=web-builder /src/webapp/public ./public
-COPY --chown=node:node webapp/sources ./sources
 
 # 两个卷的挂载点在镜像里先建好并交给 node：/app/data 要写用户导入的音源。
 RUN mkdir -p /app/sources /app/data && chown node:node /app/sources /app/data

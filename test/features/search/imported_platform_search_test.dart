@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
-import 'package:koyze/core/music_source/platform/platform_api_override_store.dart';
 import 'package:koyze/features/nas/domain/nas_url.dart';
 import 'package:koyze/features/search/presentation/search_provider.dart';
 
@@ -32,11 +31,9 @@ ImportedPlatform _imported() => ImportedPlatform(
 void main() {
   setUp(() {
     ImportedPlatformRegistry.clearForTesting();
-    PlatformApiOverrideRegistry.clearForTesting();
   });
   tearDown(() {
     ImportedPlatformRegistry.clearForTesting();
-    PlatformApiOverrideRegistry.clearForTesting();
   });
 
   test('未导入时导入平台的 id 不被接受，回落到全网', () {

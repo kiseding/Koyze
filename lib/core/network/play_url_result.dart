@@ -1,3 +1,5 @@
+import '../music_source/platform/imported_platform_store.dart';
+
 class PlayUrlResult {
   final String url;
 
@@ -58,16 +60,6 @@ String qualityLabel(String q) {
 
 String platformLabel(String p) {
   switch (p) {
-    case 'tx':
-      return 'QQ音乐';
-    case 'kw':
-      return '酷我音乐';
-    case 'wy':
-      return '网易云音乐';
-    case 'kg':
-      return '酷狗音乐';
-    case 'mg':
-      return '咪咕音乐';
     case 'local':
       return '本地音乐';
     case 'subsonic':
@@ -77,7 +69,7 @@ String platformLabel(String p) {
     case 'audiostation':
       return 'NAS';
     default:
-      return p.isEmpty ? '未知' : p;
+      return ImportedPlatformRegistry.displayName(p) ?? (p.isEmpty ? '未知' : p);
   }
 }
 
@@ -220,11 +212,6 @@ String correctQualityFromUrl(String url, String requested) {
         : 'flac';
   }
   if (u.contains('.mflac')) return '128k';
-  // C400 前缀是 QQ 低码率 m4a
-  if (u.contains('/c400') || u.contains('c400')) return '128k';
-  if (u.contains('/m800') || u.contains('m800')) return '320k';
-  if (u.contains('/m500') || u.contains('m500')) return '128k';
-  if (u.contains('/f000') || u.contains('f000')) return 'flac';
   if (u.contains('.m4a') || u.contains('.mp3')) {
     // 无法从容器区分 128/320：保留 requested，由脚本 type 优先覆盖
     if (requested == 'flac' ||

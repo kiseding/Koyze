@@ -1,7 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:koyze/core/music_source/platform/platform_api_catalog.dart';
+import 'package:koyze/core/music_source/platform/configured_platform.dart';
 import 'package:koyze/core/music_source/platform/platform_api_config.dart';
 import 'package:koyze/core/music_source/platform/platform_artwork.dart';
+import 'package:koyze/core/music_source/platform/platform_manager.dart';
 
 void main() {
   group('封面尺寸规则', () {
@@ -74,47 +75,32 @@ void main() {
     });
   });
 
-  group('内置平台的封面规则', () {
-    String? upgrade(String platform, String url) =>
-        upgradedArtworkUrl(url, platformApiFor(platform)?.artwork);
+  test('平台管理器只对声明了规则的来源改写封面', () {
+    const thumbnail = 'https://img.example.com/240/album/a.jpg';
+    final configured = ConfiguredPlatform(api: const PlatformApi(
+      platformId: 'demo',
+      name: 'Demo',
+      shortName: 'Demo',
+      baseUrl: 'https://api.example.com',
+      referer: '',
+      userAgent: '',
+      calls: [],
+      artwork: PlatformApiArtwork(
+        upgrades: [PlatformApiArtworkRule(pattern: '/240/', replace: '/1000/')],
+        fallbacks: [PlatformApiArtworkRule(pattern: '/240/', replace: '/120/')],
+      ),
+    ));
+    final manager = PlatformManager(platforms: [configured]);
+    addTearDown(configured.dispose);
 
-    test('四家都声明了尺寸规则', () {
-      for (final id in ['tx', 'kw', 'wy', 'kg']) {
-        expect(
-          platformApiFor(id)?.artwork?.isEmpty,
-          isFalse,
-          reason: '$id 缺少 artwork 规则',
-        );
-      }
-    });
-
-    test('QQ 的 300 / 500 缩略图都升到 1000', () {
-      expect(
-        upgrade('tx', 'https://y.gtimg.cn/music/photo_new/T002R300x300M000a.jpg'),
-        'https://y.gtimg.cn/music/photo_new/T002R1000x1000M000a.jpg',
-      );
-      expect(
-        upgrade('tx', 'https://y.gtimg.cn/music/photo_new/T001R500x500M000a.jpg'),
-        'https://y.gtimg.cn/music/photo_new/T001R1000x1000M000a.jpg',
-      );
-    });
-
-    test('网易无论有没有 query 都换成 param=1000y1000', () {
-      expect(
-        upgrade('wy', 'https://p1.music.126.net/a.jpg'),
-        'https://p1.music.126.net/a.jpg?param=1000y1000',
-      );
-      expect(
-        upgrade('wy', 'https://p1.music.126.net/a.jpg?param=200y200'),
-        'https://p1.music.126.net/a.jpg?param=1000y1000',
-      );
-    });
-
-    test('酷狗只改宽度那一段，不动域名与专辑目录', () {
-      expect(
-        upgrade('kg', 'https://imge.kugou.com/stdmusic/240/20200101/a.jpg'),
-        'https://imge.kugou.com/stdmusic/1000/20200101/a.jpg',
-      );
-    });
+    expect(manager.upgradedArtwork('demo', thumbnail),
+        'https://img.example.com/1000/album/a.jpg');
+    expect(manager.artworkVariants('demo', thumbnail), [
+      'https://img.example.com/1000/album/a.jpg',
+      thumbnail,
+      'https://img.example.com/120/album/a.jpg',
+    ]);
+    expect(manager.upgradedArtwork('other', thumbnail), isNull);
+    expect(manager.artworkVariants('other', thumbnail), [thumbnail]);
   });
 }

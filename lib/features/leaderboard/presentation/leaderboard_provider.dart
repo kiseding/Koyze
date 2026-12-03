@@ -15,6 +15,17 @@ final platformManagerProvider = Provider<PlatformManager>((ref) {
   return musicSourceService.platformManager;
 });
 
+/// 平台 id → 界面展示名。
+///
+/// 名字来自平台自己的配置（与搜索、设置页共用同一份），应用里没有「QQ 音乐」
+/// 这种编译期映射：用户换一份 `platform.json`，胶囊和列头就跟着换名字。
+final platformDisplayNamesProvider = Provider<Map<String, String>>((ref) {
+  final manager = ref.watch(platformManagerProvider);
+  return {
+    for (final platform in manager.all) platform.id: platform.shortName,
+  };
+});
+
 // 排行榜分类列表：磁盘缓存优先（冷启动直接渲染上次的榜单），
 // 后台拉取最新覆盖并落盘；失败且无缓存才进入错误态。
 final leaderboardCategoriesProvider =

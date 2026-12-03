@@ -68,16 +68,29 @@ void main() {
     expect(capabilities.allowsAction('kw', 'lyric'), isFalse);
   });
 
-  test('search-only source declarations are valid initialization data', () {
+  test('any well-formed platform id is valid initialization data', () {
     expect(
       LxSourceCapabilities.hasSupportedSource({
         'sources': {'kw': <String, dynamic>{}},
       }),
       isTrue,
     );
+    // 脚本可以声明应用从未听说过的平台：id 合法即可，没有内置名单。
     expect(
       LxSourceCapabilities.hasSupportedSource({
-        'sources': {'unknown': {}},
+        'sources': {'brand_new_platform': {}},
+      }),
+      isTrue,
+    );
+    expect(
+      LxSourceCapabilities.hasSupportedSource({
+        'sources': {'Not A Platform': {}},
+      }),
+      isFalse,
+    );
+    expect(
+      LxSourceCapabilities.hasSupportedSource({
+        'sources': {'kw': 'musicUrl'},
       }),
       isFalse,
     );

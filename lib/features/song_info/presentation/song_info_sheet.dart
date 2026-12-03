@@ -30,7 +30,9 @@ class SongInfoSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = S.of(context);
-    final songId = neteaseIdOf(music);
+    final platform = ref.watch(songInfoPlatformProvider(music));
+    final hasComments = platform?.api.call('comments') != null;
+    final hasSimilar = platform?.api.call('similar') != null;
     final muted = AppColors.mutedText(context);
 
     return Column(
@@ -52,19 +54,21 @@ class SongInfoSheet extends ConsumerWidget {
               _TagCard(music: music),
               const SizedBox(height: 12),
               _MemoryCard(music: music),
-              if (songId == null)
+              if (!hasComments && !hasSimilar)
                 Padding(
                   padding: const EdgeInsets.only(top: 20),
                   child: Text(
                     s.songInfoEmpty,
                     style: TextStyle(fontSize: 12.5, color: muted),
                   ),
-                )
-              else ...[
+                ),
+              if (hasComments) ...[
                 const SizedBox(height: 22),
-                _CommentsSection(songId: songId),
+                _CommentsSection(music: music),
+              ],
+              if (hasSimilar) ...[
                 const SizedBox(height: 22),
-                _SimilarSection(songId: songId),
+                _SimilarSection(music: music),
               ],
             ],
           ),
@@ -218,14 +222,14 @@ class _MemoryCard extends ConsumerWidget {
 }
 
 class _CommentsSection extends ConsumerWidget {
-  const _CommentsSection({required this.songId});
+  const _CommentsSection({required this.music});
 
-  final String songId;
+  final MusicItem music;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = S.of(context);
-    final async = ref.watch(songCommentsProvider(songId));
+    final async = ref.watch(songCommentsProvider(music));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -379,14 +383,14 @@ class _CommentTile extends StatelessWidget {
 }
 
 class _SimilarSection extends ConsumerWidget {
-  const _SimilarSection({required this.songId});
+  const _SimilarSection({required this.music});
 
-  final String songId;
+  final MusicItem music;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = S.of(context);
-    final async = ref.watch(similarSongsProvider(songId));
+    final async = ref.watch(similarSongsProvider(music));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:koyze/core/music_source/platform/platform_api_catalog.dart';
 import 'package:koyze/core/music_source/platform/platform_api_config.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 
@@ -82,6 +81,63 @@ void main() {
       expect(roundTrip.toJson(), api.toJson());
     });
 
+    test('逐行歌词声明可以导出并再次导入', () {
+      final api = parsePlatformApiMap(
+        _sample(
+          calls: [
+            _searchCall(),
+            {
+              'id': 'lyric',
+              'label': '歌词',
+              'method': 'GET',
+              'url': '/lyric',
+              'query': {'id': '{songmid|digits}'},
+              'response': {
+                'listPath': 'data.lrclist',
+                'lyricLines': {
+                  'path': 'data.lrclist',
+                  'time': 'time',
+                  'text': 'lineLyric',
+                  'timeUnit': 'seconds',
+                },
+              },
+            },
+          ],
+        ),
+      );
+
+      final lines = api.call('lyric')!.response!.lyricLines!;
+      expect(lines.path, 'data.lrclist');
+      expect(lines.time, 'time');
+      expect(lines.text, 'lineLyric');
+      expect(lines.timeUnit, 'seconds');
+
+      final roundTrip = parsePlatformApiJson(api.toPrettyJson());
+      expect(roundTrip.toJson(), api.toJson());
+    });
+
+    test('逐行歌词缺少 time 或 text 时拒绝导入', () {
+      expect(
+        () => parsePlatformApiMap(
+          _sample(
+            calls: [
+              _searchCall(),
+              {
+                'id': 'lyric',
+                'method': 'GET',
+                'url': '/lyric',
+                'response': {
+                  'listPath': 'data.lrclist',
+                  'lyricLines': {'path': 'data.lrclist', 'text': 'lineLyric'},
+                },
+              },
+            ],
+          ),
+        ),
+        throwsA(isA<PlatformApiImportException>()),
+      );
+    });
+
     test('兼容带外壳的导入文件', () {
       final api = parsePlatformApiMap({
         'format': 'koyze-platform',
@@ -158,7 +214,7 @@ void main() {
           isA<PlatformApiImportException>().having(
             (error) => error.message,
             'message',
-            contains('明文'),
+            contains('bodyEncoding'),
           ),
         ),
       );
@@ -520,74 +576,16 @@ void main() {
     });
   });
 
-  group('内置平台替换', () {
-    test('允许内置 id，并放开加密、字节响应与签名路径', () {
-      final api = parsePlatformApiMap({
-        'platform': 'wy',
-        'name': '网易云',
-        'shortName': '网易',
-        'calls': [
-          {
-            'id': 'search',
-            'label': '搜索',
-            'method': 'POST',
-            'url': 'https://interface.music.163.com/eapi/batch',
-            'bodyEncoding': 'eapi',
-            'signPath': 'search',
-            'body': {'e_r': true},
-          },
-          {
-            'id': 'lyric',
-            'label': '歌词',
-            'method': 'GET',
-            'url': 'https://interface.music.163.com/eapi/song/lyric/v1',
-            'responseType': 'bytes',
-          },
-        ],
-      }, mode: PlatformApiParseMode.builtInReplacement);
-
-      expect(api.platformId, 'wy');
-      expect(api.call('search')!.bodyEncoding, PlatformApiBodyEncoding.eapi);
-      expect(api.call('search')!.signPath, 'search');
-      expect(api.call('lyric')!.responseType, PlatformApiResponseType.bytes);
-    });
-
-    test('替换模式不强制响应映射，但仍然要求 search', () {
-      final api = parsePlatformApiMap({
-        'platform': 'kg',
-        'name': '酷狗',
-        'calls': [
-          {
-            'id': 'search',
-            'label': '搜索',
-            'method': 'GET',
-            'url': 'https://songsearch.kugou.com/song_search_v2',
-            'query': {'keyword': '{keyword}'},
-          },
-        ],
-      }, mode: PlatformApiParseMode.builtInReplacement);
-      expect(api.call('search')!.response, isNull);
-
-      expect(
-        () => parsePlatformApiMap({
-          'platform': 'kg',
-          'name': '酷狗',
-          'calls': [
-            {
-              'id': 'album',
-              'label': '专辑',
-              'url': 'https://mobiles.kugou.com/api/v3/album/song',
-            },
-          ],
-        }, mode: PlatformApiParseMode.builtInReplacement),
-        throwsA(
-          isA<PlatformApiImportException>().having(
-            (error) => error.message,
-            'message',
-            contains('search'),
-          ),
-        ),
-      );
+  group('导入配置的统一校验', () {
+    test('所有平台都需要可解析的搜索响应', () {
+      final call = _searchCall()..remove('response');
+      for (final id in ['demo', 'tx', 'kw', 'wy', 'kg']) {
+        expect(
+          () => parsePlatformApiMap(_sample(id: id, calls: [call])),
+          throwsA(isA<PlatformApiImportException>()),
+          reason: id,
+        );
+      }
     });
 
     test('虚拟来源 id 仍被拒绝，音乐平台 id 一律开放', () {
@@ -601,14 +599,11 @@ void main() {
           ),
         ),
       );
-      expect(parsePlatformApiMap(_sample(id: 'tx')).platformId, 'tx');
-      expect(
-        parsePlatformApiMap(
-          _sample(id: 'tx'),
-          mode: PlatformApiParseMode.builtInReplacement,
-        ).platformId,
-        'tx',
-      );
+      for (final id in ['tx', 'kw', 'wy', 'kg', 'qishui']) {
+        final api = parsePlatformApiMap(_sample(id: id));
+        expect(api.platformId, id);
+        expect(parsePlatformApiJson(api.toPrettyJson()).toJson(), api.toJson());
+      }
     });
 
     test('peekPlatformApiId 兼容外层包裹，坏 JSON 返回 null', () {
@@ -635,15 +630,6 @@ void main() {
       expect(api.platformId, 'migu');
     });
 
-    test('四家内置配置导出来还能作为替换重新导入', () {
-      for (final api in builtInPlatformApis) {
-        final round = parsePlatformApiMap(
-          api.toJson(),
-          mode: PlatformApiParseMode.builtInReplacement,
-        );
-        expect(round.toJson(), api.toJson(), reason: api.platformId);
-      }
-    });
   });
 
   group('歌单与封面规则', () {
