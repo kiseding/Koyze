@@ -16,6 +16,7 @@ import '../../../core/audio/replay_gain.dart';
 import '../../local_music/presentation/local_music_provider.dart';
 import '../../settings/presentation/settings_provider.dart';
 import '../../playlist/presentation/playlist_provider.dart';
+import '../../search/presentation/search_provider.dart';
 import '../../sync/presentation/sync_phase1_provider.dart';
 import '../domain/music_item.dart';
 import '../domain/playback_session.dart';
@@ -132,7 +133,10 @@ final audioEnhancementBindingProvider = Provider<void>((ref) {
     }
   }
 
-  ref.listen<AudioEnhancementSettings>(audioEnhancementProvider, (_, _) => apply());
+  ref.listen<AudioEnhancementSettings>(
+    audioEnhancementProvider,
+    (_, _) => apply(),
+  );
   apply();
 });
 
@@ -177,12 +181,28 @@ final replayGainBindingProvider = Provider<void>((ref) {
 });
 
 final playerServiceProvider = Provider<PlayerService>((ref) {
-  return PlayerService(
+  // 取封面走同一个源服务：搜索接口不给封面时（网易只回 picId、酷狗给的是
+  // 带 {size} 的模板），锁屏和播放页会一直是空图。
+  //
+  // 这里必须惰性转发，不能 `ref.read` 之后把 `sources.resolveArtwork` 存起来：
+  // 源服务会随导入平台变化重建，旧实例连带它的 Dio 一起关闭。存下来的闭包
+  // 之后每次调用都打在一个已关闭的客户端上，封面于是永远补不到——日志里
+  // 看到的「Dio can't establish a new connection after it was closed」就是它。
+  final service = PlayerService(
+    artworkResolver: (song) =>
+        ref.read(musicSourceServiceProvider).resolveArtwork(song),
     isDisliked: (song) async {
       final ratings = await ref.read(ratingServiceProvider).store.load();
       return ratings[song.identityKey] == PlayerService.dislikedRating;
     },
   );
+  // 平台配置换过之后，队列里已经算好的封面地址可能失效了（配置里后来才补
+  // 上的 CDN 规则、或算地址时用的服务实例已经重建）。这里按新配置补一次，
+  // 否则用户得重启应用重新入队才看得到封面。
+  ref.listen(musicSourceServiceProvider, (_, _) {
+    unawaited(service.refreshQueueArtwork());
+  });
+  return service;
 });
 
 final playbackSessionStoreProvider = Provider<PlaybackSessionStore>((ref) {
@@ -1062,7 +1082,10 @@ class ScrubCoordinator {
       return;
     }
     if (generation != _generation) {
-      ohosLog('KoyzeSeek', 'scrub finish superseded=$generation by=$_generation');
+      ohosLog(
+        'KoyzeSeek',
+        'scrub finish superseded=$generation by=$_generation',
+      );
       // 已被后来者取代：按它自己的意图收尾，不要替它决定「恢复播放」。
       await _releaseTransaction(
         transaction,
@@ -1078,18 +1101,24 @@ class ScrubCoordinator {
         ohosLog(
           'KoyzeSeek',
           'scrub lost ownership '
-          'source=${transaction.sourceGeneration}/${_playback.sourceGeneration} '
-          'intent=${transaction.userIntentGeneration}/${_playback.userIntentGeneration}',
+              'source=${transaction.sourceGeneration}/${_playback.sourceGeneration} '
+              'intent=${transaction.userIntentGeneration}/${_playback.userIntentGeneration}',
         );
         return;
       }
       ohosLog('KoyzeSeek', 'scrub dispatch generation=$generation');
       confirmed = await _playback
           .seekConfirmed(position)
-          .timeout(seekBudget, onTimeout: () {
-            ohosLog('KoyzeSeek', 'scrub seek timed out generation=$generation');
-            return null;
-          });
+          .timeout(
+            seekBudget,
+            onTimeout: () {
+              ohosLog(
+                'KoyzeSeek',
+                'scrub seek timed out generation=$generation',
+              );
+              return null;
+            },
+          );
       if (generation != _generation) return;
     } finally {
       // 解冻放在释放之前：`_releaseTransaction` 同样是「等引擎回话」，

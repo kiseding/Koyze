@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/music_source_service.dart';
+import '../../../core/music_source/platform/search_suggestion.dart';
 import '../../../core/state/buildless_notifier.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../player/domain/music_item.dart';
@@ -9,7 +10,6 @@ import '../../custom_source/presentation/custom_source_provider.dart';
 import '../../local_music/presentation/local_music_provider.dart';
 import '../../local_music/presentation/scrape_provider.dart';
 import '../../settings/presentation/imported_platform_provider.dart';
-import '../../settings/presentation/platform_override_provider.dart';
 import '../../settings/presentation/settings_provider.dart';
 import '../../playlist/presentation/playlist_provider.dart';
 import '../../nas/domain/nas_kind.dart';
@@ -19,19 +19,14 @@ import '../../source_check/presentation/source_check_provider.dart';
 import '../../subsonic/presentation/subsonic_provider.dart';
 import '../domain/local_song_search.dart';
 import '../../../core/logging/app_log.dart';
-import '../../../core/music_source/platform/built_in_source_manager.dart';
-import '../../../core/music_source/platform/configured_platform.dart';
-import '../../../core/music_source/platform/platform_api_override_store.dart';
-import '../../../core/music_source/platform/tx_source.dart';
+import '../../../core/music_source/platform/platform_manager.dart';
 
 final musicSourceServiceProvider = Provider<MusicSourceService>((ref) {
   final customSourceService = ref.watch(customSourceServiceProvider);
   final subsonicService = ref.watch(subsonicServiceProvider);
-  // 导入的平台与内置平台一样，都是元数据源。导入/删除后这个 Provider 会
-  // 重建，搜索立刻看到新的平台集合。
+  // 平台集合完全来自用户导入的配置。导入/删除后这个 Provider 会重建，
+  // 搜索立刻看到新的平台集合。
   final importedPlatforms = ref.watch(importedPlatformsProvider);
-  // 酷狗的本地补丁会改变地址与名称；保存后同样重建，避免继续用旧配置。
-  ref.watch(platformApiOverridesProvider);
   final nasServices = {
     for (final kind in NasKind.values)
       kind: ref.watch(nasServiceProvider(kind)),
@@ -41,12 +36,8 @@ final musicSourceServiceProvider = Provider<MusicSourceService>((ref) {
     sourceCheckPolicy: ref.watch(sourceCheckPolicyProvider),
     subsonicService: subsonicService,
     nasServices: nasServices,
-    builtInSources: BuiltInSourceManager(
-      platforms: [
-        ...BuiltInSourceManager.builtInPlatforms(),
-        for (final imported in importedPlatforms)
-          ConfiguredPlatform(api: imported.api),
-      ],
+    platformManager: PlatformManager.fromApis(
+      [for (final imported in importedPlatforms) imported.api],
     ),
   );
   ref.onDispose(service.dispose);
@@ -64,15 +55,10 @@ class SearchSourceItem {
 // 搜索下拉 / 设置「默认搜索平台」共用这份列表。
 // 所有自建音乐服务器对外只有一条 NAS，未连接时搜索会回退到全网。
 final allSearchSourcesProvider = Provider<List<SearchSourceItem>>((ref) {
+  // 搜索来源完全由用户导入的平台配置决定，这里不认识任何具体平台名。
   final imported = ref.watch(importedPlatformsProvider);
-  // 酷狗改名后，搜索来源胶囊与默认平台选择器要跟着换文案。
-  ref.watch(platformApiOverridesProvider);
   return [
     SearchSourceItem(id: 'all', name: '全网'),
-    SearchSourceItem(id: 'tx', name: builtInPlatformShortName('tx') ?? 'QQ'),
-    SearchSourceItem(id: 'kw', name: builtInPlatformShortName('kw') ?? '酷我'),
-    SearchSourceItem(id: 'wy', name: builtInPlatformShortName('wy') ?? '网易'),
-    SearchSourceItem(id: 'kg', name: builtInPlatformShortName('kg') ?? '酷狗'),
     for (final platform in imported)
       SearchSourceItem(
         id: platform.id,
@@ -84,6 +70,15 @@ final allSearchSourcesProvider = Provider<List<SearchSourceItem>>((ref) {
     SearchSourceItem(id: 'favorites', name: '收藏'),
     SearchSourceItem(id: 'subsonic', name: 'NAS'),
   ];
+});
+
+/// 用户导入的真实平台 id 集合（虚拟来源如全网/本地/收藏不在内）。
+/// 搜索建议只在这些平台上展示，避免对虚拟来源发无意义的请求。
+final importedSourceIdsProvider = Provider<Set<String>>((ref) {
+  return {
+    for (final platform in ref.watch(importedPlatformsProvider))
+      platform.id,
+  };
 });
 
 final searchQueryProvider = StateProvider<String>((ref) => '');
@@ -122,9 +117,10 @@ class SearchSuggestionsNotifier extends BuildlessNotifier<SearchSuggestionsState
   @override
   SearchSuggestionsState build() {
     _load ??= (query, sourceId) async {
-      if (sourceId != 'tx') return const [];
-      final source = ref.read(musicSourceServiceProvider).builtInSources.get('tx');
-      return source is TxSource ? source.searchSuggestions(query) : const [];
+      // 对任意已注册（用户导入）的平台取建议，不认识具体平台名。
+      final source = ref.read(musicSourceServiceProvider).platformManager.get(sourceId);
+      if (source == null) return const [];
+      return source.searchSuggestions(query);
     };
     _readSelectedSource ??= () => ref.read(selectedSourceIdProvider);
     ref.listen<String>(selectedSourceIdProvider, (previous, next) {
@@ -141,7 +137,7 @@ class SearchSuggestionsNotifier extends BuildlessNotifier<SearchSuggestionsState
     final query = rawQuery.trim();
     final generation = ++_generation;
     final sourceId = _readSelectedSource?.call() ?? '';
-    if (query.isEmpty || sourceId != 'tx') {
+    if (query.isEmpty) {
       publish(SearchSuggestionsState(query: query, sourceId: sourceId));
       return;
     }
@@ -229,7 +225,7 @@ class LastSearchSourceNotifier extends Notifier<String> {
   }
 }
 
-// 默认腾讯；设置页可改 defaultSearchPlatform 并同步到此。
+// 默认来源取设置里的 defaultSearchPlatform；未知或已下线的平台归一到「全网」。
 // 未连接 NAS 时不能停在 subsonic，否则搜索会打空源。
 final selectedSourceIdProvider = StateProvider<String>((ref) {
   void fallbackIfNasGone(bool connected) {
@@ -347,7 +343,17 @@ class SearchNotifier extends BuildlessNotifier<SearchState> {
 
   @override
   SearchState build() {
-    if (_loadOverride == null) _load = _defaultSearchLoader(ref);
+    if (_loadOverride == null) {
+      _load = _defaultSearchLoader(ref);
+      ref.listen(importedPlatformsProvider, (previous, next) {
+        if (value.query.isEmpty || !mounted) return;
+        final source = _readSelectedSource();
+        final changed = source == 'all' ||
+            previous?.any((item) => item.id == source && !next.contains(item)) == true ||
+            next.any((item) => item.id == source && previous?.contains(item) != true);
+        if (changed) unawaited(search(value.query));
+      });
+    }
     if (_readSelectedSourceOverride == null) {
       _readSelectedSource = () => ref.read(selectedSourceIdProvider);
     }
@@ -463,7 +469,6 @@ final localSongSearchCacheProvider = Provider<LocalSongSearchCache>(
 );
 
 SearchLoader _defaultSearchLoader(Ref ref) {
-  final service = ref.watch(musicSourceServiceProvider);
   final searchCache = ref.watch(localSongSearchCacheProvider);
   return (query, sourceId, page) async {
     if (sourceId == 'local' || sourceId == 'favorites') {
@@ -478,6 +483,7 @@ SearchLoader _defaultSearchLoader(Ref ref) {
       if (start >= matches.length) return const [];
       return matches.skip(start).take(20).toList();
     }
+    final service = ref.read(musicSourceServiceProvider);
     if (sourceId == 'subsonic' || nasKindIds.contains(sourceId)) {
       return _searchConnectedNas(ref, query, page, service);
     }
@@ -669,45 +675,9 @@ class SearchHistoryNotifier extends BuildlessNotifier<List<String>> {
   }
 }
 
-// 热搜词（从酷我获取）
+// 热搜词。应用不内置任何平台，固定给一组默认热词；
+// 需要在线热搜时由后续接入的导入平台配置自行提供。
 final hotSearchProvider = FutureProvider<List<String>>((ref) async {
-  final musicSourceService = ref.watch(musicSourceServiceProvider);
-  final builtIn = musicSourceService.builtInSources;
-  final kwSource = builtIn.get('kw');
-  if (kwSource == null) return _defaultHotSearch;
-  try {
-    final dio = kwSource.createDioForService();
-    final response = await dio.get(
-      'https://search.kuwo.cn/r.s',
-      queryParameters: {
-        'client': 'kt',
-        'rn': '20',
-        'pn': '0',
-        'type': 'bang',
-        'data': 'content',
-        'show_copyright_off': '0',
-        'isbang': '1',
-        'bangid': '93',
-      },
-    );
-    final data = response.data;
-    if (data is Map) {
-      final list = data['musiclist'] as List?;
-      if (list != null) {
-        return list
-            .take(20)
-            .map((item) => (item as Map)['SONGNAME'] as String? ?? '')
-            .where((s) => s.isNotEmpty)
-            .toList();
-      }
-    }
-  } catch (error) {
-    AppLog.instance.record(
-      'search.hot',
-      'loading hot search terms failed, using defaults: $error',
-      level: AppLogLevel.info,
-    );
-  }
   return _defaultHotSearch;
 });
 

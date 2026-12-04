@@ -164,6 +164,7 @@ class SourceCheckReport {
     required this.perPlatform,
     required this.testedAt,
     this.skippedPlatforms = const <String>[],
+    this.scriptFailed = false,
   });
 
   final String sourceId;
@@ -173,6 +174,10 @@ class SourceCheckReport {
 
   /// 脚本声明了、但没有样本曲因此没测的平台。
   final List<String> skippedPlatforms;
+
+  /// 脚本本身没能加载（语法错误、缺少必要接口）。这种情况一个平台都测不了，
+  /// 界面上要和「没样本曲」区分开，否则用户只会看到检测毫无反应。
+  final bool scriptFailed;
 
   SourceCheckPlatformReport? forPlatform(String platform) =>
       perPlatform[platform];
@@ -185,6 +190,7 @@ class SourceCheckReport {
     'sourceName': sourceName,
     'testedAt': testedAt.toIso8601String(),
     if (skippedPlatforms.isNotEmpty) 'skippedPlatforms': skippedPlatforms,
+    if (scriptFailed) 'scriptFailed': true,
     'perPlatform': perPlatform.map(
       (key, value) => MapEntry(key, value.toJson()),
     ),
@@ -213,6 +219,7 @@ class SourceCheckReport {
       skippedPlatforms: skipped is List
           ? skipped.map((value) => value.toString()).toList(growable: false)
           : const <String>[],
+      scriptFailed: json['scriptFailed'] == true,
     );
   }
 }

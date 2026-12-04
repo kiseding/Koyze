@@ -110,6 +110,59 @@ void main() {
       expect(request.query['label'], 'p2');
     });
 
+    test('digits 过滤器只取数字部分', () {
+      final request = _api(
+        _call(
+          query: {
+            'musicId': '{songmid|digits}',
+            'label': 'id-{songmid | digits}',
+            'plain': '{songmid}',
+          },
+        ),
+      ).resolve('search', {'songmid': 'MUSIC_118990'});
+
+      expect(request.query['musicId'], '118990');
+      expect(request.query['label'], 'id-118990');
+      expect(request.query['plain'], 'MUSIC_118990');
+    });
+
+    test('int 过滤器把字符串转成 JSON 数字', () {
+      final request = _api(
+        _call(
+          query: {'topid': '{rankId|int}', 'plain': '{rankId}'},
+        ),
+      ).resolve('search', {'rankId': '26'});
+
+      expect(request.query['topid'], 26);
+      expect(request.query['plain'], '26');
+    });
+
+    test('int 过滤器保留已经是整数的值', () {
+      final request = _api(
+        _call(query: {'topid': '{rankId|int}'}),
+      ).resolve('search', {'rankId': 62});
+
+      expect(request.query['topid'], 62);
+    });
+
+    test('int 过滤器遇到非数字时抛错', () {
+      expect(
+        () => _api(
+          _call(query: {'topid': '{rankId|int}'}),
+        ).resolve('search', {'rankId': 'abc'}),
+        throwsArgumentError,
+      );
+    });
+
+    test('digits 过滤器取不到数字时抛错', () {
+      expect(
+        () => _api(
+          _call(query: {'musicId': '{songmid|digits}'}),
+        ).resolve('search', {'songmid': 'MUSIC_'}),
+        throwsArgumentError,
+      );
+    });
+
     test('缺值时抛错，不会把占位符原样发出去', () {
       expect(
         () => _api(_call(query: {'q': '{keyword}'})).resolve('search', {}),

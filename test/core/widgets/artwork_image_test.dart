@@ -4,12 +4,92 @@ import 'dart:typed_data';
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
+import 'package:koyze/core/music_source/platform/platform_api_config.dart';
 import 'package:koyze/core/widgets/artwork_image.dart';
 
 void main() {
   const neteaseUrl =
       'https://p1.music.126.net/F0fTkmBTVykCa2o7Vgu1rQ==/109951173569626660.jpg';
   const qqUrl = 'https://y.gtimg.cn/music/photo_new/T002R300x300M000abc.jpg';
+
+  // 请求头与封面尺寸都写在平台配置里：这里先按用户导入的配置注册两家，
+  // 断言的是「配置生效」，而不是代码里认识某家 CDN。
+  ImportedPlatform platform({
+    required String id,
+    required String referer,
+    required String userAgent,
+    required List<String> hosts,
+    List<PlatformApiArtworkRule> upgrades = const [],
+    List<PlatformApiArtworkRule> fallbacks = const [],
+  }) => ImportedPlatform(
+    api: PlatformApi(
+      platformId: id,
+      name: id,
+      shortName: id,
+      baseUrl: referer,
+      userAgent: userAgent,
+      referer: referer,
+      calls: const [],
+      artwork: hosts.isEmpty
+          ? null
+          : PlatformApiArtwork(
+              hosts: hosts,
+              upgrades: upgrades,
+              fallbacks: fallbacks,
+            ),
+    ),
+    importedAt: DateTime(2026),
+  );
+
+  setUp(() {
+    ImportedPlatformRegistry.hydrate([
+      platform(
+        id: 'tx',
+        referer: 'https://y.qq.com/',
+        userAgent: 'QQMusic/1.0',
+        hosts: ['gtimg.cn'],
+        upgrades: [
+          PlatformApiArtworkRule(
+            pattern: 'R(?:300x300|500x500)',
+            replace: 'R1000x1000',
+          ),
+        ],
+        fallbacks: [
+          PlatformApiArtworkRule(
+            pattern: 'R(?:1000x1000|800x800)',
+            replace: 'R500x500',
+          ),
+        ],
+      ),
+      platform(
+        id: 'wy',
+        referer: 'https://music.163.com/',
+        userAgent: 'Mozilla/5.0 (Macintosh) NeteaseMusic',
+        hosts: ['126.net'],
+        upgrades: [
+          PlatformApiArtworkRule(pattern: r'(\?.*)?$', replace: '?param=1000y1000'),
+        ],
+        fallbacks: [
+          PlatformApiArtworkRule(pattern: r'(\?.*)?$', replace: '?param=500y500'),
+          PlatformApiArtworkRule(pattern: r'\?.*$', replace: ''),
+        ],
+      ),
+      platform(
+        id: 'kw',
+        referer: 'https://www.kuwo.cn/',
+        userAgent: 'Mozilla/5.0 (Linux) KuwoMusic',
+        hosts: ['kuwo.cn'],
+        upgrades: [PlatformApiArtworkRule(pattern: '/120/', replace: '/500/')],
+        fallbacks: [
+          PlatformApiArtworkRule(pattern: '/500/', replace: '/300/'),
+          PlatformApiArtworkRule(pattern: '/500/', replace: '/120/'),
+        ],
+      ),
+    ]);
+  });
+
+  tearDown(ImportedPlatformRegistry.clearForTesting);
 
   test('artwork provider normalizes dynamic HTTP URLs', () {
     const image = ArtworkNetworkImage('http://images.example.com/cover.jpg');
@@ -134,7 +214,8 @@ void main() {
     expect(client.closeCalls, 1);
   });
 
-  test('QQ 1000px artwork falls back to the 500px CDN rendition', () {
+  test('artwork fallbacks follow the configured rendition rules', () {
+    // 1000 命中降级规则，退到 500。
     expect(
       artworkFallbackUrls(
         'https://y.gtimg.cn/music/photo_new/T002R1000x1000M000000MkMni19ClKG.jpg',
@@ -143,11 +224,14 @@ void main() {
         'https://y.gtimg.cn/music/photo_new/T002R500x500M000000MkMni19ClKG.jpg',
       ],
     );
+    // 500 是升级规则里声明的起点，候选里只会出现更大的那版。
     expect(
       artworkFallbackUrls(
         'https://y.gtimg.cn/music/photo_new/T002R500x500M000000MkMni19ClKG.jpg',
       ),
-      isEmpty,
+      [
+        'https://y.gtimg.cn/music/photo_new/T002R1000x1000M000000MkMni19ClKG.jpg',
+      ],
     );
     expect(
       artworkFallbackUrls(

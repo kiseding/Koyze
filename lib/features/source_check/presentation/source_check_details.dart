@@ -2,7 +2,9 @@
 // Licensed under the Apache License, Version 2.0
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/koyze_modal.dart';
 import '../../../l10n/app_strings.dart';
@@ -31,7 +33,7 @@ Future<void> showSourceCheckDetails(
   );
 }
 
-class SourceCheckDetailsDialog extends StatelessWidget {
+class SourceCheckDetailsDialog extends ConsumerWidget {
   const SourceCheckDetailsDialog({
     super.key,
     required this.sourceName,
@@ -42,10 +44,12 @@ class SourceCheckDetailsDialog extends StatelessWidget {
   final SourceCheckReport report;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final s = S.of(context);
     final platforms = report.perPlatform.values.toList(growable: false);
     final skipped = report.skippedPlatforms;
+    // 平台名来自平台自己的配置：检测报告里只存 id，名字在这里查。
+    String nameOf(String id) => ImportedPlatformRegistry.displayName(id) ?? id;
 
     return KoyzeDialog(
       icon: const Icon(Icons.fact_check_outlined),
@@ -86,12 +90,13 @@ class SourceCheckDetailsDialog extends StatelessWidget {
             ),
           ),
           if (platforms.isNotEmpty) const SizedBox(height: 12),
-          for (final platform in platforms) _platformCard(context, platform),
+          for (final platform in platforms)
+            _platformCard(context, platform, nameOf),
           if (skipped.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(
               s.sourceCheckSkipped(
-                skipped.map(s.platformText).join(s.en ? ', ' : '、'),
+                skipped.map(nameOf).join(s.en ? ', ' : '、'),
               ),
               style: TextStyle(
                 fontSize: 11.5,
@@ -114,6 +119,7 @@ class SourceCheckDetailsDialog extends StatelessWidget {
   Widget _platformCard(
     BuildContext context,
     SourceCheckPlatformReport platform,
+    String Function(String) nameOf,
   ) {
     final results = platform.qualities.entries.toList(growable: false);
     final verdict = platform.anyOk
@@ -137,7 +143,7 @@ class SourceCheckDetailsDialog extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  S.of(context).platformText(platform.platform),
+                  nameOf(platform.platform),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

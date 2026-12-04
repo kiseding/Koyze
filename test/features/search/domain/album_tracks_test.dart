@@ -22,99 +22,51 @@ MusicItem _song({
 
 void main() {
   group('albumIdOf', () {
-    test('reads QQ albummid and drops the placeholder value', () {
+    test('returns the album id the platform mapping produced', () {
       expect(
         albumIdOf(
-          _song(
+          MusicItem(
+            id: 'a',
             name: 'a',
             singer: 's',
             album: 'x',
-            meta: {'albummid': '000MkMni19ClKG'},
+            source: 'tx',
+            platform: 'tx',
+            albumId: '000MkMni19ClKG',
           ),
         ),
         '000MkMni19ClKG',
       );
-      expect(
-        albumIdOf(
-          _song(name: 'a', singer: 's', album: 'x', meta: {'albummid': '空'}),
-        ),
-        '',
-      );
     });
 
-    test('reads the NetEase nested album id', () {
+    test('trims the album id and treats blank as absent', () {
       expect(
         albumIdOf(
-          _song(
+          MusicItem(
+            id: 'a',
             name: 'a',
             singer: 's',
             album: 'x',
-            platform: 'wy',
-            meta: {
-              'al': {'id': 372081313, 'name': '叶惠美'},
-            },
-          ),
-        ),
-        '372081313',
-      );
-    });
-
-    test('reads KuGou AlbumID and album_id', () {
-      expect(
-        albumIdOf(
-          _song(
-            name: 'a',
-            singer: 's',
-            album: 'x',
-            platform: 'kg',
-            meta: {'AlbumID': 966846},
-          ),
-        ),
-        '966846',
-      );
-      expect(
-        albumIdOf(
-          _song(
-            name: 'a',
-            singer: 's',
-            album: 'x',
-            platform: 'kg',
-            meta: {'album_id': '966846'},
-          ),
-        ),
-        '966846',
-      );
-    });
-
-    test('reads Kuwo ALBUMID', () {
-      expect(
-        albumIdOf(
-          _song(
-            name: 'a',
-            singer: 's',
-            album: '叶惠美',
-            platform: 'kw',
-            meta: {'ALBUMID': '1293'},
+            source: 'tx',
+            platform: 'tx',
+            albumId: '  1293 ',
           ),
         ),
         '1293',
       );
-    });
-
-    test('returns empty for platforms without an album id', () {
       expect(
         albumIdOf(
-          _song(
+          MusicItem(
+            id: 'a',
             name: 'a',
             singer: 's',
             album: 'x',
+            source: 'local',
             platform: 'local',
-            meta: {'path': '/a.mp3'},
           ),
         ),
         '',
       );
-      expect(albumIdOf(_song(name: 'a', singer: 's', album: 'x')), '');
     });
   });
 

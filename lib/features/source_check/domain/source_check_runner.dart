@@ -44,17 +44,18 @@ class SourceCheckRunner {
   SourceCheckRunner({
     required this.service,
     MediaProbe? probe,
-    Map<String, SourceCheckSample>? samples,
+    this.samples = const {},
+    this.findSample,
     this.firstTimeout = const Duration(seconds: 8),
     this.retryTimeout = const Duration(seconds: 25),
     this.qualitiesPerPlatform = 2,
-  }) : probe = probe ?? HttpMediaProbe(),
-       samples = samples ?? sourceCheckSamples;
+  }) : probe = probe ?? HttpMediaProbe();
 
   /// 取链走的是应用真实的脚本执行链路，检测结果才有意义。
   final CustomSourceService service;
   final MediaProbe probe;
   final Map<String, SourceCheckSample> samples;
+  final Future<SourceCheckSample?> Function(String platform)? findSample;
   final Duration firstTimeout;
   final Duration retryTimeout;
   final int qualitiesPerPlatform;
@@ -62,7 +63,9 @@ class SourceCheckRunner {
   /// 样本曲时长对应的体积下限（约 64 kbps）。低于它基本是试听片段或人声提示音。
   static const int _minimumBytesPerSecond = 8000;
 
-  /// 测一个脚本。脚本加载失败或一个平台都没声明时返回 null。
+  /// 测一个脚本。脚本加载不起来时返回一份 `scriptFailed` 的报告；能加载但
+  /// 一个平台都没测到时，报告里只有 `skippedPlatforms`。两种情况都要落盘，
+  /// 否则界面无从解释这次检测为什么什么都没测。
   Future<SourceCheckReport?> runScript(
     CustomSource source, {
     bool Function()? isCancelled,
@@ -71,13 +74,27 @@ class SourceCheckRunner {
   }) async {
     final cancelled = isCancelled ?? () => false;
     final capabilities = await service.capabilitiesOf(source.id);
-    if (capabilities == null) return null;
+    // 脚本本身加载不起来时也要落一份报告：返回 null 会让界面停在「未检测」，
+    // 用户点了按钮、等了一会儿，看起来什么都没发生。
+    if (capabilities == null) {
+      return SourceCheckReport(
+        sourceId: source.id,
+        sourceName: source.name,
+        perPlatform: const {},
+        testedAt: DateTime.now(),
+        scriptFailed: true,
+      );
+    }
 
     final declared = capabilities.platformsFor('musicUrl');
-    final tested = declared.where(samples.containsKey).toList(growable: false);
-    final skipped = declared.where((p) => !samples.containsKey(p)).toList(
-      growable: false,
-    );
+    final resolvedSamples = <String, SourceCheckSample>{};
+    for (final platform in declared) {
+      if (cancelled()) return null;
+      final sample = samples[platform] ?? await findSample?.call(platform);
+      if (sample != null) resolvedSamples[platform] = sample;
+    }
+    final tested = resolvedSamples.keys;
+    final skipped = declared.where((id) => !resolvedSamples.containsKey(id)).toList(growable: false);
     if (tested.isEmpty) {
       return SourceCheckReport(
         sourceId: source.id,
@@ -118,7 +135,7 @@ class SourceCheckRunner {
 
     for (final platform in tested) {
       if (cancelled()) break;
-      final sample = samples[platform]!;
+      final sample = resolvedSamples[platform]!;
       final qualities = <String, SourceCheckResult>{};
       for (final quality in plan[platform]!) {
         if (cancelled()) break;

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/music_source/platform/built_in_source_manager.dart';
+import '../../../core/music_source/platform/platform_manager.dart';
 import '../../../core/network/network_gate.dart';
 import '../../../core/state/buildless_notifier.dart';
 import '../../../core/storage/storage_service.dart';
@@ -41,7 +41,7 @@ List<String> recommendationSearchPlatforms({
   required String? dominantPlatform,
   required List<String> availablePlatforms,
 }) {
-  const preferredFallback = ['kw', 'tx', 'wy', 'kg'];
+  // 收藏里最多的平台优先，其余按导入顺序补全；不预设任何具体平台。
   final result = <String>[];
   void add(String? platform) {
     if (platform == null || platform.isEmpty) return;
@@ -50,9 +50,6 @@ List<String> recommendationSearchPlatforms({
   }
 
   add(dominantPlatform);
-  for (final platform in preferredFallback) {
-    add(platform);
-  }
   for (final platform in availablePlatforms) {
     add(platform);
   }
@@ -330,7 +327,7 @@ Future<List<RecommendedSong>> computeRecommendations(Ref ref) async {
     ..sort(
       (a, b) => profile.artistWeights[b]!.compareTo(profile.artistWeights[a]!),
     );
-  final sourceManager = ref.read(builtInSourcesProvider);
+  final sourceManager = ref.read(platformManagerProvider);
   final platformIds = recommendationSearchPlatforms(
     dominantPlatform: _dominantPlatform(favorites),
     availablePlatforms: sourceManager.allIds,
@@ -415,7 +412,7 @@ List<String> tuningFocusQueries(String focus) {
 const int kRecommendationSearchConcurrency = 3;
 
 Future<void> collectRecommendationCandidates({
-  required BuiltInSourceManager manager,
+  required PlatformManager manager,
   required List<String> platformIds,
   required List<String> queries,
   required Map<String, MusicItem> into,

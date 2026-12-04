@@ -7,12 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/music_source/platform/imported_platform_store.dart';
-import '../../../core/music_source/platform/platform_api_catalog.dart';
 import '../../../core/music_source/platform/platform_api_config.dart';
 import '../../../core/music_source/platform/platform_api_import.dart';
 import '../../../core/music_source/platform/platform_api_import_source.dart';
 import '../../../core/music_source/platform/platform_api_install.dart';
-import '../../../core/music_source/platform/platform_api_override_store.dart';
 import '../../../core/platform/app_clipboard.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/platform_colors.dart';
@@ -26,24 +24,13 @@ import '../../../core/widgets/loading_widget.dart';
 import '../../../l10n/app_strings.dart';
 import '../../search/presentation/search_provider.dart';
 import 'imported_platform_provider.dart';
-import 'platform_override_provider.dart';
 import 'settings_provider.dart';
 
-/// 平台接口一览。
-///
-/// 四个内置平台把地址、参数、请求头写在各自的 Source 里时，想回答
-/// 「酷我榜单是怎么调的」「网易歌词要哪些参数」只能翻代码。这一页把接口
-/// 配置直接摊开：按平台切换，逐条展开看请求、示例、参数、请求头、响应字段
-/// 与实现备注，并能把单条接口或整份配置复制成 JSON。
-///
-/// 四个内置平台都能在应用内编辑：名称、方法、地址、参数、请求体、请求头与
-/// 超时都能改，改动以补丁形式保存在本地。从文件或链接导入一份 `platform`
-/// 为内置 id 的配置则整份替换请求配置——两条入口走同一条安装规则，
-/// 响应解析仍走各自的 Source。导入的平台可以整份删除，也可以重新导入来更新。
+/// 查看、编辑、替换或删除用户导入的平台配置。
 class PlatformApiScreen extends ConsumerStatefulWidget {
   const PlatformApiScreen({super.key, this.apis});
 
-  /// 测试可以传入固定集合；正常运行时为 null，页面同时展示内置与导入平台。
+  /// 测试可以传入固定集合；正常运行时读取导入平台注册表。
   final List<PlatformApi>? apis;
 
   @override
@@ -57,10 +44,8 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
   List<PlatformApi> _apisOf(List<ImportedPlatform> imported) {
     final injected = widget.apis;
     if (injected != null) return injected;
-    return [
-      ...effectiveBuiltInPlatformApis(),
-      for (final item in imported) item.api,
-    ];
+    // 应用不内置任何平台，这里只列出用户导入的配置。
+    return [for (final item in imported) item.api];
   }
 
   PlatformApi _currentOf(List<PlatformApi> apis) {
@@ -89,38 +74,35 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     );
   }
 
-  /// 内置 id 的配置整份替换请求配置，其它 id 走导入平台。
-  Future<PlatformApiInstallResult> _install(
+  /// 一份配置可以只带一个平台，也可以带一包平台。
+  Future<PlatformApiInstallBundle> _install(
     String json, {
     required String source,
     String origin = '',
     String? expectedPlatformId,
   }) {
-    return installPlatformApiJson(
+    return installPlatformApisJson(
       json,
       importedStore: ref.read(importedPlatformStoreProvider),
-      overrideStore: ref.read(platformApiOverrideStoreProvider),
       source: source,
       origin: origin,
       expectedPlatformId: expectedPlatformId,
     );
   }
 
-  void _afterInstall(PlatformApiInstallResult result) {
+  void _afterInstall(PlatformApiInstallBundle bundle) {
     final s = S.of(context);
-    // 安装流程直接写注册表，这里把两份状态同步给界面与搜索服务。
-    ref.read(importedPlatformsProvider.notifier).reload();
-    ref.read(platformApiOverridesProvider.notifier).reload();
     setState(() {
-      _selectedId = result.platformId;
+      _selectedId = bundle.last.platformId;
       _expanded.clear();
     });
+    final item = bundle.last;
     showAppNotification(
-      result.replacedBuiltIn
-          ? s.platformApiImportReplaced(result.name)
-          : result.replaced
-          ? s.platformApiImportUpdated(result.name)
-          : s.platformApiImportOk(result.name),
+      !bundle.isSingle
+          ? s.platformApiImportMany(bundle.count)
+          : item.replaced
+          ? s.platformApiImportUpdated(item.name)
+          : s.platformApiImportOk(item.name),
       type: AppNotificationType.success,
     );
   }
@@ -131,18 +113,55 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     final imported = widget.apis == null
         ? ref.watch(importedPlatformsProvider)
         : const <ImportedPlatform>[];
-    // 酷狗的补丁保存后要立即反映到名称与接口列表上。
-    if (widget.apis == null) ref.watch(platformApiOverridesProvider);
     final apis = _apisOf(imported);
+    if (apis.isEmpty) {
+      // 零内置：用户还没导入任何平台配置。给出空状态和导入入口。
+      return Scaffold(
+        backgroundColor: AppColors.scaffold(context),
+        appBar: KoyzePageAppBar(title: s.platformApis, centerTitle: false),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.extension_off_outlined, size: 48),
+                const SizedBox(height: 16),
+                Text(
+                  s.en ? 'No platform imported' : '还没有导入平台',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  s.en
+                      ? 'Import a platform API configuration to search and browse charts. One file can bundle several platforms.'
+                      : '导入平台接口配置后即可搜索与查看榜单，一份配置可带多个平台。',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+                if (widget.apis == null) ...[
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: _showImportSheet,
+                    icon: const Icon(Icons.add_rounded),
+                    label: Text(s.platformApiImport),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final api = _currentOf(apis);
     final importedEntry = _importedOf(imported, api.platformId);
-    final editable =
-        widget.apis == null &&
-        editableBuiltInPlatformIds.contains(api.platformId);
+    // 平台全部来自导入配置：每个平台都能用文件或链接重新导入同 id 的配置。
+    final editable = widget.apis == null && importedEntry != null;
     return Scaffold(
       backgroundColor: AppColors.scaffold(context),
       appBar: KoyzePageAppBar(
         title: s.platformApis,
+        centerTitle: false,
         actions: [
           IconButton(
             icon: const Icon(Icons.copy_all_rounded),
@@ -193,9 +212,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
             _PlatformSummary(
               api: api,
               imported: importedEntry,
-              modified: PlatformApiOverrideRegistry.contains(api.platformId),
-              replaced: builtInPlatformIsReplaced(api.platformId),
-              // 四个内置平台都能用文件或链接整份换掉自己的接口。
+              // 导入平台可用文件或链接整份换掉自己的接口。
               onReplace: editable ? () => _showImportSheet(target: api) : null,
             ),
             const SizedBox(height: 8),
@@ -237,15 +254,30 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
-                  child: Text(
-                    scoped
-                        ? s.platformApiReplaceTitle(target.name)
-                        : s.platformApiImport,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.onScaffold(sheetContext),
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        scoped
+                            ? s.platformApiReplaceTitle(target.name)
+                            : s.platformApiImport,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.onScaffold(sheetContext),
+                        ),
+                      ),
+                      if (!scoped) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          s.platformApiImportBundleHint,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 _ImportOption(
@@ -537,12 +569,11 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     try {
       await ref.read(importedPlatformsProvider.notifier).remove(entry.id);
       if (!mounted) return;
-      // 被删掉的平台可能正占着「默认搜索平台」或当前搜索来源。留着这个 id
-      // 会让下次搜索打到一个不存在的源，这里一并退回全网/QQ。
+      // 删除当前搜索来源后回到全网。
       if (ref.read(defaultSearchPlatformProvider) == entry.id) {
         await ref
             .read(defaultSearchPlatformProvider.notifier)
-            .setPlatform('tx');
+            .setPlatform('all');
       }
       if (ref.read(selectedSourceIdProvider) == entry.id) {
         ref.read(selectedSourceIdProvider.notifier).state = 'all';
@@ -584,7 +615,18 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
 
 PlatformApiRequest? _exampleOf(PlatformApi api, PlatformApiCall call) {
   try {
-    return api.resolve(call.id, platformApiSampleValues);
+    return api.resolve(call.id, const {
+      'keyword': 'Example',
+      'page': 1,
+      'pageIndex': 0,
+      'limit': 20,
+      'offset': 0,
+      'songId': '12345',
+      'songmid': '12345',
+      'albumId': '12345',
+      'playlistId': '12345',
+      'rankId': '12345',
+    });
   } catch (_) {
     // 新增接口还没登记示例值时，页面仍然可用，只是不显示示例。
     return null;
@@ -697,20 +739,10 @@ class _PlatformChip extends StatelessWidget {
 }
 
 class _PlatformSummary extends StatelessWidget {
-  const _PlatformSummary({
-    required this.api,
-    this.imported,
-    this.modified = false,
-    this.replaced = false,
-    this.onReplace,
-  });
+  const _PlatformSummary({required this.api, this.imported, this.onReplace});
 
   final PlatformApi api;
   final ImportedPlatform? imported;
-  final bool modified;
-  final bool replaced;
-
-  /// 内置平台才有：用文件或链接整份换掉这个平台的接口。
   final VoidCallback? onReplace;
 
   @override
@@ -746,13 +778,6 @@ class _PlatformSummary extends StatelessWidget {
                         if (imported != null) ...[
                           const SizedBox(width: 8),
                           _ImportedBadge(label: s.platformApiImported),
-                        ],
-                        if (replaced) ...[
-                          const SizedBox(width: 8),
-                          _ImportedBadge(label: s.platformApiEditReplaced),
-                        ] else if (modified) ...[
-                          const SizedBox(width: 8),
-                          _ImportedBadge(label: s.platformApiEditModified),
                         ],
                       ],
                     ),
@@ -1182,9 +1207,6 @@ class _CallDetails extends StatelessWidget {
       PlatformApiBodyEncoding.none => 'query',
       PlatformApiBodyEncoding.form => 'x-www-form-urlencoded',
       PlatformApiBodyEncoding.json => 'JSON',
-      PlatformApiBodyEncoding.eapi => 'eapi',
-      PlatformApiBodyEncoding.weapi => 'weapi',
-      PlatformApiBodyEncoding.wbd => 'wbd',
     };
   }
 }

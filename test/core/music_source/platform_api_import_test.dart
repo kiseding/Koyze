@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:koyze/core/music_source/platform/platform_api_catalog.dart';
 import 'package:koyze/core/music_source/platform/platform_api_config.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 
@@ -82,6 +81,63 @@ void main() {
       expect(roundTrip.toJson(), api.toJson());
     });
 
+    test('逐行歌词声明可以导出并再次导入', () {
+      final api = parsePlatformApiMap(
+        _sample(
+          calls: [
+            _searchCall(),
+            {
+              'id': 'lyric',
+              'label': '歌词',
+              'method': 'GET',
+              'url': '/lyric',
+              'query': {'id': '{songmid|digits}'},
+              'response': {
+                'listPath': 'data.lrclist',
+                'lyricLines': {
+                  'path': 'data.lrclist',
+                  'time': 'time',
+                  'text': 'lineLyric',
+                  'timeUnit': 'seconds',
+                },
+              },
+            },
+          ],
+        ),
+      );
+
+      final lines = api.call('lyric')!.response!.lyricLines!;
+      expect(lines.path, 'data.lrclist');
+      expect(lines.time, 'time');
+      expect(lines.text, 'lineLyric');
+      expect(lines.timeUnit, 'seconds');
+
+      final roundTrip = parsePlatformApiJson(api.toPrettyJson());
+      expect(roundTrip.toJson(), api.toJson());
+    });
+
+    test('逐行歌词缺少 time 或 text 时拒绝导入', () {
+      expect(
+        () => parsePlatformApiMap(
+          _sample(
+            calls: [
+              _searchCall(),
+              {
+                'id': 'lyric',
+                'method': 'GET',
+                'url': '/lyric',
+                'response': {
+                  'listPath': 'data.lrclist',
+                  'lyricLines': {'path': 'data.lrclist', 'text': 'lineLyric'},
+                },
+              },
+            ],
+          ),
+        ),
+        throwsA(isA<PlatformApiImportException>()),
+      );
+    });
+
     test('兼容带外壳的导入文件', () {
       final api = parsePlatformApiMap({
         'format': 'koyze-platform',
@@ -116,17 +172,8 @@ void main() {
       );
     });
 
-    test('内置平台 id 不能被导入覆盖', () {
-      expect(
-        () => parsePlatformApiMap(_sample(id: 'kg')),
-        throwsA(
-          isA<PlatformApiImportException>().having(
-            (error) => error.message,
-            'message',
-            contains('保留'),
-          ),
-        ),
-      );
+    test('曾被视为内置的平台 id 现在可作为普通 id 导入', () {
+      expect(parsePlatformApiMap(_sample(id: 'kg')).platformId, 'kg');
     });
 
     test('只接受 HTTPS', () {
@@ -167,7 +214,7 @@ void main() {
           isA<PlatformApiImportException>().having(
             (error) => error.message,
             'message',
-            contains('明文'),
+            contains('bodyEncoding'),
           ),
         ),
       );
@@ -529,92 +576,21 @@ void main() {
     });
   });
 
-  group('内置平台替换', () {
-    test('允许内置 id，并放开加密、字节响应与签名路径', () {
-      final api = parsePlatformApiMap({
-        'platform': 'wy',
-        'name': '网易云',
-        'shortName': '网易',
-        'calls': [
-          {
-            'id': 'search',
-            'label': '搜索',
-            'method': 'POST',
-            'url': 'https://interface.music.163.com/eapi/batch',
-            'bodyEncoding': 'eapi',
-            'signPath': 'search',
-            'body': {'e_r': true},
-          },
-          {
-            'id': 'lyric',
-            'label': '歌词',
-            'method': 'GET',
-            'url': 'https://interface.music.163.com/eapi/song/lyric/v1',
-            'responseType': 'bytes',
-          },
-        ],
-      }, mode: PlatformApiParseMode.builtInReplacement);
-
-      expect(api.platformId, 'wy');
-      expect(api.call('search')!.bodyEncoding, PlatformApiBodyEncoding.eapi);
-      expect(api.call('search')!.signPath, 'search');
-      expect(api.call('lyric')!.responseType, PlatformApiResponseType.bytes);
+  group('导入配置的统一校验', () {
+    test('所有平台都需要可解析的搜索响应', () {
+      final call = _searchCall()..remove('response');
+      for (final id in ['demo', 'tx', 'kw', 'wy', 'kg']) {
+        expect(
+          () => parsePlatformApiMap(_sample(id: id, calls: [call])),
+          throwsA(isA<PlatformApiImportException>()),
+          reason: id,
+        );
+      }
     });
 
-    test('替换模式不强制响应映射，但仍然要求 search', () {
-      final api = parsePlatformApiMap({
-        'platform': 'kg',
-        'name': '酷狗',
-        'calls': [
-          {
-            'id': 'search',
-            'label': '搜索',
-            'method': 'GET',
-            'url': 'https://songsearch.kugou.com/song_search_v2',
-            'query': {'keyword': '{keyword}'},
-          },
-        ],
-      }, mode: PlatformApiParseMode.builtInReplacement);
-      expect(api.call('search')!.response, isNull);
-
+    test('虚拟来源 id 仍被拒绝，音乐平台 id 一律开放', () {
       expect(
-        () => parsePlatformApiMap({
-          'platform': 'kg',
-          'name': '酷狗',
-          'calls': [
-            {
-              'id': 'album',
-              'label': '专辑',
-              'url': 'https://mobiles.kugou.com/api/v3/album/song',
-            },
-          ],
-        }, mode: PlatformApiParseMode.builtInReplacement),
-        throwsA(
-          isA<PlatformApiImportException>().having(
-            (error) => error.message,
-            'message',
-            contains('search'),
-          ),
-        ),
-      );
-    });
-
-    test('替换模式只认内置 id，默认模式仍拒绝内置 id', () {
-      expect(
-        () => parsePlatformApiMap(
-          _sample(id: 'migu'),
-          mode: PlatformApiParseMode.builtInReplacement,
-        ),
-        throwsA(
-          isA<PlatformApiImportException>().having(
-            (error) => error.message,
-            'message',
-            contains('内置平台'),
-          ),
-        ),
-      );
-      expect(
-        () => parsePlatformApiMap(_sample(id: 'tx')),
+        () => parsePlatformApiMap(_sample(id: 'all')),
         throwsA(
           isA<PlatformApiImportException>().having(
             (error) => error.message,
@@ -623,6 +599,11 @@ void main() {
           ),
         ),
       );
+      for (final id in ['tx', 'kw', 'wy', 'kg', 'qishui']) {
+        final api = parsePlatformApiMap(_sample(id: id));
+        expect(api.platformId, id);
+        expect(parsePlatformApiJson(api.toPrettyJson()).toJson(), api.toJson());
+      }
     });
 
     test('peekPlatformApiId 兼容外层包裹，坏 JSON 返回 null', () {
@@ -648,15 +629,277 @@ void main() {
       );
       expect(api.platformId, 'migu');
     });
+  });
 
-    test('四家内置配置导出来还能作为替换重新导入', () {
-      for (final api in builtInPlatformApis) {
-        final round = parsePlatformApiMap(
-          api.toJson(),
-          mode: PlatformApiParseMode.builtInReplacement,
-        );
-        expect(round.toJson(), api.toJson(), reason: api.platformId);
-      }
+  group('歌单与封面规则', () {
+    final calls = [
+      _searchCall(),
+      {
+        'id': 'songList',
+        'method': 'GET',
+        'url': 'https://api.example.com/playlist',
+        'query': {'pid': '{playlistId}'},
+        'response': {
+          'listPath': 'data.songs',
+          'fields': {'id': 'id', 'name': 'name'},
+        },
+      },
+      {
+        'id': 'songDetail',
+        'method': 'POST',
+        'url': 'https://api.example.com/song',
+        'bodyEncoding': 'form',
+        'body': {'c': '{c}'},
+        'response': {
+          'listPath': 'songs',
+          'fields': {'id': 'id', 'name': 'name'},
+        },
+      },
+    ];
+
+    Map<String, dynamic> sample({
+      Map<String, dynamic>? playlist,
+      Map<String, dynamic>? artwork,
+    }) {
+      final map = _sample(calls: calls);
+      if (playlist != null) map['playlist'] = playlist;
+      if (artwork != null) map['artwork'] = artwork;
+      return map;
+    }
+
+    test('解析完整歌单规则并原样导出', () {
+      final api = parsePlatformApiMap(
+        sample(
+          playlist: {
+            'links': [
+              {
+                'hosts': ['example.com'],
+                'idPatterns': [r'playlist/(\d+)'],
+                'followRedirect': true,
+              },
+            ],
+            'detail': 'songList',
+            'name': 'data.name',
+            'nameCall': 'songDetail',
+            'trackIds': 'data.trackIds[].id',
+            'batch': {
+              'call': 'songDetail',
+              'size': 50,
+              'idsParam': 'c',
+              'encode': 'json',
+              'itemTemplate': {'id': '{id}'},
+            },
+          },
+          artwork: {
+            'upgrades': [
+              {'pattern': r'/w\d+/', 'replace': '/w1000/'},
+            ],
+          },
+        ),
+      );
+
+      expect(api.playlist, isNotNull);
+      expect(api.playlist!.detail, 'songList');
+      expect(api.playlist!.links.single.followRedirect, isTrue);
+      expect(api.playlist!.batch!.size, 50);
+      expect(api.artwork!.upgrades.single.replace, '/w1000/');
+      // 导出的 JSON 能原样导回来：查看页复制出来的配置要能直接分享。
+      final round = parsePlatformApiMap(api.toJson());
+      expect(round.toJson(), api.toJson());
+    });
+
+    test('声明了 trackIds 却没给 batch 时报错', () {
+      expect(
+        () => parsePlatformApiMap(
+          sample(
+            playlist: {
+              'links': [
+                {
+                  'hosts': ['example.com'],
+                  'idPatterns': [r'p/(\d+)'],
+                },
+              ],
+              'detail': 'songList',
+              'trackIds': 'data.trackIds[].id',
+            },
+          ),
+        ),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('playlist.batch'),
+          ),
+        ),
+      );
+    });
+
+    test('batch 没有 trackIds 时报错，避免写了却没生效', () {
+      expect(
+        () => parsePlatformApiMap(
+          sample(
+            playlist: {
+              'links': [
+                {
+                  'hosts': ['example.com'],
+                  'idPatterns': [r'p/(\d+)'],
+                },
+              ],
+              'detail': 'songList',
+              'batch': {'call': 'songDetail'},
+            },
+          ),
+        ),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('trackIds'),
+          ),
+        ),
+      );
+    });
+
+    test('detail 指向不存在的接口时报错', () {
+      expect(
+        () => parsePlatformApiMap(
+          sample(
+            playlist: {
+              'links': [
+                {
+                  'hosts': ['example.com'],
+                  'idPatterns': [r'p/(\d+)'],
+                },
+              ],
+              'detail': 'nope',
+            },
+          ),
+        ),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('不存在'),
+          ),
+        ),
+      );
+    });
+
+    test('嵌套量词的正则会被拒绝', () {
+      expect(
+        () => parsePlatformApiMap(
+          sample(
+            playlist: {
+              'links': [
+                {
+                  'hosts': ['example.com'],
+                  'idPatterns': [r'playlist/(\d+)+'],
+                },
+              ],
+              'detail': 'songList',
+            },
+          ),
+        ),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('嵌套量词'),
+          ),
+        ),
+      );
+    });
+
+    test('artwork 规则为空数组时报错', () {
+      expect(
+        () => parsePlatformApiMap(sample(artwork: {'upgrades': []})),
+        throwsA(isA<PlatformApiImportException>()),
+      );
+    });
+  });
+
+  group('业务失败判定', () {
+    test('解析 failure 并原样导出', () {
+      final api = parsePlatformApiMap(
+        _sample(
+          calls: [
+            {
+              'id': 'search',
+              'label': '搜索',
+              'method': 'GET',
+              'url': 'https://api.example.com/search',
+              'query': {'q': '{keyword}'},
+              'response': {
+                'listPath': 'data.songs',
+                'fields': {'id': 'id', 'name': 'name'},
+                'failure': {
+                  'code': 'status_info.status_msg',
+                  'codes': ['ERR_RESOURCE_NOT_FOUND'],
+                },
+              },
+            },
+          ],
+        ),
+      );
+      final failure = api.call('search')!.response!.failure;
+      expect(failure, isNotNull);
+      expect(failure!.code, 'status_info.status_msg');
+      expect(failure.codes, ['ERR_RESOURCE_NOT_FOUND']);
+      expect(failure.toJson()['codes'], ['ERR_RESOURCE_NOT_FOUND']);
+    });
+
+    test('failure 缺 code 时报错', () {
+      expect(
+        () => parsePlatformApiMap(
+          _sample(
+            calls: [
+              {
+                'id': 'search',
+                'label': '搜索',
+                'method': 'GET',
+                'url': 'https://api.example.com/search',
+                'query': {'q': '{keyword}'},
+                'response': {
+                  'listPath': 'data.songs',
+                  'fields': {'id': 'id', 'name': 'name'},
+                  'failure': {
+                    'codes': ['ERR_X'],
+                  },
+                },
+              },
+            ],
+          ),
+        ),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('failure.code'),
+          ),
+        ),
+      );
+    });
+
+    test('codes 留空时「有值即失败」', () {
+      final api = parsePlatformApiMap(
+        _sample(
+          calls: [
+            {
+              'id': 'search',
+              'label': '搜索',
+              'method': 'GET',
+              'url': 'https://api.example.com/search',
+              'query': {'q': '{keyword}'},
+              'response': {
+                'listPath': 'data.songs',
+                'fields': {'id': 'id', 'name': 'name'},
+                'failure': {'code': 'errmsg'},
+              },
+            },
+          ],
+        ),
+      );
+      expect(api.call('search')!.response!.failure!.codes, isEmpty);
     });
   });
 }

@@ -73,11 +73,20 @@ function normalizeHeaders(input) {
 async function safeFetch(rawUrl, options = {}) {
   const timeout = Number(options.timeout) > 0 ? Number(options.timeout) : 15000
   let current = String(rawUrl)
+  const origin = new URL(current).origin
   for (let hop = 0; hop < 4; hop++) {
     const parsed = await assertPublicUrl(current)
+    const headers = normalizeHeaders(options.headers)
+    if (parsed.origin !== origin) {
+      for (const name of Object.keys(headers)) {
+        if (!['user-agent', 'accept', 'range', 'if-range', 'content-type'].includes(name.toLowerCase())) {
+          delete headers[name]
+        }
+      }
+    }
     const init = {
       method: options.method || 'GET',
-      headers: normalizeHeaders(options.headers),
+      headers,
       redirect: 'manual',
       signal: AbortSignal.timeout(timeout),
     }
@@ -85,7 +94,8 @@ async function safeFetch(rawUrl, options = {}) {
       init.body = options.body
     }
     const response = await fetch(current, init)
-    if (response.status >= 300 && response.status < 400 && response.headers.get('location')) {
+    if (options.followRedirects !== false && response.status >= 300 &&
+        response.status < 400 && response.headers.get('location')) {
       const next = new URL(response.headers.get('location'), current).toString()
       await response.arrayBuffer().catch(() => {})
       current = next

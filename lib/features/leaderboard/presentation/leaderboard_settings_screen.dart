@@ -101,6 +101,7 @@ class _LeaderboardSettingsViewState
         categoriesAsync.valueOrNull ?? const <LeaderboardCategory>[];
     final layout = ref.watch(leaderboardLayoutProvider);
     final data = _LeaderboardSettingsData.from(categories, layout);
+    final names = ref.watch(platformDisplayNamesProvider);
 
     if (categories.isEmpty) {
       final Widget status;
@@ -139,11 +140,12 @@ class _LeaderboardSettingsViewState
       ),
       child: _PlatformTabs(
         data: data,
+        names: names,
         selected: selected,
         onSelect: (platform) => setState(() => _platform = platform),
       ),
     );
-    final panel = _buildPlatformPanel(context, data, selected);
+    final panel = _buildPlatformPanel(context, data, selected, names);
 
     if (widget.scrollUnderAppBar) {
       return CustomScrollView(
@@ -188,6 +190,7 @@ class _LeaderboardSettingsViewState
     BuildContext context,
     _LeaderboardSettingsData data,
     String platform,
+    Map<String, String> names,
   ) {
     final charts = data.grouped[platform] ?? const <LeaderboardCategory>[];
     final platformHidden = data.isPlatformHidden(platform);
@@ -215,7 +218,7 @@ class _LeaderboardSettingsViewState
                 color: color.withValues(alpha: 0.13),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(_platformIcon(platform), color: color, size: 20),
+              child: Icon(Icons.library_music_rounded, color: color, size: 20),
             ),
             const SizedBox(width: 11),
             Expanded(
@@ -224,7 +227,7 @@ class _LeaderboardSettingsViewState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    S.of(context).platformName(platform),
+                    names[platform] ?? platform,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -263,7 +266,7 @@ class _LeaderboardSettingsViewState
                 child: Text(
                   S
                       .of(context)
-                      .hiddenUntil(S.of(context).platformName(platform)),
+                      .hiddenUntil(names[platform] ?? platform),
                   style: TextStyle(fontSize: 11.5, color: muted),
                 ),
               ),
@@ -343,11 +346,13 @@ class _LeaderboardSettingsViewState
 class _PlatformTabs extends StatelessWidget {
   const _PlatformTabs({
     required this.data,
+    required this.names,
     required this.selected,
     required this.onSelect,
   });
 
   final _LeaderboardSettingsData data;
+  final Map<String, String> names;
   final String selected;
   final ValueChanged<String> onSelect;
 
@@ -390,7 +395,7 @@ class _PlatformTabs extends StatelessWidget {
               child: Row(
                 children: [
                   Text(
-                    S.of(context).platformName(platform),
+                    names[platform] ?? platform,
                     style: TextStyle(
                       fontSize: 12.5,
                       height: 1.1,
@@ -583,21 +588,6 @@ class _LeaderboardSettingsData {
 
   bool isChartHidden(String categoryId) =>
       hiddenByKey['category:$categoryId'] ?? false;
-}
-
-IconData _platformIcon(String platform) {
-  switch (platform) {
-    case 'tx':
-      return Icons.music_note_rounded;
-    case 'kw':
-      return Icons.graphic_eq_rounded;
-    case 'wy':
-      return Icons.album_rounded;
-    case 'kg':
-      return Icons.headphones_rounded;
-    default:
-      return Icons.library_music_rounded;
-  }
 }
 
 /// 榜单设置的独立页面。

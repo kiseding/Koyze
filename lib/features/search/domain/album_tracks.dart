@@ -5,54 +5,12 @@ enum AlbumTracksOrigin {
   /// 平台专辑接口：完整曲目 + 正规顺序，可直接播放。
   platform,
 
-  /// MusicBrainz 曲目表：曲名/顺序权威，但没有音频地址，
-  /// 点击时需要回平台按歌名匹配一次。
-  musicBrainz,
-
   /// 兜底：按「歌手 + 专辑」搜索后按专辑名过滤，只拿到搜索能命中的那些。
   search,
 }
 
-/// 从歌曲原始元数据里取所在专辑的平台 id。
-///
-/// 三个平台字段各不相同：QQ 用 `albummid`，网易把专辑放在 `al`（或
-/// `album`）里，酷狗用 `AlbumID`/`album_id`。取不到就返回空串，
-/// 调用方会走 MusicBrainz 兜底。
-String albumIdOf(MusicItem song) {
-  final meta = song.meta;
-  if (meta == null || meta.isEmpty) return '';
-
-  String read(Object? value) => value?.toString().trim() ?? '';
-
-  switch (song.platform.toLowerCase()) {
-    case 'tx':
-      final mid = read(meta['albummid']);
-      return mid == '空' ? '' : mid;
-    case 'wy':
-      for (final key in const ['al', 'album']) {
-        final nested = meta[key];
-        if (nested is Map) {
-          final id = read(nested['id']);
-          if (id.isNotEmpty) return id;
-        }
-      }
-      return '';
-    case 'kg':
-      for (final key in const ['AlbumID', 'album_id']) {
-        final id = read(meta[key]);
-        if (id.isNotEmpty) return id;
-      }
-      return '';
-    case 'kw':
-      for (final key in const ['ALBUMID', 'albumid']) {
-        final id = read(meta[key]);
-        if (id.isNotEmpty) return id;
-      }
-      return '';
-    default:
-      return '';
-  }
-}
+/// 专辑标识由平台配置的字段映射提供。
+String albumIdOf(MusicItem song) => song.albumId?.trim() ?? '';
 
 /// 专辑名比较用的归一化：大小写、空白与常见中英标点不参与比较。
 String normalizeAlbumName(String value) => value

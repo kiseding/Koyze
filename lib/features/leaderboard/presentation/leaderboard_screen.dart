@@ -16,6 +16,7 @@ import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/frosted_tab_header.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/song_artwork.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../player/domain/music_item.dart';
@@ -60,6 +61,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(leaderboardCategoriesProvider);
     final layout = ref.watch(leaderboardLayoutProvider);
+    final names = ref.watch(platformDisplayNamesProvider);
 
     // 按布局过滤出可见/隐藏
     final categoryByKey = <String, LeaderboardCategory>{};
@@ -193,6 +195,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                             categoryByKey,
                             contentWidth,
                             isLandscapeShell,
+                            names,
                           );
                         },
                       ),
@@ -233,6 +236,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     Map<String, LeaderboardCategory> categoryByKey,
     double contentWidth,
     bool isLandscapeShell,
+    Map<String, String> names,
   ) {
     final sections = _groupByPlatform(visible, categoryByKey);
     // 侧栏模式（横屏 / 桌面）才用左右分栏，但窗口拉窄时两栏会互相挤，
@@ -242,7 +246,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
       // 横屏 / 桌面走左栏，没有顶部标题栏，只需躲开状态栏。
       return Padding(
         padding: EdgeInsets.only(top: 12 + MediaQuery.paddingOf(context).top),
-        child: _buildBrowseColumns(context, sections, contentWidth),
+        child: _buildBrowseColumns(context, sections, contentWidth, names),
       );
     }
     // 竖屏：**不要**在这一层套 top padding。
@@ -253,7 +257,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     // 个 tab 页里只有设置页看得到磨砂」：设置页把留白写在 ListView 的
     // padding 里，视口从屏幕顶开始，内容才会从栏背后穿过。
     // 现在留白改由 sliver 承担（见 [_buildPortraitBrowse]），视口回到 y=0。
-    return _buildPortraitBrowse(context, sections, contentWidth);
+    return _buildPortraitBrowse(context, sections, contentWidth, names);
   }
 
   /// 竖屏：方案 B 的极简单列。
@@ -266,6 +270,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     BuildContext context,
     List<_LeaderboardSection> sections,
     double contentWidth,
+    Map<String, String> names,
   ) {
     final shown = _filteredSections(sections);
     final charts = _flattenCharts(shown);
@@ -302,6 +307,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
               tabOverlap: widget.standalone ? 0 : 6,
               platforms: platforms,
               counts: counts,
+              names: names,
               selected: selected,
               onSelect: (platform) =>
                   setState(() => _platformFilter = platform),
@@ -369,6 +375,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     BuildContext context,
     List<_LeaderboardSection> sections,
     double contentWidth,
+    Map<String, String> names,
   ) {
     final shown = _filteredSections(sections);
     if (shown.isEmpty) {
@@ -429,6 +436,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                   context,
                   platforms: _platformsOf(sections),
                   counts: _chartCountByPlatform(sections),
+                  names: names,
                   selected: _resolvePlatformFilter(_platformsOf(sections)),
                   dense: true,
                   onSelect: (platform) =>
@@ -443,7 +451,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
             children: [
               for (var index = 0; index < visible.length; index++) ...[
                 if (index > 0) Container(width: 0.5, color: divider),
-                Expanded(child: _buildPlatformColumn(context, visible[index])),
+                Expanded(
+                  child: _buildPlatformColumn(context, visible[index], names),
+                ),
               ],
             ],
           ),
@@ -456,6 +466,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
   Widget _buildPlatformColumn(
     BuildContext context,
     _LeaderboardSection section,
+    Map<String, String> names,
   ) {
     final charts = section.allCards;
     return Column(
@@ -463,7 +474,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-          child: _buildColumnHeader(context, section),
+          child: _buildColumnHeader(context, section, names),
         ),
         Expanded(
           child: charts.isEmpty
@@ -594,7 +605,11 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
   }
 
   /// 横屏列头：平台色点 + 名称 + 数量，底部一条细线。
-  Widget _buildColumnHeader(BuildContext context, _LeaderboardSection section) {
+  Widget _buildColumnHeader(
+    BuildContext context,
+    _LeaderboardSection section,
+    Map<String, String> names,
+  ) {
     final platform = section.platform ?? 'other';
     final divider = AppColors.onScaffold(context).withValues(alpha: 0.07);
     return Container(
@@ -615,7 +630,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              S.of(context).platformName(platform),
+              names[platform] ?? platform,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -690,6 +705,43 @@ Color _leaderboardCardFill(BuildContext context) => Color.alphaBlend(
   AppColors.scaffold(context),
 );
 
+/// 榜单卡封面。
+///
+/// 优先用榜首歌曲的封面——榜单目录接口自带封面的平台只有少数，多数平台
+/// （酷我静态目录尤其）根本没这个字段，只能从榜首那首歌上取。榜首歌曲
+/// 自己也可能没封面（榜单接口只给 id / albumid），交给 [SongArtwork] 按
+/// 平台配置补一次；补不到再退回榜单自带的封面，最后才是占位图。
+Widget _leaderboardCover(
+  BuildContext context, {
+  required MusicItem? song,
+  required String? coverUrl,
+  required String platform,
+  required String name,
+  required int cacheWidth,
+  required double iconSize,
+}) {
+  final placeholder = _LeaderboardPlaceholder(
+    platform: platform,
+    name: name,
+    iconSize: iconSize,
+  );
+  final urlCover = coverUrl == null || coverUrl.isEmpty
+      ? null
+      : ArtworkImage(
+          coverUrl,
+          cacheWidth: cacheWidth,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => placeholder,
+        );
+  if (song == null) return urlCover ?? placeholder;
+  return SongArtwork(
+    song,
+    cacheWidth: cacheWidth,
+    fit: BoxFit.cover,
+    placeholder: urlCover ?? placeholder,
+  );
+}
+
 /// 竖屏的一行榜单：封面 + 榜名 + 数量 + 前三首 + 播放键（方案 A 单列）。
 ///
 /// 做成 ConsumerWidget 而不是在 SliverList.builder 的 itemBuilder 里
@@ -711,10 +763,6 @@ class _LeaderboardChartTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final platform = category.platform ?? 'other';
     final songs = ref.watch(leaderboardSongsProvider(category.id)).valueOrNull;
-    // 与其他平台保持一致：优先用榜首歌曲的封面，没有时再退回榜单自带封面。
-    final cover =
-        (songs != null && songs.isNotEmpty ? songs.first.artwork : null) ??
-        category.coverUrl;
     final topSongs = songs == null
         ? const <MusicItem>[]
         : songs.take(3).toList(growable: false);
@@ -752,22 +800,15 @@ class _LeaderboardChartTile extends ConsumerWidget {
                 child: SizedBox(
                   width: 48,
                   height: 48,
-                  child: cover != null && cover.isNotEmpty
-                      ? ArtworkImage(
-                          cover,
-                          cacheWidth: 144,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => _LeaderboardPlaceholder(
-                            platform: platform,
-                            name: category.name,
-                            iconSize: 20,
-                          ),
-                        )
-                      : _LeaderboardPlaceholder(
-                          platform: platform,
-                          name: category.name,
-                          iconSize: 20,
-                        ),
+                  child: _leaderboardCover(
+                    context,
+                    song: songs == null || songs.isEmpty ? null : songs.first,
+                    coverUrl: category.coverUrl,
+                    platform: platform,
+                    name: category.name,
+                    cacheWidth: 144,
+                    iconSize: 20,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -839,10 +880,6 @@ class _LeaderboardChartCell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final platform = category.platform ?? 'other';
     final songs = ref.watch(leaderboardSongsProvider(category.id)).valueOrNull;
-    // 与其他平台保持一致：优先用榜首歌曲的封面，没有时再退回榜单自带封面。
-    final cover =
-        (songs != null && songs.isNotEmpty ? songs.first.artwork : null) ??
-        category.coverUrl;
     // 与竖屏卡一致：只有榜名和前三首，不留平台 / 数量这类副标题。
     final topSongs = songs == null
         ? const <MusicItem>[]
@@ -871,22 +908,15 @@ class _LeaderboardChartCell extends ConsumerWidget {
               child: SizedBox(
                 width: 36,
                 height: 36,
-                child: cover != null && cover.isNotEmpty
-                    ? ArtworkImage(
-                        cover,
-                        cacheWidth: 108,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _LeaderboardPlaceholder(
-                          platform: platform,
-                          name: category.name,
-                          iconSize: 16,
-                        ),
-                      )
-                    : _LeaderboardPlaceholder(
-                        platform: platform,
-                        name: category.name,
-                        iconSize: 16,
-                      ),
+                child: _leaderboardCover(
+                  context,
+                  song: songs == null || songs.isEmpty ? null : songs.first,
+                  coverUrl: category.coverUrl,
+                  platform: platform,
+                  name: category.name,
+                  cacheWidth: 108,
+                  iconSize: 16,
+                ),
               ),
             ),
             const SizedBox(width: 9),
@@ -1001,6 +1031,7 @@ Widget _platformTabsGrid(
   BuildContext context, {
   required List<String> platforms,
   required Map<String, int> counts,
+  required Map<String, String> names,
   required String? selected,
   required ValueChanged<String> onSelect,
   bool dense = false,
@@ -1033,7 +1064,7 @@ Widget _platformTabsGrid(
                       return _PlatformTab(
                         key: ValueKey('platform-tab-$platform'),
                         platform: platform,
-                        label: S.of(context).platformName(platform),
+                        label: names[platform] ?? platform,
                         count: counts[platform] ?? 0,
                         selected: selected == platform,
                         dense: dense,
@@ -1250,6 +1281,7 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
     required this.tabOverlap,
     required this.platforms,
     required this.counts,
+    required this.names,
     required this.selected,
     required this.onSelect,
   });
@@ -1258,6 +1290,7 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
   final double tabOverlap;
   final List<String> platforms;
   final Map<String, int> counts;
+  final Map<String, String> names;
   final String? selected;
   final ValueChanged<String> onSelect;
 
@@ -1302,6 +1335,7 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
                   context,
                   platforms: platforms,
                   counts: counts,
+                  names: names,
                   selected: selected,
                   onSelect: onSelect,
                 ),
@@ -1319,7 +1353,8 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
         old.tabOverlap != tabOverlap ||
         old.selected != selected ||
         !listEquals(old.platforms, platforms) ||
-        !mapEquals(old.counts, counts);
+        !mapEquals(old.counts, counts) ||
+        !mapEquals(old.names, names);
   }
 }
 
@@ -1394,20 +1429,10 @@ class _LeaderboardPlaceholder extends StatelessWidget {
     );
   }
 
-  List<Color> _palette(String platform) {
-    switch (platform) {
-      case 'kw':
-        return const [Color(0xFF6B3FA0), Color(0xFF9B59B6), Color(0xFF8E44AD)];
-      case 'tx':
-        return const [Color(0xFF2355C0), Color(0xFF3498DB), Color(0xFF2980B9)];
-      case 'wy':
-        return const [Color(0xFF9B3060), Color(0xFFE74C3C), Color(0xFFC0392B)];
-      case 'kg':
-        return const [Color(0xFF2B7CD3), Color(0xFF4AA8E8), Color(0xFF1F66B8)];
-      default:
-        return const [Color(0xFF3D4A5A), Color(0xFF5D6D7E)];
-    }
-  }
+  List<Color> _palette(String platform) => [
+    platformBrandFill(platform),
+    platformBrandHue(platform),
+  ];
 
   static int _hashString(String input) {
     var hash = 0;
@@ -1608,22 +1633,16 @@ class _LeaderboardSongRow extends ConsumerWidget {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: song.artwork != null && song.artwork!.isNotEmpty
-                          ? ArtworkImage(
-                              song.artwork!,
-                              cacheWidth: 96,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Icon(
-                                Icons.music_note,
-                                color: AppColors.mutedText(context),
-                                size: 20,
-                              ),
-                            )
-                          : Icon(
-                              Icons.music_note,
-                              color: AppColors.mutedText(context),
-                              size: 20,
-                            ),
+                      child: SongArtwork(
+                        song,
+                        cacheWidth: 96,
+                        fit: BoxFit.cover,
+                        placeholder: Icon(
+                          Icons.music_note,
+                          color: AppColors.mutedText(context),
+                          size: 20,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),

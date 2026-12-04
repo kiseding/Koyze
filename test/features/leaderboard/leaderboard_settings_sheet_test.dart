@@ -57,6 +57,11 @@ void main() {
         leaderboardLayoutProvider.overrideWith(
           () => LeaderboardLayoutNotifier(storage: () async => storage),
         ),
+        // 平台名只来自平台配置：这里模拟用户导入的两家，名字随配置走。
+        platformDisplayNamesProvider.overrideWithValue(const {
+          'tx': '音乐甲',
+          'kw': '音乐乙',
+        }),
       ],
     );
     addTearDown(container.dispose);
@@ -93,8 +98,8 @@ void main() {
     await pumpSettings(tester);
 
     // 平台名在标签和平台卡上各出现一次。
-    expect(find.text('QQ音乐'), findsNWidgets(2));
-    expect(find.text('酷我音乐'), findsOneWidget);
+    expect(find.text('音乐甲'), findsNWidgets(2));
+    expect(find.text('音乐乙'), findsOneWidget);
     expect(find.text('热歌榜'), findsOneWidget);
     expect(find.text('新歌榜'), findsOneWidget);
     expect(find.text('酷我飙升榜'), findsNothing);
@@ -103,12 +108,12 @@ void main() {
   testWidgets('点平台标签切换该平台的榜单', (tester) async {
     await pumpSettings(tester);
 
-    await tester.tap(find.text('酷我音乐'));
+    await tester.tap(find.text('音乐乙'));
     await tester.pumpAndSettle();
 
     expect(find.text('酷我飙升榜'), findsOneWidget);
     expect(find.text('热歌榜'), findsNothing);
-    expect(find.text('酷我音乐'), findsNWidgets(2));
+    expect(find.text('音乐乙'), findsNWidgets(2));
   });
 
   testWidgets('平台标签直接显示名称，不带品牌色圆点', (tester) async {
@@ -121,7 +126,7 @@ void main() {
     );
     expect(row.children.first, isA<Text>());
     expect(
-      find.descendant(of: tab, matching: find.text('QQ音乐')),
+      find.descendant(of: tab, matching: find.text('音乐甲')),
       findsOneWidget,
     );
   });

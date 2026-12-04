@@ -32,7 +32,7 @@ class DownloadTask {
     name: name,
     singer: singer,
     source: source ?? '',
-    platform: platform ?? 'kw',
+    platform: platform ?? source,
   ).identityKey;
 
   const DownloadTask({
@@ -284,7 +284,7 @@ class DownloadTask {
       album: album ?? '',
       duration: Duration(seconds: duration ?? 0),
       source: source ?? 'download',
-      platform: platform ?? 'kw',
+      platform: platform ?? source,
       artwork: artwork,
       songmid: songmid,
       hash: hash,

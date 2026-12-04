@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:koyze/core/audio/audio_handler.dart';
 import 'package:koyze/core/audio/playback_cache_service.dart';
+import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
+import 'package:koyze/core/music_source/platform/platform_api_config.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -255,6 +257,22 @@ void main() {
 
   test('expired remote queue url is re-resolved before source install',
       () async {
+    // 请求头来自平台配置：先按用户导入的形态注册一条。
+    ImportedPlatformRegistry.hydrate([
+      ImportedPlatform(
+        api: const PlatformApi(
+          platformId: 'tx',
+          name: 'tx',
+          shortName: 'tx',
+          baseUrl: 'https://y.qq.com/',
+          userAgent: 'QQMusic/1.0',
+          referer: 'https://y.qq.com/',
+          calls: [],
+        ),
+        importedAt: DateTime(2026),
+      ),
+    ]);
+    addTearDown(ImportedPlatformRegistry.clearForTesting);
     final player = _PlaybackStateAudioPlayer();
     final handler = LxAudioHandler(player: player);
     addTearDown(player.dispose);
@@ -280,7 +298,7 @@ void main() {
     final source = player.loadedSource as ProgressiveAudioSource;
     expect(source.uri.queryParameters['token'], 'fresh');
     expect(source.headers?['Referer'], 'https://y.qq.com/');
-    expect(source.headers?['User-Agent'], mediaUserAgent);
+    expect(source.headers?['User-Agent'], 'QQMusic/1.0');
   });
 
   test('engine state recovers manual buffering to ready and completed',

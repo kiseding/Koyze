@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../network/app_http_client.dart';
 import '../../../features/lyric/domain/lyric.dart';
 import '../../../features/player/domain/music_item.dart';
+import 'search_suggestion.dart';
 
 enum SourceFailureKind { offline, timeout, http, unexpected }
 
@@ -137,6 +138,9 @@ abstract class MusicPlatform {
   String get id;
   String get name;
 
+  /// 界面上的短名（胶囊、下拉）。没单独给时就用全名。
+  String get shortName => name;
+
   /// Last classified failure. Search throws it; other calls keep a degraded
   /// empty result but leave this set so the UI can tell "no such song" from
   /// "the source failed".
@@ -157,7 +161,25 @@ abstract class MusicPlatform {
     int limit = 20,
   });
 
-  // 内置平台只提供元数据（搜索、歌单、榜单、歌词、封面）。
+  /// 搜索建议。默认从搜索结果里抽取歌名，任何导入平台都自动具备该能力；
+  /// 有专门建议接口的平台可以覆盖它。
+  Future<List<SearchSuggestion>> searchSuggestions(String keyword) async {
+    try {
+      final items = await search(keyword, page: 1, limit: 8);
+      final seen = <String>{};
+      final result = <SearchSuggestion>[];
+      for (final item in items) {
+        final text = item.name.trim();
+        if (text.isEmpty || !seen.add(text.toLowerCase())) continue;
+        result.add(SearchSuggestion(text: text, type: 'song'));
+      }
+      return result;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  // 平台只提供元数据（搜索、歌单、榜单、歌词、封面）。
   //
   // 本项目不内置、也不实现任何音频地址解析：播放链接一律由用户自行导入
   // 并在设置中启用的音源脚本提供。故意不在这里定义 getMusicUrl 之类的
@@ -175,6 +197,19 @@ abstract class MusicPlatform {
   }
 
   Future<String?> getArtwork(MusicItem music) async => null;
+
+  /// 能否为封面单独补一次请求。
+  ///
+  /// 刮削据此决定「搜索结果里的封面是不是缩略图、要不要再问一次高清地址」。
+  /// 判断依据是平台声明了 `artwork` 接口，不看平台 id。
+  bool get supportsArtwork => false;
+
+  /// 按平台配置改写封面地址（升级到更大尺寸）。没有规则时返回 null。
+  String? upgradedArtwork(String? artwork) => null;
+
+  /// 封面备用候选地址，供播放器逐个重试。
+  List<String> artworkVariants(String? artwork) =>
+      artwork == null || artwork.isEmpty ? const [] : [artwork];
 
   // 歌单搜索接口（可选实现）
   Future<List<MusicItem>> searchSongLists(

@@ -3,12 +3,14 @@ import 'package:crypto/crypto.dart';
 import 'dart:convert';
 
 import '../../../core/logging/app_log.dart';
+import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../cloud/domain/cloud_api_client.dart';
 import '../data/sync_cursor_store.dart';
 import '../data/sync_identity_store.dart';
 import '../data/sync_outbox_repository.dart';
 import 'sync_account.dart';
 import 'sync_event.dart';
+import 'syncable_settings.dart';
 import '../../playlist/domain/playlist_service.dart';
 import '../../playlist/domain/playlist.dart';
 import '../../player/domain/music_item.dart';
@@ -33,6 +35,7 @@ final class SyncReport {
     required RatingStore ratings,
     required CustomSourceService sources,
     required DateTime completedAt,
+    List<ImportedPlatform> platforms = const [],
   }) async {
     final allPlaylists = await playlists.getAllPlaylists();
     final favorite = await playlists.getAllSongs('favorites');
@@ -47,8 +50,9 @@ final class SyncReport {
             )
             .length,
         '评分': (await ratings.load()).length,
-        '设置': 5,
+        '设置': kSyncableSettingKeys.length,
         '自定义音源': sources.sources.length,
+        if (platforms.isNotEmpty) '导入平台': platforms.length,
       },
     );
   }
@@ -83,6 +87,7 @@ String _resourceName(String type) => switch (type) {
   'rating.set' || 'rating.remove' => '评分',
   'setting.set' => '设置',
   'custom_source.upsert' || 'custom_source.remove' => '自定义音源',
+  'platform_api.upsert' || 'platform_api.remove' => '导入平台',
   _ => '其他',
 };
 
@@ -120,6 +125,7 @@ final class SyncPhase1Service {
   RatingStore? _ratings;
   Future<void> Function(String key, String value)? _settingApplier;
   CustomSourceService? _sources;
+  ImportedPlatformStore? _platforms;
   void Function(bool applying)? onApplyingRemote;
   void Function(String message)? onProgress;
   void Function(SyncEvent event)? onLocalEventRecorded;
@@ -133,8 +139,11 @@ final class SyncPhase1Service {
     Future<void> Function(String key, String value) applier,
   ) => _settingApplier = applier;
   void attachSources(CustomSourceService service) => _sources = service;
+  void attachPlatforms(ImportedPlatformStore store) => _platforms = store;
 
   List<CustomSource> get sources => _sources?.sources ?? const [];
+  List<ImportedPlatform> get platforms =>
+      _platforms == null ? const [] : ImportedPlatformRegistry.platforms;
 
   final Uuid _uuid = const Uuid();
 
@@ -182,6 +191,25 @@ final class SyncPhase1Service {
 
   Future<void> recordSourceRemoval(String id) async {
     await enqueue(eventType: 'custom_source.remove', entityId: id);
+  }
+
+  /// 上传一份导入的平台配置。
+  ///
+  /// 整份 [PlatformApi.toJson] 一起走：它是「这个平台怎么发请求」的完整描述，
+  /// 拆成字段逐条同步只会让两端拼出一个谁都不认识的半成品。
+  Future<void> recordPlatform(ImportedPlatform platform) async {
+    await enqueue(
+      eventType: 'platform_api.upsert',
+      entityId: platform.id,
+      payload: {
+        'importedAt': platform.importedAt.toUtc().toIso8601String(),
+        'api': platform.api.toJson(),
+      },
+    );
+  }
+
+  Future<void> recordPlatformRemoval(String id) async {
+    await enqueue(eventType: 'platform_api.remove', entityId: id);
   }
 
   Future<int> pendingCount() async => (await outbox.load()).length;
@@ -390,6 +418,7 @@ final class SyncPhase1Service {
         playlists: _playlists!,
         ratings: _ratings!,
         sources: _sources!,
+        platforms: platforms,
         completedAt: DateTime.now().toUtc(),
       );
     } catch (_) {
@@ -542,7 +571,9 @@ final class SyncPhase1Service {
       if (settings is Map) {
         for (final entry in settings.entries) {
           final key = entry.key.toString();
-          if (key == 'theme_mode') continue;
+          // 仅本地的键（主题深浅色、音量、桌面歌词、自建服务地址、均衡器）
+          // 即使被更老的客户端写进云端，也不回灌到这台设备。
+          if (kLocalOnlySettingKeys.contains(key)) continue;
           await _settingApplier!(key, entry.value.toString());
         }
       }
@@ -565,6 +596,18 @@ final class SyncPhase1Service {
                 return remote.copyWith(isEnabled: false);
               }(),
         ]);
+      }
+      final platforms = snapshot['platforms'];
+      if (platforms is List && _platforms != null) {
+        // 快照里带了平台列表就以它为准；空列表同样有效——那意味着用户在其
+        // 他设备上把所有导入平台都删了，这边也该跟着清空。字段不全的记录
+        // 由 ImportedPlatform.fromJson 跳过，不让一条坏数据拖垮整份配置。
+        await _platforms!.applyRemoteSnapshot(
+          platforms
+              .map(ImportedPlatform.fromJson)
+              .whereType<ImportedPlatform>()
+              .toList(growable: false),
+        );
       }
     } finally {
       onApplyingRemote?.call(false);
@@ -800,7 +843,7 @@ final class SyncPhase1Service {
         if (_ratings != null) await _ratings!.remove(entityId);
       case 'setting.set':
         final value = data['value']?.toString();
-        if (value != null && entityId != 'theme_mode') {
+        if (value != null && !kLocalOnlySettingKeys.contains(entityId)) {
           await _settingApplier!(entityId, value);
         }
       case 'custom_source.upsert':
@@ -827,6 +870,22 @@ final class SyncPhase1Service {
         }
       case 'custom_source.remove':
         await _sources!.deleteSource(entityId);
+      case 'platform_api.upsert':
+        if (_platforms == null) return;
+        final raw = data['api'];
+        if (raw is Map) {
+          final parsed = ImportedPlatform.fromJson({
+            'api': raw,
+            'importedAt':
+                data['importedAt']?.toString() ??
+                DateTime.fromMillisecondsSinceEpoch(0).toIso8601String(),
+            'source': data['source']?.toString() ?? 'file',
+          });
+          if (parsed != null) await _platforms!.upsertRemote(parsed);
+        }
+      case 'platform_api.remove':
+        if (_platforms == null) return;
+        await _platforms!.removeRemote(entityId);
     }
   }
 

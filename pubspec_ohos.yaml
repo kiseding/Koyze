@@ -68,9 +68,6 @@ dependencies:
   encrypt: ^5.0.3
   pointycastle: ^3.9.1
   charset: ^2.0.1
-  # 导入歌单的扫码登录：网易云/酷狗只给二维码内容，需要本地渲染（纯 Dart，无平台通道）
-  qr_flutter: ^4.1.0
-
   # iOS home widget and live activity
   home_widget: ^0.6.0
   flutter_app_group_directory: ^1.1.0

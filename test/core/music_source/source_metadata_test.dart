@@ -1,45 +1,38 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:koyze/core/music_source/platform/kw_source.dart';
-import 'package:koyze/core/music_source/platform/tx_source.dart';
+import 'package:koyze/core/music_source/platform/configured_platform.dart';
+import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 
 void main() {
-  test('TX parsed songs retain raw UserApi fields', () {
-    final source = TxSource();
-    addTearDown(source.dispose);
-    final raw = <String, dynamic>{
-      'songmid': 'song-mid',
-      'songname': 'Song',
-      'albumname': 'Album',
-      'albummid': 'album-mid',
-      'interval': 180,
-      'strMediaMid': 'media-mid',
-      'pay': {'payplay': 1},
-      'singer': [
-        {'name': 'Singer'}
+  test('configured tracks retain unmapped fields for source scripts', () {
+    final api = parsePlatformApiMap({
+      'platform': 'demo',
+      'name': 'Demo',
+      'calls': [
+        {
+          'id': 'search',
+          'url': 'https://example.com/search',
+          'response': {
+            'listPath': 'tracks',
+            'fields': {'id': 'trackId', 'name': 'title', 'singer': 'artist'},
+          },
+        },
       ],
-    };
-
-    final song = source.parseItem(raw, 'tx');
-
-    expect(song.meta?['strMediaMid'], 'media-mid');
-    expect(song.meta?['pay'], {'payplay': 1});
-  });
-
-  test('KW parsed songs retain raw UserApi fields', () {
-    final source = KwSource();
+    });
+    final source = ConfiguredPlatform(api: api);
     addTearDown(source.dispose);
     final raw = <String, dynamic>{
-      'MUSICRID': 'MUSIC_12345',
-      'SONGNAME': 'Song',
-      'ARTIST': 'Singer',
-      'formats': 'MP3H',
-      'pay': '1',
+      'trackId': 'track-1',
+      'title': 'Song',
+      'artist': 'Singer',
+      'playbackKey': 'opaque-key',
+      'options': {'quality': 'lossless'},
     };
 
-    final song = source.parseItem(raw, 'kw');
+    final song = source.parseItem(raw, 'demo');
 
-    expect(song.meta?['MUSICRID'], 'MUSIC_12345');
-    expect(song.meta?['formats'], 'MP3H');
-    expect(song.meta?['pay'], '1');
+    expect(song.id, 'track-1');
+    expect(song.platform, 'demo');
+    expect(song.meta, containsPair('playbackKey', 'opaque-key'));
+    expect(song.meta, containsPair('options', {'quality': 'lossless'}));
   });
 }

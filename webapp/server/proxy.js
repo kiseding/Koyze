@@ -6,31 +6,36 @@ const { safeFetch, normalizeHeaders, log } = require('./util')
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
   '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
-const REFERERS = [
-  [/(\.|^)kugou\.com$/, 'https://www.kugou.com/'],
-  [/(\.|^)kuwo\.cn$/, 'https://www.kuwo.cn/'],
-  [/(\.|^)music\.163\.com$/, 'https://music.163.com/'],
-  [/(\.|^)126\.net$/, 'https://music.163.com/'],
-  [/(\.|^)qq\.com$/, 'https://y.qq.com/'],
-  [/(\.|^)gtimg\.cn$/, 'https://y.qq.com/'],
-  [/(\.|^)qstatic\.com$/, 'https://y.qq.com/'],
-  [/(\.|^)xunhuisi\.store$/, 'https://api.xunhuisi.store/'],
-]
+const RELAYED_HEADERS = ['user-agent', 'referer', 'origin', 'cookie', 'authorization']
 
-function refererFor(hostname, fallback) {
-  for (const [pattern, value] of REFERERS) {
-    if (pattern.test(hostname)) return value
+function proxyHeaders(req, target) {
+  const headers = normalizeHeaders(req.headers)
+  // Use only explicitly relayed values for these names. Browser cookies,
+  // origins, and the Web console's own credentials belong to this server.
+  for (const name of RELAYED_HEADERS) {
+    delete headers[name]
+    const value = req.headers['x-koyze-upstream-' + name]
+    if (typeof value === 'string' && value.length > 0) headers[name] = value
   }
-  return fallback
+  for (const name of Object.keys(headers)) {
+    if (name.startsWith('x-koyze-') || name.startsWith('sec-') || name === 'cookie2') {
+      delete headers[name]
+    }
+  }
+  headers['user-agent'] ??= UA
+  headers.referer ??= target.origin + '/'
+  return headers
 }
 
-async function stream(req, res, rawUrl) {
+async function stream(req, res, rawUrl, { userAgent, referer } = {}) {
   const parsed = new URL(String(rawUrl))
-  const origin = parsed.protocol + '//' + parsed.host
   const headers = {
-    'User-Agent': UA,
-    Referer: refererFor(parsed.hostname, origin + '/'),
+    'User-Agent': req.headers['x-koyze-upstream-user-agent'] || userAgent || UA,
+    Referer: req.headers['x-koyze-upstream-referer'] || referer || parsed.origin + '/',
     Accept: '*/*',
+  }
+  if (req.headers['x-koyze-upstream-authorization']) {
+    headers.Authorization = req.headers['x-koyze-upstream-authorization']
   }
 
   // 浏览器拖动进度条会带 Range，必须原样转发才能拿到 206。
@@ -46,7 +51,8 @@ async function stream(req, res, rawUrl) {
   const out = {
     'Content-Type': response.headers.get('content-type') || 'application/octet-stream',
     'Accept-Ranges': response.headers.get('accept-ranges') || 'bytes',
-    'Cache-Control': 'private, max-age=3600',
+    'Cache-Control': headers.Authorization ? 'no-store' : 'private, max-age=3600',
+    'Content-Security-Policy': 'sandbox',
     'X-Content-Type-Options': 'nosniff',
   }
   for (const key of ['content-length', 'content-range', 'etag', 'last-modified']) {
@@ -70,13 +76,9 @@ async function stream(req, res, rawUrl) {
   nodeStream.pipe(res)
 }
 
-async function proxyApi(req, res, rawUrl) {
+async function proxyApi(req, res, rawUrl, manualRedirect = false) {
   const parsed = new URL(String(rawUrl))
-  const origin = parsed.protocol + '//' + parsed.host
-  const headers = normalizeHeaders(req.headers)
-  headers['User-Agent'] = UA
-  headers['Referer'] = refererFor(parsed.hostname, origin + '/')
-  delete headers.host
+  const headers = proxyHeaders(req, parsed)
 
   let body
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -93,18 +95,21 @@ async function proxyApi(req, res, rawUrl) {
     headers,
     body: body && body.length ? body : undefined,
     timeout: 20000,
+    followRedirects: !manualRedirect,
   })
 
   const buffer = Buffer.from(await response.arrayBuffer())
   const out = {
     'Content-Type': response.headers.get('content-type') || 'application/octet-stream',
     'Cache-Control': 'no-store',
+    'Content-Security-Policy': 'sandbox',
+    'X-Content-Type-Options': 'nosniff',
     'X-Koyze-Proxy-Status': String(response.status),
   }
-  // Node fetch 已解压，透传原始编码/长度会让浏览器解错。
-  for (const key of ['etag', 'last-modified']) {
-    const value = response.headers.get(key)
-    if (value) out[key] = value
+  // Relayed headers cannot change the same-origin response's behavior.
+  for (const [name, value] of response.headers) {
+    if (name === 'set-cookie' || name === 'set-cookie2') continue
+    out['X-Koyze-Upstream-' + name] = value
   }
   res.writeHead(200, out)
   res.end(buffer)

@@ -29,80 +29,44 @@ void main() {
     );
   });
 
-  test(
-    'playlist import dialog combines link, file and platform sign-in tabs',
-    () {
-      final source = readSource(
-        'lib/features/playlist/presentation/playlist_screen.dart',
-      );
-      final importDialog = source.substring(
-        source.indexOf('Future<void> _showImportDialog('),
-        source.indexOf('void _showPlaylistMoreMenu('),
-      );
+  test('playlist import dialog only exposes link and file tabs', () {
+    final source = readSource(
+      'lib/features/playlist/presentation/playlist_screen.dart',
+    );
+    final importDialog = source.substring(
+      source.indexOf('Future<void> _showImportDialog('),
+      source.indexOf('void _showPlaylistMoreMenu('),
+    );
 
-      expect(source, isNot(contains('semanticLabel: S.of(context).importM3u')));
-      expect(importDialog, contains('SegmentedButton<int>'));
-      expect(importDialog, contains('importTabLink'));
-      expect(importDialog, contains('importTabFile'));
-      expect(importDialog, contains('importTabAccount'));
-      // 平台选择换成品牌色胶囊：链接页与登录页各一处，不再用系统下拉菜单。
-      expect(
-        RegExp(r'_ImportPlatformSelector\(').allMatches(importDialog).length,
-        2,
-      );
-      expect(importDialog, isNot(contains('DropdownButtonFormField')));
-      // 文件页读的是文本歌单，不是音频。
-      expect(importDialog, contains('_importPlaylistFile('));
-      expect(importDialog, contains('_PlaylistFormatChips'));
-      // 登录页不再是禁用占位：按钮直接打开扫码面板，解析逻辑由面板回调。
-      expect(importDialog, contains('showPlaylistLoginSheet('));
-      expect(importDialog, contains('importAccountPlaylist'));
-      expect(importDialog, isNot(contains('platformLoginUnavailableAction')));
-      expect(importDialog, isNot(contains('importAccountIntro')));
-    },
-  );
+    expect(source, isNot(contains('semanticLabel: S.of(context).importM3u')));
+    expect(importDialog, contains('SegmentedButton<int>'));
+    expect(importDialog, contains('importTabLink'));
+    expect(importDialog, contains('importTabFile'));
+    expect(importDialog, isNot(contains('importTabAccount')));
+    expect(importDialog, isNot(contains('showPlaylistLoginSheet')));
+    expect(importDialog, isNot(contains('importAccountPlaylist')));
+    expect(importDialog, contains('playlistImportNoPlatforms'));
+    expect(
+      RegExp(r'_ImportPlatformSelector\(').allMatches(importDialog).length,
+      1,
+    );
+    expect(importDialog, isNot(contains('DropdownButtonFormField')));
+    expect(importDialog, contains('_importPlaylistFile('));
+    expect(importDialog, contains('_PlaylistFormatChips'));
+  });
 
-  test('platform sign-in copy is complete in both locales', () {
+  test('playlist login copy and account tab are removed from locales', () {
     final zh =
         jsonDecode(readSource('lib/l10n/app_zh.arb')) as Map<String, dynamic>;
     final en =
         jsonDecode(readSource('lib/l10n/app_en.arb')) as Map<String, dynamic>;
 
-    // 已经接了扫码登录，原来那套「官方授权未获批」的说明必须一起消失，
-    // 否则界面在登录、文案却说不能登录。
-    expect(
-      zh.keys.where((key) => key.startsWith('platformLoginUnavailable')),
-      isEmpty,
-    );
-    expect(
-      en.keys.where((key) => key.startsWith('platformLoginUnavailable')),
-      isEmpty,
-    );
-
-    final keys =
-        zh.keys.where((key) => key.startsWith('playlistLogin')).toList()
-          ..sort();
-    expect(keys, isNotEmpty);
-    final placeholder = RegExp(r'\{(\w+)\}');
-    for (final key in keys) {
-      expect(en[key], isA<String>(), reason: '英文缺少 $key');
-      expect((en[key] as String).trim(), isNotEmpty, reason: '英文 $key 为空');
-      expect(
-        placeholder
-            .allMatches(en[key] as String)
-            .map((match) => match[1])
-            .toSet(),
-        placeholder
-            .allMatches(zh[key] as String)
-            .map((match) => match[1])
-            .toSet(),
-        reason: '$key 的占位符中英不一致',
-      );
-    }
-
-    expect(zh['playlistLoginQrHint'], contains('{app}'));
-    expect(zh['playlistLoginIntro'], contains('安全存储'));
-    expect(zh['playlistLoginCookieIntro'], contains('kuwo.cn'));
+    expect(zh, containsPair('playlistImportNoPlatforms', isA<String>()));
+    expect(en, containsPair('playlistImportNoPlatforms', isA<String>()));
+    expect(zh.keys.where((key) => key.startsWith('playlistLogin')), isEmpty);
+    expect(en.keys.where((key) => key.startsWith('playlistLogin')), isEmpty);
+    expect(zh, isNot(contains('importTabAccount')));
+    expect(en, isNot(contains('importTabAccount')));
   });
 
   test('local music card opens the playlist player view', () {

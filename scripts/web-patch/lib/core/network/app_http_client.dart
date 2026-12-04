@@ -1,9 +1,7 @@
 // Web 版：与原生版公开 API 完全一致，多挂一个跨域重写拦截器。
 //
-// 浏览器不能直连 kugou.com / music.163.com 等域名（CORS），也不能自定义
-// User-Agent / Referer（防盗链需要）。内置音源的 Dio 实例几乎都从
-// AppHttpClient.create 出来，这里统一把跨域请求改写到同源 /api/proxy，
-// 由 Node 服务代发并注入防盗链头。原生平台文件完全不动。
+// 浏览器会阻止部分跨域请求，也不允许脚本设置某些请求头。
+// 统一改写到同源 /api/proxy，由 Node 服务代发配置里指定的请求头。
 
 import 'package:dio/browser.dart';
 import 'package:dio/dio.dart';
@@ -36,12 +34,7 @@ final class AppHttpClient {
   );
 }
 
-/// 浏览器禁止脚本设置的请求头（Fetch 规范的 forbidden header name）。
-///
-/// 各音源为了绕防盗链会手动塞 `Origin` / `Referer` / `Connection` 这类头，
-/// 但浏览器会静默丢弃它们并往控制台刷 `Refused to set unsafe header`。
-/// 这里在请求发出前统一摘掉——实际发出的请求与之前完全一致（浏览器本来
-/// 就不发这些头），只是不再产生成片的警告。
+/// 浏览器禁止脚本直接设置的请求头。代发请求保留显式声明的上游值。
 const Set<String> _forbiddenHeaders = {
   'accept-charset',
   'accept-encoding',
@@ -73,36 +66,38 @@ bool _isForbiddenHeader(String key) {
       lower.startsWith('sec-');
 }
 
+/// Carry explicit upstream headers without sending the Web session to upstream.
+Map<String, Object?> relayUpstreamHeaders(Map<String, Object?> headers) => {
+  for (final entry in headers.entries)
+    if (const {'user-agent', 'referer', 'origin', 'cookie', 'authorization'}
+        .contains(entry.key.toLowerCase()))
+      'X-Koyze-Upstream-${entry.key.toLowerCase()}': entry.value,
+};
+
 /// 把发往第三方域名的请求改写成同源代理请求。
 final class _WebProxyInterceptor extends Interceptor {
   static final Uri _base = Uri.base;
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    // 不论同源与否，浏览器都不允许设置这些头。同源请求以前直接放行，
-    // 于是 Origin 之类的头一路带到 fetch 里，控制台刷警告。
-    options.headers.removeWhere((key, _) => _isForbiddenHeader(key));
-
-    final uri = options.uri;
-    if (uri.scheme != 'http' && uri.scheme != 'https') {
-      return handler.next(options);
-    }
+    final uri = _base.resolveUri(options.uri);
     final sameOrigin = uri.host == _base.host &&
         uri.port == _base.port &&
         uri.scheme == _base.scheme;
-    // 只放行「同源」请求。第三方站点的路径也可能以 /api/ 开头
-    // （例如 mobiles.kugou.com/api/v3/rank/list），不能按路径判断。
-    if (sameOrigin) {
-      return handler.next(options);
-    }
+    final proxy = !sameOrigin && (uri.scheme == 'http' || uri.scheme == 'https');
+    final upstream = proxy ? relayUpstreamHeaders(options.headers) : const <String, Object?>{};
+    options.headers.removeWhere((key, _) => _isForbiddenHeader(key));
+    if (!proxy) return handler.next(options);
 
-    // 保留原始地址供服务端注入 UA / Referer。
-    final original = uri.toString();
-    final proxied = _base.resolve(
-      '/api/proxy?url=${Uri.encodeComponent(original)}',
-    );
-    options.path = '';
-    options.baseUrl = proxied.toString();
+    options.headers.removeWhere((key, _) => key.toLowerCase() == 'authorization');
+    options.headers.addAll(upstream);
+    final target = _base.replace(path: '/api/proxy', queryParameters: {
+      'url': uri.toString(),
+      if (!options.followRedirects) 'redirect': 'manual',
+    }, fragment: '');
+    // uri already contains the complete upstream query. Do not append it again.
+    options.queryParameters.clear();
+    options.path = target.toString();
     handler.next(options);
   }
 }

@@ -7,15 +7,15 @@
 // 表现就是：列表、播放页、迷你播放条上的封面**全部**是占位图标，控制台一条
 // 日志都没有。
 //
-// 浏览器里改走同源 `/api/stream`：服务端代发请求并注入 UA / Referer，
-// 既绕开 CORS，也满足网易、QQ、酷狗 CDN 的防盗链要求。浏览器自己发的话，
-// Referer 是 forbidden header 根本设不上，请求一律 403。
+// 浏览器通过同源 `/api/stream` 读取封面，服务端转发配置声明的 UA / Referer。
 
 import 'dart:typed_data';
 
 import 'package:dio/browser.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/painting.dart';
+
+import '../network/app_http_client.dart';
 
 export 'web_source_import.dart' show isWebBuild;
 
@@ -27,6 +27,7 @@ Future<Uint8List> loadArtworkBytesViaBrowser(
   Uri uri, {
   required int maximumBytes,
   required Duration timeout,
+  Map<String, String> headers = const {},
   void Function(int cumulative, int? total)? onProgress,
 }) async {
   final dio = Dio(
@@ -48,6 +49,7 @@ Future<Uint8List> loadArtworkBytesViaBrowser(
     );
     final response = await dio.getUri<List<int>>(
       target,
+      options: Options(headers: relayUpstreamHeaders(headers)),
       onReceiveProgress: (received, total) {
         onProgress?.call(received, total > 0 ? total : null);
       },

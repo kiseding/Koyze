@@ -351,14 +351,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backup => 'Back up';
 
   @override
-  String get backupSubtitle => 'Export playlists and settings to a file';
+  String get backupSubtitle =>
+      'Export playlists, ratings, platforms and settings';
 
   @override
   String get restore => 'Restore';
 
   @override
   String get restoreSubtitle =>
-      'Overwrite matching playlists and settings from a backup';
+      'Overwrite playlists, ratings and settings from a backup';
 
   @override
   String get clearCache => 'Clear cache';
@@ -652,15 +653,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sourcePlatform => 'Source';
 
   @override
-  String get kuwoShort => 'Kuwo';
-
-  @override
-  String get kugouShort => 'Kugou';
-
-  @override
-  String get neteaseShort => 'NetEase';
-
-  @override
   String get playlistLinkOrId => 'Link or ID';
 
   @override
@@ -709,7 +701,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importTabFile => 'File';
 
   @override
-  String get importTabAccount => 'Sign in';
+  String get playlistImportNoPlatforms =>
+      'Import a platform JSON that declares playlist support first';
 
   @override
   String get importM3uHint => 'Choose a text playlist from your device';
@@ -1255,45 +1248,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get listeningStatsEmpty => 'No listening data yet';
 
   @override
-  String get playlistLoginIntro =>
-      'Scan the code to import your playlists. Credentials stay in secure storage on this device.';
-
-  @override
-  String get playlistLoginQrWaiting => 'Scan this code with the matching app';
-
-  @override
-  String get playlistLoginQrScanned => 'Scanned — please confirm on your phone';
-
-  @override
-  String get playlistLoginQrExpired => 'QR code expired';
-
-  @override
-  String playlistLoginQrHint(Object app) {
-    return 'Open $app to scan';
-  }
-
-  @override
-  String get playlistLoginCookieIntro =>
-      'If QR sign-in fails, fall back to a web cookie: sign in at kuwo.cn and paste the cookie below.';
-
-  @override
-  String get playlistLoginCookieField =>
-      'Paste cookie, e.g. Hm_lvt_xxx=...; kw_token=...';
-
-  @override
-  String get playlistLoginCookieAction => 'Sign in with cookie';
-
-  @override
-  String get playlistLoginUseQr => 'Use QR sign-in';
-
-  @override
-  String get playlistLoginMyPlaylists => 'My playlists';
-
-  @override
-  String get playlistLoginNoPlaylists =>
-      'No playlists found. Add some to your account and try again.';
-
-  @override
   String get statsPosterGenerate => 'Listening poster';
 
   @override
@@ -1501,6 +1455,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get syncExplainer =>
       'Search and playback stay on this device. The cloud keeps your account, playlists, settings, and sources.';
+
+  @override
+  String get syncScopeTitle => 'What syncs';
+
+  @override
+  String get syncScopeIncluded =>
+      'Synced: playlists and favorites, ratings, custom sources, imported platform APIs, audio and download quality, appearance and liquid glass, lyric layout, precache, audio enhancement, spectrum, chart layout, home shortcuts.';
+
+  @override
+  String get syncScopeLocalOnly =>
+      'This device only: light/dark theme, volume and speed, desktop lyrics window, download folder, car/landscape form factor, equalizer, and any NAS/Subsonic/AI address or credential.';
 
   @override
   String get eventSync => 'Sync changes';
@@ -2336,43 +2301,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quickSubtitle_diagnostic_log => 'Live runtime log';
 
   @override
-  String get platformName_qq => 'QQ Music';
-
-  @override
-  String get platformName_tx => 'QQ Music';
-
-  @override
-  String get platformName_kw => 'Kuwo';
-
-  @override
-  String get platformName_wy => 'NetEase';
-
-  @override
-  String get platformName_kg => 'Kugou';
-
-  @override
   String get qualityText_flac24bit => 'Master';
 
   @override
   String get qualityText_flac => 'Lossless';
-
-  @override
-  String get platformText_tx => 'QQ Music';
-
-  @override
-  String get platformText_kw => 'Kuwo';
-
-  @override
-  String get platformText_wy => 'NetEase';
-
-  @override
-  String get platformText_kg => 'Kugou';
-
-  @override
-  String get platformText_mg => 'Migu';
-
-  @override
-  String get platformText_audiostation => 'Unknown';
 
   @override
   String get presetName_flat => 'Flat';
@@ -2419,7 +2351,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playlistLinkExample =>
-      'Example: https://y.qq.com/n/ryqq/playlist/123\nKugou: https://www.kugou.com/yy/special/single/547134.html\nor a numeric ID';
+      'Paste a share link supported by an imported platform, or enter its playlist ID.';
 
   @override
   String get sourceCheckTitle => 'Source check';
@@ -2470,6 +2402,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String sourceCheckSkipped(String platforms) {
     return 'Not tested (no sample track): $platforms';
   }
+
+  @override
+  String get sourceCheckNoDeclared => 'Script declares no testable platform';
+
+  @override
+  String get sourceCheckScriptFailed =>
+      'Script failed to load, nothing to test';
 
   @override
   String get aiSettingsTitle => 'AI settings';

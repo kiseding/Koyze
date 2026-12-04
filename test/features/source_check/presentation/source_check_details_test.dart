@@ -9,6 +9,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
+import 'package:koyze/core/music_source/platform/platform_api_config.dart';
 import 'package:koyze/features/custom_source/domain/custom_source.dart';
 import 'package:koyze/features/source_check/data/source_check_store.dart';
 import 'package:koyze/features/source_check/domain/source_check_report.dart';
@@ -88,7 +90,26 @@ void main() {
     );
   }
 
+  // 检测报告只存平台 id，界面上的名字来自平台配置本身。
+  ImportedPlatform platformNamed(String id, String name) => ImportedPlatform(
+    api: PlatformApi(
+      platformId: id,
+      name: name,
+      shortName: name,
+      baseUrl: 'https://example.invalid',
+      userAgent: 'test',
+      referer: 'https://example.invalid',
+      calls: const [],
+    ),
+    importedAt: DateTime(2026),
+  );
+
   setUp(() {
+    ImportedPlatformRegistry.hydrate([
+      platformNamed('tx', '音乐甲'),
+      platformNamed('wy', '音乐乙'),
+      platformNamed('mg', '音乐丙'),
+    ]);
     // StorageService 是进程级单例，只有第一次取用时才会读 mock prefs，
     // 所以两份用例共用同一份初始数据；「没测过」那条换一个不在报告里的 source id。
     final book = SourceCheckBook.empty.withReport(buildReport());
@@ -134,8 +155,8 @@ void main() {
     );
 
     // 两个平台的结论
-    expect(find.text('QQ音乐'), findsOneWidget);
-    expect(find.text('网易云音乐'), findsOneWidget);
+    expect(find.text('音乐甲'), findsOneWidget);
+    expect(find.text('音乐乙'), findsOneWidget);
     expect(find.text('可用'), findsOneWidget);
     expect(find.text('超时'), findsOneWidget);
 
@@ -151,6 +172,6 @@ void main() {
     expect(find.text('取链接超时（8 秒 + 25 秒重试均未返回）'), findsOneWidget);
 
     // 没样本曲的平台写在最后
-    expect(find.text('没有样本曲，未测：咪咕音乐'), findsOneWidget);
+    expect(find.text('没有样本曲，未测：音乐丙'), findsOneWidget);
   });
 }

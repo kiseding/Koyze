@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 
 import '../core/music_source/platform/imported_platform_store.dart';
-import '../core/music_source/platform/platform_api_override_store.dart';
 import '../features/settings/domain/terms_section.dart';
 import '../features/settings/presentation/settings_provider.dart';
 import 'generated/app_localizations.dart';
@@ -371,9 +370,6 @@ class S {
   String get pastePlaylistLink => _l10n.pastePlaylistLink;
   String get closeImport => _l10n.closeImport;
   String get sourcePlatform => _l10n.sourcePlatform;
-  String get kuwoShort => _l10n.kuwoShort;
-  String get kugouShort => _l10n.kugouShort;
-  String get neteaseShort => _l10n.neteaseShort;
   String get playlistLinkOrId => _l10n.playlistLinkOrId;
   String get enterLinkOrId => _l10n.enterLinkOrId;
   String get importAction => _l10n.importAction;
@@ -390,7 +386,7 @@ class S {
   String get platform => _l10n.platform;
   String get importTabLink => _l10n.importTabLink;
   String get importTabFile => _l10n.importTabFile;
-  String get importTabAccount => _l10n.importTabAccount;
+  String get playlistImportNoPlatforms => _l10n.playlistImportNoPlatforms;
   String get importM3uHint => _l10n.importM3uHint;
   String get importM3uPick => _l10n.importM3uPick;
   String get importM3uPickHint => _l10n.importM3uPickHint;
@@ -572,17 +568,6 @@ class S {
   String get clearFailedAction => _l10n.clearFailedAction;
   String get listeningStatsEmpty => _l10n.listeningStatsEmpty;
   String get listeningStatsEmptyHint => _l10n.listeningStatsEmptyHint;
-  String get playlistLoginIntro => _l10n.playlistLoginIntro;
-  String get playlistLoginQrWaiting => _l10n.playlistLoginQrWaiting;
-  String get playlistLoginQrScanned => _l10n.playlistLoginQrScanned;
-  String get playlistLoginQrExpired => _l10n.playlistLoginQrExpired;
-  String playlistLoginQrHint(Object app) => _l10n.playlistLoginQrHint(app);
-  String get playlistLoginCookieIntro => _l10n.playlistLoginCookieIntro;
-  String get playlistLoginCookieField => _l10n.playlistLoginCookieField;
-  String get playlistLoginCookieAction => _l10n.playlistLoginCookieAction;
-  String get playlistLoginUseQr => _l10n.playlistLoginUseQr;
-  String get playlistLoginMyPlaylists => _l10n.playlistLoginMyPlaylists;
-  String get playlistLoginNoPlaylists => _l10n.playlistLoginNoPlaylists;
   String get statsPosterGenerate => _l10n.statsPosterGenerate;
   String get statsPosterTitle => _l10n.statsPosterTitle;
   String get statsPosterPeriodWeek => _l10n.statsPosterPeriodWeek;
@@ -669,6 +654,9 @@ class S {
   String get loginToSync => _l10n.loginToSync;
   String get syncing => _l10n.syncing;
   String get syncExplainer => _l10n.syncExplainer;
+  String get syncScopeTitle => _l10n.syncScopeTitle;
+  String get syncScopeIncluded => _l10n.syncScopeIncluded;
+  String get syncScopeLocalOnly => _l10n.syncScopeLocalOnly;
   String get eventSync => _l10n.eventSync;
   String get syncNow => _l10n.syncNow;
   String get mergingEvents => _l10n.mergingEvents;
@@ -905,21 +893,11 @@ class S {
     AppLanguage.en => 'English',
   };
 
-  String platformName(String id) => switch (id) {
-    'qq' => builtInPlatformShortName('tx') ?? (en ? 'QQ Music' : 'QQ音乐'),
-    'tx' => builtInPlatformShortName('tx') ?? (en ? 'QQ Music' : 'QQ音乐'),
-    'kw' => builtInPlatformShortName('kw') ?? (en ? 'Kuwo' : '酷我音乐'),
-    'wy' => builtInPlatformShortName('wy') ?? (en ? 'NetEase' : '网易云'),
-    'kg' => builtInPlatformShortName('kg') ?? (en ? 'Kugou' : '酷狗音乐'),
-    _ => ImportedPlatformRegistry.displayName(id) ?? otherPlatform,
-  };
+  String platformName(String id) =>
+      ImportedPlatformRegistry.displayName(id) ??
+      (id.isEmpty ? otherPlatform : id);
 
   String platformText(String p) => switch (p) {
-    'tx' => builtInPlatformShortName('tx') ?? (en ? 'QQ Music' : 'QQ音乐'),
-    'kw' => builtInPlatformShortName('kw') ?? (en ? 'Kuwo' : '酷我音乐'),
-    'wy' => builtInPlatformShortName('wy') ?? (en ? 'NetEase' : '网易云音乐'),
-    'kg' => builtInPlatformShortName('kg') ?? (en ? 'Kugou' : '酷狗音乐'),
-    'mg' => en ? 'Migu' : '咪咕音乐',
     'local' => localMusic,
     'subsonic' || 'emby' || 'jellyfin' || 'plex' || 'audiostation' => 'NAS',
     _ =>
@@ -964,6 +942,13 @@ class S {
     'stats' => en ? 'Week, month, and year' : '周月年排行',
     'sleep_timer' => en ? 'Stop playback on a timer' : '定时停止播放',
     'theme' => en ? 'Dark or light' : '深色 / 浅色',
+    'equalizer' => en ? 'Response, crossfeed, limiter' : '频响、交叉馈送与限幅',
+    'lyric_display' => en ? 'Blur, font, timing' : '模糊、字体与时间偏移',
+    'smart_playlists' => smartPlaylistsSubtitle,
+    'duplicates' => en ? 'Find and clean duplicates' : '找出并清理重复项',
+    'platform_apis' => en ? 'Import config, swap API' : '导入配置、替换 API',
+    'ai_schedules' => aiSchedulesSubtitle,
+    'local_file_manager' => en ? 'Organize downloaded files' : '整理本地下载目录',
     'favorites' => en ? 'Songs you saved' : '查看收藏歌曲',
     'recent' => en ? 'Pick up where you left off' : '继续最近听过的歌',
     'leaderboard' => en ? 'Popular songs' : '热门歌曲排行',
@@ -995,6 +980,14 @@ class S {
     'stats' => listeningStats,
     'sleep_timer' => sleepTimer,
     'theme' => en ? 'Theme' : '切换主题',
+    // 卡片文字列只有两列宽，长词会截断；这里取比页面标题更短的写法。
+    'equalizer' => equalizer,
+    'lyric_display' => en ? 'Lyrics' : '歌词显示',
+    'smart_playlists' => en ? 'Smart lists' : '智能歌单',
+    'duplicates' => en ? 'Duplicates' : '重复歌曲',
+    'platform_apis' => platformApis,
+    'ai_schedules' => en ? 'AI schedules' : 'AI 定时',
+    'local_file_manager' => en ? 'Files' : '文件管理',
     'favorites' => favorites,
     'recent' => recentPlays,
     'leaderboard' => charts,
@@ -1033,6 +1026,8 @@ class S {
   String get sourceCheckColdStart => _l10n.sourceCheckColdStart;
   String sourceCheckSkipped(String platforms) =>
       _l10n.sourceCheckSkipped(platforms);
+  String get sourceCheckNoDeclared => _l10n.sourceCheckNoDeclared;
+  String get sourceCheckScriptFailed => _l10n.sourceCheckScriptFailed;
   String get aiSettingsTitle => _l10n.aiSettingsTitle;
   String get aiSettingsIntro => _l10n.aiSettingsIntro;
   String get aiBaseUrl => _l10n.aiBaseUrl;
@@ -1303,6 +1298,15 @@ class S {
       _l10n.platformApiImportUpdated(name);
   String platformApiImportReplaced(String name) =>
       _l10n.platformApiImportReplaced(name);
+
+  /// 一份配置里带了多个平台时的提示。
+  String platformApiImportMany(int count) =>
+      en ? 'Imported $count platforms' : '已导入 $count 个平台';
+
+  /// 导入弹层里的补充说明：一份配置可以带多个平台。
+  String get platformApiImportBundleHint => en
+      ? 'One file can bundle several platforms; they are imported together.'
+      : '一份配置可以带多个平台，会一次全部导入。';
   String get platformApiReplace => _l10n.platformApiReplace;
   String get platformApiReplaceAction => _l10n.platformApiReplaceAction;
   String platformApiReplaceTitle(String name) =>

@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../music_source/platform/imported_platform_store.dart';
 import '../network/app_http_client.dart';
 import '../network/outbound_url.dart';
 import '../network/play_url_result.dart';
@@ -48,21 +49,14 @@ const mediaUserAgent =
     'Mobile/15E148 Safari/604.1';
 
 Map<String, String> mediaRequestHeaders(String url, String platform) {
-  final value = platform.toLowerCase();
-  final referer = switch (value) {
-    'tx' => 'https://y.qq.com/',
-    'wy' => 'https://music.163.com/',
-    'kw' => 'https://www.kuwo.cn/',
-    'kg' => 'https://www.kugou.com/',
-    _ when url.contains('qq.com') || url.contains('gtimg') =>
-      'https://y.qq.com/',
-    _ when url.contains('163.com') || url.contains('music.126') =>
-      'https://music.163.com/',
-    _ when url.contains('kuwo') => 'https://www.kuwo.cn/',
-    _ when url.contains('kugou') => 'https://www.kugou.com/',
-    _ => 'https://www.google.com/',
+  final api = ImportedPlatformRegistry.get(platform)?.api;
+  final scheme = Uri.tryParse(url)?.scheme;
+  final referer = scheme == 'https' || scheme == 'http' ? api?.referer : null;
+  return {
+    'User-Agent': api?.userAgent ?? mediaUserAgent,
+    if (referer != null && referer.isNotEmpty) 'Referer': referer,
+    'Accept': '*/*',
   };
-  return {'User-Agent': mediaUserAgent, 'Referer': referer, 'Accept': '*/*'};
 }
 
 abstract class PlaybackCacheIndexStore {
@@ -266,6 +260,7 @@ class PlaybackUrlResolver<T> {
   final PlaybackUrlLoader<T> resolvePlayableUrl;
   final PlaybackCancelableUrlLoader<T>? resolvePlayableUrlWithCancel;
   final List<String> fallbackPlatforms;
+  final List<String> Function()? fallbackPlatformsProvider;
   final Future<T?> Function(T, String, CancelToken?)? matchFallbackTrack;
   final PlaybackPlatformUrlLoader<T>? resolveFallbackPlayableUrl;
   final PlaybackCancelablePlatformUrlLoader<T>?
@@ -289,6 +284,7 @@ class PlaybackUrlResolver<T> {
     required this.resolvePlayableUrl,
     this.resolvePlayableUrlWithCancel,
     this.fallbackPlatforms = const [],
+    this.fallbackPlatformsProvider,
     this.matchFallbackTrack,
     this.resolveFallbackPlayableUrl,
     this.resolveFallbackPlayableUrlWithCancel,
@@ -407,11 +403,12 @@ class PlaybackUrlResolver<T> {
 
       final fallbackLoader = resolveFallbackPlayableUrl;
       final cancelableFallbackLoader = resolveFallbackPlayableUrlWithCancel;
-      if (fallbackPlatforms.isEmpty ||
+      final platforms = fallbackPlatformsProvider?.call() ?? fallbackPlatforms;
+      if (platforms.isEmpty ||
           fallbackLoader == null && cancelableFallbackLoader == null) {
         return null;
       }
-      for (final platform in fallbackPlatforms) {
+      for (final platform in platforms) {
         if (attemptedPlatforms.contains(platform)) continue;
         if (!isGenerationCurrent(gen) || cancelled()) return null;
         final matcher = matchFallbackTrack;

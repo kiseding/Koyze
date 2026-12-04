@@ -66,111 +66,6 @@ List<int> secureRandomBytes(int size, {Random? random}) {
   return List<int>.generate(size, (_) => source.nextInt(256), growable: false);
 }
 
-Map<String, dynamic> buildLxMobileMusicInfo(MusicItem music, String platform) {
-  final meta = music.meta ?? const <String, dynamic>{};
-  final songmid = music.songmid?.isNotEmpty == true
-      ? music.songmid!
-      : (meta['songmid'] ?? meta['mid'] ?? music.id).toString();
-  final interval = music.duration.inSeconds > 0
-      ? '${(music.duration.inSeconds ~/ 60).toString().padLeft(2, '0')}:${(music.duration.inSeconds % 60).toString().padLeft(2, '0')}'
-      : (meta['interval']?.toString() ?? '');
-  final album = meta['album'];
-  final albumMap = album is Map ? album : const <dynamic, dynamic>{};
-  final file = meta['file'];
-  final fileMap = file is Map ? file : const <dynamic, dynamic>{};
-  final albumName = music.album.isNotEmpty
-      ? music.album
-      : (meta['albumName'] ?? albumMap['name'] ?? album).toString();
-  final albumId = (meta['albumId'] ?? albumMap['id'] ?? albumMap['mid'] ?? '')
-      .toString();
-  final qualities = meta['qualitys'] ?? meta['types'] ?? const <dynamic>[];
-  final privateQualities = meta['_qualitys'] ?? meta['_types'] ?? const {};
-
-  final info = <String, dynamic>{
-    'name': music.name,
-    'singer': music.singer,
-    'source': platform,
-    'songmid': songmid,
-    'interval': interval,
-    'albumName': albumName,
-    'img': music.artwork ?? meta['picUrl']?.toString() ?? '',
-    'typeUrl': <String, dynamic>{},
-  };
-
-  if (platform == 'local') {
-    info.addAll({
-      'filePath': meta['filePath']?.toString() ?? songmid,
-      'ext': meta['ext']?.toString() ?? '',
-      'albumId': '',
-      'types': <dynamic>[],
-      '_types': <String, dynamic>{},
-    });
-    return info;
-  }
-
-  info.addAll({
-    'albumId': albumId,
-    'types': qualities,
-    '_types': privateQualities,
-  });
-
-  switch (platform) {
-    case 'kg':
-      final hash = music.hash ?? meta['hash'] ?? meta['FileHash'];
-      if (hash != null && hash.toString().isNotEmpty) {
-        info['hash'] = hash.toString();
-      }
-      // 酷狗的播放地址按 hash 区分音质：128k / 320k / 无损各有独立 hash。
-      // 只传 128k 的话音源脚本永远拿不到高音质，这里把另外两档一起透传。
-      final kgHash320 = (meta['kgHash320'] ??
-              meta['HQFileHash'] ??
-              meta['320hash'] ??
-              meta['hash_high'])
-          ?.toString()
-          .trim();
-      final kgHashFlac = (meta['kgHashFlac'] ??
-              meta['SQFileHash'] ??
-              meta['sqhash'])
-          ?.toString()
-          .trim();
-      if (kgHash320 != null && kgHash320.isNotEmpty) {
-        info['kgHash320'] = kgHash320;
-      }
-      if (kgHashFlac != null && kgHashFlac.isNotEmpty) {
-        info['kgHashFlac'] = kgHashFlac;
-      }
-    case 'tx':
-      info.addAll({
-        'strMediaMid':
-            (meta['strMediaMid'] ??
-                    meta['media_mid'] ??
-                    fileMap['media_mid'] ??
-                    '')
-                .toString(),
-        'albumMid': (meta['albumMid'] ?? albumMap['mid'] ?? '').toString(),
-        'songId': (meta['songId'] ?? meta['id'] ?? music.id).toString(),
-      });
-    case 'mg':
-      info.addAll({
-        'copyrightId': meta['copyrightId'],
-        'lrcUrl': meta['lrcUrl'],
-        'mrcUrl': meta['mrcUrl'] ?? meta['mrcurl'],
-        'trcUrl': meta['trcUrl'],
-      });
-  }
-  return info;
-}
-
-Map<String, dynamic> buildSongListDetailParams(
-  String id,
-  String source,
-  int page,
-) => {
-  'action': 'songListDetail',
-  'source': source,
-  'info': {'id': id, 'page': page},
-};
-
 class CustomSourceEngine {
   JavascriptRuntime? _runtime;
   late final SourceRequestSandbox _requestSandbox;
@@ -1669,110 +1564,6 @@ class CustomSourceEngine {
     _captureFrozenMessages();
   }
 
-  Future<List<MusicItem>> search(
-    String keyword, {
-    String? source,
-    int page = 1,
-    int limit = 20,
-    String type = 'music',
-  }) async {
-    final platform = source ?? 'kw';
-    final result = await _callRequestEvent({
-      'action': 'search',
-      'source': platform,
-      'info': {'keyword': keyword, 'page': page, 'limit': limit, 'type': type},
-    });
-    if (result == null || result['list'] == null) return [];
-
-    final List list = result['list'];
-    if (type == 'songlist') {
-      return list.map((item) {
-        final Map<String, dynamic> mapItem = item is Map
-            ? Map<String, dynamic>.from(item)
-            : {};
-        return MusicItem(
-          id: mapItem['id']?.toString() ?? _uuid.v4(),
-          name: mapItem['name']?.toString() ?? '未知歌单',
-          singer:
-              mapItem['author']?.toString() ??
-              mapItem['creator']?.toString() ??
-              '未知作者',
-          album: mapItem['play_count']?.toString() ?? '',
-          duration: Duration.zero,
-          source: _currentSource?.id ?? 'custom',
-          platform: platform,
-          artwork: mapItem['img']?.toString() ?? '',
-          isPlayable: false,
-          meta: mapItem,
-        );
-      }).toList();
-    }
-
-    return list
-        .map((item) => _parseMusicItem(item, platform: platform))
-        .toList();
-  }
-
-  Future<List<MusicItem>> getSongListDetail(
-    String id, {
-    String source = 'kw',
-    int page = 1,
-  }) async {
-    final result = await _callRequestEvent(
-      buildSongListDetailParams(id, source, page),
-    );
-    if (result == null || result['list'] == null) return [];
-
-    final List list = result['list'];
-    // 歌单详情通常也是特定平台的
-    return list
-        .map(
-          (item) => _parseMusicItem(
-            item,
-            platform: result['source']?.toString() ?? source,
-          ),
-        )
-        .toList();
-  }
-
-  Duration _parseDuration(dynamic interval) {
-    if (interval == null) return Duration.zero;
-    final String s = interval.toString();
-    if (s.contains(':')) {
-      final parts = s.split(':');
-      if (parts.length == 2) {
-        final m = int.tryParse(parts[0]) ?? 0;
-        final s_ = int.tryParse(parts[1]) ?? 0;
-        return Duration(minutes: m, seconds: s_);
-      }
-    }
-    return Duration(seconds: int.tryParse(s) ?? 0);
-  }
-
-  MusicItem _parseMusicItem(
-    Map<String, dynamic> item, {
-    String platform = 'kw',
-  }) {
-    final rawSongmid = item['songmid']?.toString().trim() ?? '';
-    final rawId = item['id']?.toString().trim() ?? '';
-    final id = rawSongmid.isNotEmpty
-        ? rawSongmid
-        : (rawId.isNotEmpty ? rawId : _uuid.v4());
-    return MusicItem(
-      id: id,
-      name: item['name']?.toString() ?? '未知歌名',
-      singer: item['singer']?.toString() ?? '未知歌手',
-      album: item['album']?.toString() ?? '',
-      duration: _parseDuration(item['interval']),
-      source: _currentSource?.id ?? 'custom',
-      platform: item['source']?.toString() ?? platform,
-      artwork: item['img']?.toString() ?? '',
-      songmid: rawSongmid.isNotEmpty ? rawSongmid : id,
-      hash: item['hash']?.toString(),
-      meta: item, // 保存完整的原始数据，供后续 getMusicUrl 使用
-    );
-  }
-
   Future<String?> getMusicUrl(
     MusicItem music, {
     String quality = '320k',
@@ -1786,11 +1577,10 @@ class CustomSourceEngine {
     MusicItem music, {
     String quality = '320k',
   }) async {
+    final platform = capabilities.playbackPlatform(music);
+    if (platform == null) return null;
     try {
-      // Mobile UserApi receives the original song object; source is the music
-      // platform (kw/tx/wy), not the custom source id.
       final resolvedQuality = quality.isEmpty ? '320k' : quality;
-      final platform = _resolveScriptSource(music);
       final musicInfo = buildLxMobileMusicInfo(music, platform);
 
       final result = await _callRequestEvent({
@@ -1862,67 +1652,10 @@ class CustomSourceEngine {
         '[LX] getMusicUrlDetailed failed source=${music.source} id=${music.id}: $e',
       );
       _emitDiagnostic('request_error', {
-        'platform': _resolveScriptSource(music),
+        'platform': platform,
         'quality': quality,
         'error': e.toString(),
       });
-      return null;
-    }
-  }
-
-  /// 脚本里的 source 是平台 id，不是自定义源的脚本 id。
-  String _resolveScriptSource(MusicItem music) {
-    const platforms = {'kw', 'tx', 'wy', 'kg', 'mg', 'local'};
-    final p = music.platform.toLowerCase();
-    if (platforms.contains(p)) return p;
-    final meta = music.meta?['source']?.toString().toLowerCase();
-    if (meta != null && platforms.contains(meta)) return meta;
-    final s = music.source.toLowerCase();
-    if (platforms.contains(s)) return s;
-    return '';
-  }
-
-  Future<String?> getLyric(MusicItem music) async {
-    try {
-      final platform = _resolveScriptSource(music);
-      final String songmid = music.songmid ?? music.id;
-      final String hash = (music.hash == null || music.hash!.isEmpty)
-          ? songmid
-          : music.hash!;
-
-      final Map<String, dynamic> musicInfo = {
-        'songmid': songmid,
-        'hash': hash,
-        'name': music.name,
-        'singer': music.singer,
-        'album': music.album,
-        'img': music.artwork,
-        'source': platform,
-      };
-
-      if (music.meta != null) {
-        musicInfo.addAll(music.meta!);
-      }
-
-      final result = await _callRequestEvent({
-        'action': 'lyric',
-        'source': platform,
-        'info': {'musicInfo': musicInfo},
-      });
-      if (result == null) return null;
-      if (result is String) return result;
-
-      // 处理对象返回格式 { lyric: "...", tlyric: "..." }
-      final lyric = result['lyric'] ?? result['lrc'];
-      final tlyric = result['tlyric'];
-
-      // 如果有翻译歌词，合并它们（LX Music 惯用做法）
-      if (tlyric != null && tlyric.toString().isNotEmpty) {
-        return '$lyric\n$tlyric';
-      }
-
-      return lyric?.toString();
-    } catch (e) {
       return null;
     }
   }

@@ -309,7 +309,37 @@ async function applySyncEvent(
       `sync:sources:${userId}`,
       JSON.stringify(sources.filter((item) => item?.id !== event.entityId)),
     );
+    return;
   }
+  if (event.eventType === 'platform_api.upsert') {
+    const platforms = await readEventArray(env, `sync:platforms:${userId}`);
+    const api = event.payload.api as Record<string, unknown> | undefined;
+    if (!api || typeof api !== 'object' || Array.isArray(api)) return;
+    const record = {
+      api,
+      importedAt: String(event.payload.importedAt ?? ''),
+      source: event.payload.source === 'link' ? 'link' : 'file',
+    };
+    const next = platforms.filter((item) => platformIdOf(item) !== event.entityId);
+    next.push(record);
+    await env.CACHE.put(`sync:platforms:${userId}`, JSON.stringify(next));
+    return;
+  }
+  if (event.eventType === 'platform_api.remove') {
+    const platforms = await readEventArray(env, `sync:platforms:${userId}`);
+    await env.CACHE.put(
+      `sync:platforms:${userId}`,
+      JSON.stringify(platforms.filter((item) => platformIdOf(item) !== event.entityId)),
+    );
+  }
+}
+
+/** 从 KV 里的一条平台记录中取平台标识；结构不对时返回空串。 */
+function platformIdOf(item: Record<string, unknown>): string {
+  const api = item?.api;
+  if (!api || typeof api !== 'object' || Array.isArray(api)) return '';
+  const platform = (api as Record<string, unknown>).platform;
+  return typeof platform === 'string' ? platform : '';
 }
 
 export async function readEventState(env: Env, key: string): Promise<Record<string, string>> {

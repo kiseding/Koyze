@@ -147,6 +147,34 @@ void main() {
       expect(appBar.flexibleSpace, isA<GradientAppBarBackground>());
     });
 
+    testWidgets('左对齐标题贴着返回键，默认仍居中', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme(),
+          home: const Scaffold(
+            appBar: KoyzePageAppBar(title: '平台接口', centerTitle: false),
+            body: SizedBox.shrink(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final appBar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(appBar.centerTitle, isFalse);
+      expect(appBar.titleSpacing, 0, reason: '左对齐时不能留默认 16pt 空白');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme(),
+          home: const Scaffold(
+            appBar: KoyzePageAppBar(title: '听歌统计'),
+            body: SizedBox.shrink(),
+          ),
+        ),
+      );
+      expect(tester.widget<AppBar>(find.byType(AppBar)).centerTitle, isTrue);
+    });
+
     testWidgets('副标题只加一行小字，标题本身不变形', (tester) async {
       await tester.pumpWidget(
         MaterialApp(

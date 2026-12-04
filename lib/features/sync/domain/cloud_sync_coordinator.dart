@@ -210,7 +210,7 @@ final class CloudSyncCoordinator {
     'download_quality': '1',
     'wifi_only_download': 'true',
     'auto_resume_playback': 'false',
-    'default_search_platform': 'tx',
+    'default_search_platform': 'all',
   };
 
   bool _hasNonDefaultSettings(Map<String, String> local) {

@@ -36,10 +36,10 @@ void main() {
   group('groupSongsByAlbum', () {
     test('groups same album and sorts albums by newest time first', () {
       final groups = groupSongsByAlbum([
-        _song('1', '旧专辑', meta: {'year': '2018'}),
-        _song('2', '新专辑', meta: {'publishTime': 1609459200000}),
-        _song('3', '旧专辑', meta: {'year': '2018'}),
-        _song('4', '中专辑', meta: {'year': 2020}),
+        _song('1', '旧专辑', meta: {'albumReleaseDate': '2018-01-01'}),
+        _song('2', '新专辑', meta: {'albumReleaseDate': '2021-01-01'}),
+        _song('3', '旧专辑', meta: {'albumReleaseDate': '2018-01-01'}),
+        _song('4', '中专辑', meta: {'albumReleaseDate': 2020}),
       ]);
 
       expect(groups.map((group) => group.name), ['新专辑', '中专辑', '旧专辑']);
@@ -50,7 +50,7 @@ void main() {
     test('albums without time keep source order after timed albums', () {
       final groups = groupSongsByAlbum([
         _song('1', '未知时间A'),
-        _song('2', '有发行时间', meta: {'releaseDate': '2017-05-01'}),
+        _song('2', '有发行时间', meta: {'albumReleaseDate': '2017-05-01'}),
         _song('3', '未知时间B'),
       ]);
 
@@ -59,27 +59,21 @@ void main() {
 
     test('uses newest time inside an album and keeps in-album order', () {
       final groups = groupSongsByAlbum([
-        _song('1', '精选', meta: {'year': 2010}),
-        _song('2', '精选', meta: {'year': 2023}),
-        _song('3', '精选', meta: {'year': 2015}),
+        _song('1', '精选', meta: {'albumReleaseDate': '2010-01-01'}),
+        _song('2', '精选', meta: {'albumReleaseDate': '2023-01-01'}),
+        _song('3', '精选', meta: {'albumReleaseDate': '2015-01-01'}),
       ]);
 
       expect(groups.single.time, DateTime(2023));
       expect(groups.single.songs.map((song) => song.id), ['1', '2', '3']);
     });
 
-    test('reads nested album metadata', () {
+    test('ignores unmapped release time fields', () {
       final groups = groupSongsByAlbum([
-        _song(
-          '1',
-          '嵌套',
-          meta: {
-            'al': {'publishTime': '2024-02-01'},
-          },
-        ),
+        _song('1', '未映射', meta: {'publishTime': '2024-02-01'}),
       ]);
 
-      expect(groups.single.time, DateTime(2024, 2, 1));
+      expect(groups.single.time, isNull);
     });
   });
 }

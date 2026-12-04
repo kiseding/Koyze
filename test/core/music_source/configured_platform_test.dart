@@ -259,6 +259,244 @@ void main() {
     expect(await _platform(adapter).search('晴天'), isEmpty);
   });
 
+  group('按需补封面', () {
+    // 只有「按单曲标识取详情」的接口才能补封面。搜索接口也带 artwork 字段，
+    // 但它按关键词给一串结果，用它会拿错歌的图。
+    ConfiguredPlatform withCalls(
+      List<Map<String, dynamic>> calls,
+      _QueueAdapter adapter,
+    ) => _platformWith(_queueApi(calls), adapter);
+
+    test('搜索接口不参与补封面，没有详情接口时不支持', () {
+      final platform = withCalls([
+        _minimalSearchCall()..['response']['fields']['artwork'] = 'pic',
+      ], _QueueAdapter([const _FakeResponse('{}')]));
+
+      expect(platform.supportsArtwork, isFalse);
+    });
+
+    test('按歌曲 id 取详情的接口可以补封面', () async {
+      final adapter = _QueueAdapter([
+        const _FakeResponse(
+          '{"songs":[{"id":"9","al":{"picUrl":"https://img.example.com/9.jpg"}}]}',
+        ),
+      ]);
+      final platform = withCalls([
+        _minimalSearchCall(),
+        {
+          'id': 'songDetail',
+          'label': '歌曲详情',
+          'method': 'GET',
+          'url': '/song/detail',
+          'query': {'c': '[{"id":{id}}]'},
+          'response': {
+            'listPath': 'songs[]',
+            'fields': {'id': 'id', 'name': 'name', 'artwork': 'al.picUrl'},
+          },
+        },
+      ], adapter);
+
+      expect(platform.supportsArtwork, isTrue);
+      expect(
+        await platform.getArtwork(_music()),
+        'https://img.example.com/9.jpg',
+      );
+    });
+
+    test('详情接口拿不到封面时保留歌曲原有的封面', () async {
+      final adapter = _QueueAdapter([const _FakeResponse('{"songs":[]}')]);
+      final platform = withCalls([
+        _minimalSearchCall(),
+        {
+          'id': 'songDetail',
+          'method': 'GET',
+          'url': '/song/detail',
+          'query': {'id': '{id}'},
+          'response': {
+            'fields': {'id': 'id', 'artwork': 'al.picUrl'},
+          },
+        },
+      ], adapter);
+      final music = MusicItem(
+        id: '101',
+        name: '晴天',
+        singer: '周杰伦',
+        source: 'demo2',
+        platform: 'demo2',
+        artwork: 'https://img.example.com/original.jpg',
+      );
+
+      expect(await platform.getArtwork(music), music.artwork);
+    });
+
+    test('相对路径封面按模板补前缀后可访问', () async {
+      final adapter = _QueueAdapter([
+        const _FakeResponse(
+          '{"data":{"songs":[{"id":"9","name":"晴天","pic":"120/75/54/9.jpg"}]}}',
+        ),
+      ]);
+      final platform = withCalls([
+        {
+          'id': 'search',
+          'method': 'GET',
+          'url': '/search',
+          'query': {'kw': '{keyword}'},
+          'response': {
+            'listPath': 'data.songs',
+            'fields': {'id': 'id', 'name': 'name', 'artwork': 'pic'},
+            'artworkTemplate': 'https://img.example.com/cover/{artwork}',
+          },
+        },
+      ], adapter);
+
+      final items = await platform.search('晴天');
+      expect(
+        items.single.artwork,
+        'https://img.example.com/cover/120/75/54/9.jpg',
+      );
+    });
+
+    test('纯文本响应直接就是地址时也能补封面', () async {
+      // 酷我 pic.web 就是这种形态：`responseType: text`，响应体一行图片地址，
+      // 没有任何字段映射。早期只认 `fields.artwork`，这类接口被判成
+      // 不支持补封面，封面于是永远空着。
+      final adapter = _QueueAdapter([
+        const _FakeResponse('https://img.example.com/pic/9.jpg'),
+      ]);
+      final platform = withCalls([
+        _minimalSearchCall(),
+        {
+          'id': 'artwork',
+          'label': '封面',
+          'method': 'GET',
+          'url': '/pic',
+          'query': {'rid': '{songId}'},
+          'responseType': 'text',
+          'response': const <String, dynamic>{},
+        },
+      ], adapter);
+
+      expect(platform.supportsArtwork, isTrue);
+      expect(
+        await platform.getArtwork(_music()),
+        'https://img.example.com/pic/9.jpg',
+      );
+    });
+
+    test('纯文本接口回的不是地址时不补封面', () async {
+      final adapter = _QueueAdapter([const _FakeResponse('not a url')]);
+      final platform = withCalls([
+        _minimalSearchCall(),
+        {
+          'id': 'artwork',
+          'method': 'GET',
+          'url': '/pic',
+          'query': {'rid': '{songId}'},
+          'responseType': 'text',
+          'response': const <String, dynamic>{},
+        },
+      ], adapter);
+
+      expect(await platform.getArtwork(_music()), _music().artwork);
+    });
+
+    test('纯文本接口仍要按单曲标识定位，搜索形态不参与', () {
+      // 只有关键词、没有歌曲标识的纯文本接口不是「这张歌的封面」，
+      // 不能拿来给别人配图。
+      final platform = withCalls([
+        {
+          'id': 'search',
+          'method': 'GET',
+          'url': '/search',
+          'query': {'kw': '{keyword}'},
+          'responseType': 'text',
+          'response': const <String, dynamic>{},
+        },
+      ], _QueueAdapter([const _FakeResponse('https://img.example.com/x.jpg')]));
+
+      expect(platform.supportsArtwork, isFalse);
+    });
+
+    test('补到的封面也套用平台封面规则', () async {
+      // 有的 CDN 只在自家域名下给图，接口回的是明文 http，规范化升到 https
+      // 后证书对不上。差异交给 `artwork.upgrades` 改写，运行时不认识域名。
+      final adapter = _QueueAdapter([
+        const _FakeResponse('http://img.cdn.example.net/cover/9.jpg'),
+      ]);
+      final api = parsePlatformApiMap({
+        'platform': 'demo2',
+        'name': '示例平台',
+        'baseUrl': 'https://api.example.com',
+        'artwork': {
+          'upgrades': [
+            {
+              'pattern': r'^https?://img\.cdn\.example\.net/',
+              'replace': 'https://img.example.com/',
+            },
+          ],
+        },
+        'calls': [
+          _minimalSearchCall(),
+          {
+            'id': 'artwork',
+            'method': 'GET',
+            'url': '/pic',
+            'query': {'rid': '{songId}'},
+            'responseType': 'text',
+            'response': const <String, dynamic>{},
+          },
+        ],
+      });
+      final platform = _platformWith(api, adapter);
+
+      expect(
+        await platform.getArtwork(_music()),
+        'https://img.example.com/cover/9.jpg',
+      );
+    });
+
+    test('解析歌曲时套用平台级封面规则替换尺寸占位符', () async {
+      // 酷狗榜单就是这种形态：封面字段本身就是完整地址，只是尺寸位置留着
+      // `{size}`，要靠平台级 artwork.upgrades 换成实际尺寸。
+      final adapter = _QueueAdapter([
+        const _FakeResponse(
+          '{"data":{"songs":[{"id":"9","name":"晴天",'
+          '"img":"https://img.example.com/stdmusic/{size}/9.jpg"}]}}',
+        ),
+      ]);
+      final api = parsePlatformApiMap({
+        'platform': 'demo2',
+        'name': '示例平台',
+        'baseUrl': 'https://api.example.com',
+        'artwork': {
+          'upgrades': [
+            {'pattern': r'\{size\}', 'replace': '480'},
+            {'pattern': r'^http://', 'replace': 'https://'},
+          ],
+        },
+        'calls': [
+          {
+            'id': 'search',
+            'method': 'GET',
+            'url': '/search',
+            'query': {'kw': '{keyword}'},
+            'response': {
+              'listPath': 'data.songs',
+              'fields': {'id': 'id', 'name': 'name', 'artwork': 'img'},
+            },
+          },
+        ],
+      });
+      final platform = _platformWith(api, adapter);
+
+      final items = await platform.search('晴天');
+      expect(
+        items.single.artwork,
+        'https://img.example.com/stdmusic/480/9.jpg',
+      );
+    });
+  });
+
   test('歌曲缺少 id 或歌名时跳过', () async {
     final adapter = _StubAdapter(
       '{"data":{"songs":[{"id":1},{"id":2,"name":"有歌名"}]}}',
@@ -327,6 +565,112 @@ void main() {
       expect(adapter.requests.last.uri.queryParameters['id'], '101');
     });
 
+    test('JSON 外壳里的 base64 歌词按字段解码', () async {
+      final adapter = _QueueAdapter([
+        _FakeResponse(
+          jsonEncode({
+            'content': base64.encode(utf8.encode('[00:00.00]外壳里的歌词')),
+          }),
+        ),
+      ]);
+      final platform = _platformWith(
+        _queueApi([
+          _minimalSearchCall(),
+          {
+            'id': 'lyric',
+            'label': '歌词',
+            'method': 'GET',
+            'url': '/lyric',
+            'query': {'id': '{songId}'},
+            'responseType': 'json',
+            'decode': 'base64',
+            'response': {
+              'fields': {'lyric': 'content'},
+            },
+          },
+        ]),
+        adapter,
+      );
+
+      expect(await platform.getLyric(_music()), '[00:00.00]外壳里的歌词');
+    });
+
+    test('逐行数组的歌词按时间轴拼成 LRC', () async {
+      final adapter = _QueueAdapter([
+        _FakeResponse(
+          jsonEncode({
+            'data': {
+              'lrclist': [
+                {'time': '0.0', 'lineLyric': '故事的小黄花'},
+                {'time': '4.41', 'lineLyric': '从出生那年就飘着'},
+                {'time': '', 'lineLyric': '时间缺失的行被跳过'},
+              ],
+            },
+          }),
+        ),
+      ]);
+      final platform = _platformWith(
+        _queueApi([
+          _minimalSearchCall(),
+          {
+            'id': 'lyric',
+            'label': '歌词',
+            'method': 'GET',
+            'url': '/lyric',
+            'query': {'id': '{songId}'},
+            'response': {
+              'listPath': 'data.lrclist',
+              'lyricLines': {
+                'path': 'data.lrclist',
+                'time': 'time',
+                'text': 'lineLyric',
+                'timeUnit': 'seconds',
+              },
+            },
+          },
+        ]),
+        adapter,
+      );
+
+      final lyric = await platform.getLyric(_music());
+      expect(lyric, '[00:00.00]故事的小黄花\n[00:04.41]从出生那年就飘着');
+    });
+
+    test('逐行数组可按毫秒声明时间单位', () async {
+      final adapter = _QueueAdapter([
+        _FakeResponse(
+          jsonEncode({
+            'lines': [
+              {'t': 65000, 's': '一分零五秒'},
+            ],
+          }),
+        ),
+      ]);
+      final platform = _platformWith(
+        _queueApi([
+          _minimalSearchCall(),
+          {
+            'id': 'lyric',
+            'label': '歌词',
+            'method': 'GET',
+            'url': '/lyric',
+            'response': {
+              'listPath': 'lines',
+              'lyricLines': {
+                'path': 'lines',
+                'time': 't',
+                'text': 's',
+                'timeUnit': 'milliseconds',
+              },
+            },
+          },
+        ]),
+        adapter,
+      );
+
+      expect(await platform.getLyric(_music()), '[01:05.00]一分零五秒');
+    });
+
     test('字段候选路径按顺序回退', () async {
       final adapter = _QueueAdapter([
         _FakeResponse('{"data":{"songs":[{"id":1,"title":"只有备选字段"}]}}'),
@@ -338,6 +682,68 @@ void main() {
       final items = await platform.getLeaderboardSongs('r1');
 
       expect(items.single.name, '只有备选字段');
+    });
+  });
+
+  group('业务失败判定', () {
+    late _StubAdapter adapter;
+
+    ConfiguredPlatform platformFor(Object? failure) {
+      final dio = Dio()..httpClientAdapter = adapter;
+      return ConfiguredPlatform(
+        api: _queueApi([
+          {
+            'id': 'search',
+            'label': '搜索',
+            'method': 'GET',
+            'url': 'https://api.example.com/search',
+            'query': {'q': '{keyword}'},
+            'response': {
+              'listPath': 'data.songs',
+              'fields': {'id': 'id', 'name': 'name'},
+              if (failure != null) 'failure': failure,
+            },
+          },
+        ]),
+        dio: dio,
+      );
+    }
+
+    test('命中错误码时抛错，不返回空列表', () async {
+      adapter = _StubAdapter(
+        '{"status_info":{"status_msg":"ERR_RESOURCE_NOT_FOUND"}}',
+      );
+      final platform = platformFor({
+        'code': 'status_info.status_msg',
+        'codes': ['ERR_RESOURCE_NOT_FOUND'],
+      });
+
+      await expectLater(platform.search('晴天'), throwsA(isA<Exception>()));
+    });
+
+    test('错误码不在名单里时照常返回', () async {
+      adapter = _StubAdapter(
+        '{"status_info":{"status_msg":"OK"},'
+        '"data":{"songs":[{"id":"1","name":"晴天"}]}}',
+      );
+      final platform = platformFor({
+        'code': 'status_info.status_msg',
+        'codes': ['ERR_RESOURCE_NOT_FOUND'],
+      });
+
+      final items = await platform.search('晴天');
+      expect(items.single.name, '晴天');
+    });
+
+    test('没配 failure 时错误码不影响解析', () async {
+      adapter = _StubAdapter(
+        '{"status_info":{"status_msg":"ERR_SOMETHING"},'
+        '"data":{"songs":[{"id":"1","name":"晴天"}]}}',
+      );
+      final platform = platformFor(null);
+
+      final items = await platform.search('晴天');
+      expect(items.single.name, '晴天');
     });
   });
 }

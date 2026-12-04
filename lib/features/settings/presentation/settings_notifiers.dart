@@ -560,6 +560,12 @@ class GlassBlurNotifier extends _SliderSettingNotifier {
       storage.setDouble(storageKey, value);
 
   void setBlur(double value) => applyLive(value);
+
+  /// 直接写定，不走 120ms 的拖动合并。
+  ///
+  /// 云端下发是一次性的赋值，没有「拖完再写」的语义；走 [applyLive] 会把值
+  /// 挂在定时器上，同步流程接着往下跑、页面被替换时就容易丢掉这次写入。
+  Future<void> commitBlur(double value) => resetTo(value);
 }
 
 /// 液态玻璃开关（折射着色器材质）。
@@ -593,7 +599,7 @@ class LiquidGlassNotifier extends _PersistedSettingNotifier<bool> {
 
 class DefaultSearchPlatformNotifier extends _PersistedSettingNotifier<String> {
   DefaultSearchPlatformNotifier({StorageLoader? storage})
-    : super('tx', storage: storage) {
+    : super(defaultSearchPlatform, storage: storage) {
     startLoad();
   }
 
@@ -1355,6 +1361,16 @@ class AudioEnhancementNotifier
       (storage) => storage.setJson(storageKey, next.toJson()),
     );
   }
+
+  /// 应用云端值（跨设备同步）。值相同就跳过写盘。
+  Future<void> applyRemoteJson(Map<String, dynamic> raw) async {
+    final next = AudioEnhancementSettings.fromJson(raw);
+    if (next == setting.value) return;
+    await persist(
+      next,
+      (storage) => storage.setJson(storageKey, next.toJson()),
+    );
+  }
 }
 
 /// 播放页实时频谱条的开关与样式。
@@ -1385,6 +1401,16 @@ class PlayerSpectrumNotifier
       _commit(setting.value.copyWith(style: style));
 
   Future<void> _commit(PlayerSpectrumSettings next) async {
+    if (next == setting.value) return;
+    await persist(
+      next,
+      (storage) => storage.setJson(storageKey, next.toJson()),
+    );
+  }
+
+  /// 应用云端值（跨设备同步）。值相同就跳过写盘。
+  Future<void> applyRemoteJson(Map<String, dynamic> raw) async {
+    final next = PlayerSpectrumSettings.fromJson(raw);
     if (next == setting.value) return;
     await persist(
       next,

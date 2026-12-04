@@ -8,13 +8,17 @@ const EVENT_TYPES = new Set([
   'playlist_item.add', 'playlist_item.remove', 'playlist_item.move',
   'rating.set', 'rating.remove',
   'setting.set', 'custom_source.upsert', 'custom_source.remove',
+  'platform_api.upsert', 'platform_api.remove',
 ]);
 
 function validId(value: unknown, max = 128): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= max;
 }
 
-function validEventPayload(type: string, payload: Record<string, unknown>): boolean {
+export function validSyncEventPayload(
+  type: string,
+  payload: Record<string, unknown>,
+): boolean {
   switch (type) {
     case 'favorite.add':
     case 'playlist_item.add':
@@ -30,6 +34,13 @@ function validEventPayload(type: string, payload: Record<string, unknown>): bool
       return typeof payload.value === 'string' && payload.value.length <= 4096;
     case 'custom_source.upsert':
       return !!payload.source && typeof payload.source === 'object' && !Array.isArray(payload.source);
+    case 'platform_api.upsert':
+      // 一份平台配置是「怎么发请求」的完整描述，必须自带 platform 标识；
+      // 具体的字段合法性由客户端 parsePlatformApiMap 把关（服务端存原文）。
+      return !!payload.api && typeof payload.api === 'object' && !Array.isArray(payload.api)
+        && validId((payload.api as Record<string, unknown>).platform);
+    case 'platform_api.remove':
+      return true;
     default:
       return true;
   }
@@ -68,7 +79,7 @@ export async function handleSyncPush(request: Request, env: Env): Promise<Respon
       payload: payload as Record<string, unknown>,
       createdAt: Number(item.createdAt),
     };
-    if (!validEventPayload(item.eventType as string, normalizedEvent.payload)) {
+    if (!validSyncEventPayload(item.eventType as string, normalizedEvent.payload)) {
       return jsonResponse({
         error: 'sync_event_payload_invalid',
         eventType: item.eventType,
@@ -153,6 +164,7 @@ export async function handleSyncSnapshot(request: Request, env: Env): Promise<Re
   }
   const settings = await readEventState(env, `sync:settings:${userId}`);
   const sources = await readEventArray(env, `sync:sources:${userId}`);
+  const platforms = await readEventArray(env, `sync:platforms:${userId}`);
   const ratings = await env.DB.prepare(
     'SELECT song_id, rating FROM sync_ratings WHERE user_id = ?',
   ).bind(userId).all<{ song_id: string; rating: number }>();
@@ -167,6 +179,7 @@ export async function handleSyncSnapshot(request: Request, env: Env): Promise<Re
     })),
     settings,
     sources,
+    platforms,
     ratings: Object.fromEntries((ratings.results ?? []).map((row) => [row.song_id, row.rating])),
   });
 }

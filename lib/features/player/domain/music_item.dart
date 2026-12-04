@@ -9,7 +9,8 @@ class MusicItem {
   final String album;
   final Duration duration;
   final String source; // 脚本 ID
-  final String platform; // 平台标识 (kw, tx, wy...)
+  final String platform;
+  final String? albumId;
   final String? artwork;
   final String? url;
   final String? lyricsUrl;
@@ -26,7 +27,8 @@ class MusicItem {
     this.album = '',
     this.duration = Duration.zero,
     required this.source,
-    this.platform = 'kw',
+    String? platform,
+    this.albumId,
     String? artwork,
     this.url,
     this.lyricsUrl,
@@ -35,7 +37,8 @@ class MusicItem {
     this.hash,
     this.meta,
     this.playlistItemId,
-  }) : artwork = _normalizeArtwork(source, platform, artwork);
+  }) : platform = platform ?? source,
+       artwork = _normalizeArtwork(source, platform ?? source, artwork);
 
   /// Stable identity for collection membership and playback queues.
   String get identityKey =>
@@ -79,6 +82,7 @@ class MusicItem {
     String? name,
     String? singer,
     String? album,
+    String? albumId,
     Duration? duration,
     String? source,
     String? platform,
@@ -96,6 +100,7 @@ class MusicItem {
       name: name ?? this.name,
       singer: singer ?? this.singer,
       album: album ?? this.album,
+      albumId: albumId ?? this.albumId,
       duration: duration ?? this.duration,
       source: source ?? this.source,
       platform: platform ?? this.platform,
@@ -125,6 +130,7 @@ class MusicItem {
       'name': name,
       'singer': singer,
       'album': album,
+      if (albumId != null) 'albumId': albumId,
       'duration': duration.inSeconds,
       'source': source,
       'platform': platform,
@@ -140,13 +146,14 @@ class MusicItem {
   }
 
   factory MusicItem.fromJson(Map<String, dynamic> json) {
-    final source = json['source'] ?? '';
-    final platform = json['platform'] ?? 'kw';
+    final source = json['source']?.toString() ?? '';
+    final platform = json['platform']?.toString() ?? source;
     return MusicItem(
       id: json['id'] ?? '',
       name: json['name'] ?? '',
       singer: json['singer'] ?? '',
       album: json['album'] ?? '',
+      albumId: json['albumId']?.toString(),
       duration: Duration(seconds: json['duration'] ?? 0),
       source: source,
       platform: platform,

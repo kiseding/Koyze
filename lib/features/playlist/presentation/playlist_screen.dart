@@ -13,22 +13,20 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/platform_colors.dart';
 import '../../../core/widgets/app_notification.dart';
-import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/auto_text_input.dart';
 import '../../../core/widgets/card_play_button.dart';
+import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/origo_chrome.dart';
 import '../domain/playlist.dart';
 import '../domain/m3u_import.dart';
 import '../domain/m3u_playlist.dart';
 import '../domain/playlist_import_service.dart';
-import '../domain/playlist_login.dart';
-import '../domain/playlist_login_service.dart';
 import '../domain/text_playlist.dart';
 import '../domain/playlist_service.dart';
 import '../../player/domain/music_item.dart';
 import '../../local_music/presentation/local_music_provider.dart';
+import '../../search/presentation/search_provider.dart';
 import 'playlist_provider.dart';
-import 'playlist_login_sheet.dart';
 import '../../player/presentation/player_provider.dart';
 import '../../recommend/presentation/recommendation_provider.dart';
 import '../../nas/domain/nas_kind.dart';
@@ -1245,73 +1243,20 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
   Future<void> _showImportDialog(BuildContext context, WidgetRef ref) async {
     final inputCtrl = TextEditingController();
     final inputFocus = FocusNode();
-    final loginService = PlaylistLoginService();
     var keyboardRequested = false;
-    var platform = 'tx';
+    // 链接页只列声明了歌单规则的平台。没有声明的配置不会出现在这里，
+    // 也不会再回落到平台专用的旧实现。
+    final manager = ref.read(musicSourceServiceProvider).platformManager;
+    final linkOptions = [
+      for (final item in manager.playlistImporters)
+        _ImportPlatformOption(item.id, item.shortName, Icons.language_rounded),
+    ];
+    var platform = linkOptions.isNotEmpty ? linkOptions.first.id : '';
     var importTab = 0;
     var busy = false;
     String? error;
-    // 网易云歌单需要分批拉取曲目详情，展示进度避免用户以为卡住。
+    // 分批拉取曲目详情时展示进度，避免用户以为请求已经卡住。
     var progress = '';
-
-    // 「登录」页的账号状态：进入时读一次安全存储，切换平台或从登录面板
-    // 返回都不再把整个对话框重建一遍，只把 accountChecked 打回 false。
-    LinkedPlatformAccount? account;
-    var accountChecked = false;
-    var checkingAccount = false;
-    var accountRequest = 0;
-
-    /// 从登录面板点选歌单后的导入。成功后先记下来，等面板收起再关掉本对话框
-    /// 并提示，避免两个路由同时在栈上抢着 pop。
-    ImportedPlaylist? importedFromAccount;
-
-    Future<bool> importAccountPlaylist(
-      BuildContext dialogCtx,
-      MyPlaylistSummary summary,
-    ) async {
-      // 面板里刚扫码登录时，本对话框的 account 还是旧值（null），补读一次存储。
-      final linked = account ?? await loginService.current(platform);
-      if (linked == null) return false;
-      final ImportedPlaylist imported;
-      try {
-        imported = await PlaylistImportService().importAccountPlaylist(
-          // 用凭据自己的平台，而不是弹窗当前选中项：两者正常一致，但前者
-          // 不会因为面板停留期间切换平台而错配。
-          account: linked,
-          summary: summary,
-        );
-      } catch (error) {
-        if (context.mounted) {
-          showAppNotification(
-            error.toString().replaceFirst('Exception: ', ''),
-            type: AppNotificationType.error,
-          );
-        }
-        return false;
-      }
-      if (!dialogCtx.mounted) return false;
-      final confirmed = await _confirmImport(dialogCtx, imported);
-      if (!confirmed || !dialogCtx.mounted) return false;
-      try {
-        await ref
-            .read(playlistServiceProvider)
-            .createPlaylist(
-              name: imported.name,
-              description: S.of(dialogCtx).importedFrom(imported.source),
-              songs: imported.songs,
-            );
-      } catch (error) {
-        if (dialogCtx.mounted) {
-          showAppNotification(
-            '${S.of(dialogCtx).addFailed}: $error',
-            type: AppNotificationType.error,
-          );
-        }
-        return false;
-      }
-      importedFromAccount = imported;
-      return true;
-    }
 
     await showKoyzeDialog(
       context: context,
@@ -1326,19 +1271,6 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                 initialDelay: const Duration(milliseconds: 280),
                 retryDelay: const Duration(milliseconds: 220),
               );
-            }
-            if (importTab == 2 && !accountChecked && !checkingAccount) {
-              checkingAccount = true;
-              final request = ++accountRequest;
-              final target = platform;
-              loginService.current(target).then((value) {
-                if (!ctx.mounted || request != accountRequest) return;
-                setLocal(() {
-                  account = value;
-                  accountChecked = true;
-                  checkingAccount = false;
-                });
-              });
             }
             return KoyzeDialog(
               backgroundColor: AppColors.dialogBg(context),
@@ -1385,11 +1317,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 2),
-                                Text(switch (importTab) {
-                                  0 => S.of(context).pastePlaylistLink,
-                                  1 => S.of(context).importM3uHint,
-                                  _ => S.of(context).importTabAccount,
-                                }, style: const TextStyle(fontSize: 12)),
+                                Text(
+                                  importTab == 0
+                                      ? S.of(context).pastePlaylistLink
+                                      : S.of(context).importM3uHint,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
                               ],
                             ),
                           ),
@@ -1426,11 +1359,6 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                                     Icons.insert_drive_file_outlined,
                                   ),
                                 ),
-                                ButtonSegment(
-                                  value: 2,
-                                  label: Text(S.of(context).importTabAccount),
-                                  icon: const Icon(Icons.login_rounded),
-                                ),
                               ],
                               selected: {importTab},
                               showSelectedIcon: false,
@@ -1439,11 +1367,6 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                                   : (value) => setLocal(() {
                                       importTab = value.first;
                                       error = null;
-                                      // 每次进「登录」页都重新读账号，避免在面板里
-                                      // 登录/退出后回到这里还显示旧状态。
-                                      if (importTab == 2) {
-                                        accountChecked = false;
-                                      }
                                     }),
                             ),
                             const SizedBox(height: 20),
@@ -1457,12 +1380,33 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              _ImportPlatformSelector(
-                                value: platform,
-                                enabled: !busy,
-                                onChanged: (value) =>
-                                    setLocal(() => platform = value),
-                              ),
+                              if (linkOptions.isEmpty)
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: AppColors.error.withValues(
+                                      alpha: .10,
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: Text(
+                                      S.of(context).playlistImportNoPlatforms,
+                                      style: TextStyle(
+                                        color: AppColors.error,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                _ImportPlatformSelector(
+                                  value: platform,
+                                  enabled: !busy,
+                                  options: linkOptions,
+                                  onChanged: (value) =>
+                                      setLocal(() => platform = value),
+                                ),
                               const SizedBox(height: 16),
                               Text(
                                 S.of(context).playlistLinkOrId,
@@ -1575,119 +1519,6 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                                   ),
                                 ],
                               ),
-                            ] else ...[
-                              Text(
-                                S.of(context).sourcePlatform,
-                                style: TextStyle(
-                                  color: AppColors.secondaryText(ctx),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              _ImportPlatformSelector(
-                                value: platform,
-                                enabled: !busy,
-                                onChanged: (value) => setLocal(() {
-                                  platform = value;
-                                  // 凭据按平台分别保存，换平台要重新读一次账号。
-                                  account = null;
-                                  accountChecked = false;
-                                  checkingAccount = false;
-                                  accountRequest++;
-                                }),
-                              ),
-                              const SizedBox(height: 14),
-                              if (checkingAccount)
-                                Row(
-                                  children: [
-                                    const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: AppLoadingIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      S.of(context).loading,
-                                      style: TextStyle(
-                                        color: AppColors.mutedText(ctx),
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                )
-                              else if (account != null)
-                                _ImportAccountCard(account: account!)
-                              else
-                                DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: AppColors.card(ctx),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: AppColors.cardBorder(ctx),
-                                    ),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      12,
-                                      10,
-                                      12,
-                                      12,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Icon(
-                                              PlaylistLoginService.supportsQr(
-                                                    platform,
-                                                  )
-                                                  ? Icons.qr_code_2_rounded
-                                                  : Icons.key_rounded,
-                                              size: 16,
-                                              color: AppColors.accentOf(ctx),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Expanded(
-                                              child: Text(
-                                                S
-                                                    .of(context)
-                                                    .playlistLoginIntro,
-                                                style: TextStyle(
-                                                  color:
-                                                      AppColors.secondaryText(
-                                                        ctx,
-                                                      ),
-                                                  fontSize: 12,
-                                                  height: 1.4,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        if (!PlaylistLoginService.supportsQr(
-                                          platform,
-                                        )) ...[
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            S
-                                                .of(context)
-                                                .playlistLoginCookieIntro,
-                                            style: TextStyle(
-                                              color: AppColors.mutedText(ctx),
-                                              fontSize: 11.5,
-                                              height: 1.45,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ),
                             ],
                             if (error != null) ...[
                               const SizedBox(height: 12),
@@ -1744,24 +1575,25 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                                       });
                                       try {
                                         final imported =
-                                            await PlaylistImportService()
-                                                .import(
-                                                  input: input,
-                                                  platformHint: platform,
-                                                  onProgress: (loaded, total) {
-                                                    if (!ctx.mounted) return;
-                                                    setLocal(() {
-                                                      progress = total > 0
-                                                          ? S
-                                                                .of(context)
-                                                                .importProgress(
-                                                                  loaded,
-                                                                  total,
-                                                                )
-                                                          : '';
-                                                    });
-                                                  },
-                                                );
+                                            await PlaylistImportService(
+                                              platforms: manager,
+                                            ).import(
+                                              input: input,
+                                              platformHint: platform,
+                                              onProgress: (loaded, total) {
+                                                if (!ctx.mounted) return;
+                                                setLocal(() {
+                                                  progress = total > 0
+                                                      ? S
+                                                            .of(context)
+                                                            .importProgress(
+                                                              loaded,
+                                                              total,
+                                                            )
+                                                      : '';
+                                                });
+                                              },
+                                            );
                                         if (!ctx.mounted) return;
                                         final importedDescription = S
                                             .of(context)
@@ -1851,60 +1683,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                               icon: const Icon(Icons.folder_open_rounded),
                               label: Text(S.of(context).importM3uPick),
                             )
-                          : FilledButton.icon(
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size.fromHeight(50),
-                              ),
-                              onPressed: checkingAccount
-                                  ? null
-                                  : () async {
-                                      importedFromAccount = null;
-                                      await showPlaylistLoginSheet(
-                                        ctx,
-                                        source: platform,
-                                        onImport: (summary) =>
-                                            importAccountPlaylist(ctx, summary),
-                                      );
-                                      if (!ctx.mounted) return;
-                                      final imported = importedFromAccount;
-                                      if (imported != null) {
-                                        Navigator.pop(ctx);
-                                        if (context.mounted) {
-                                          showAppNotification(
-                                            S
-                                                .of(context)
-                                                .importedResult(
-                                                  imported.name,
-                                                  imported.songs.length,
-                                                ),
-                                            type: AppNotificationType.success,
-                                          );
-                                        }
-                                        return;
-                                      }
-                                      // 面板里可能登录或退出过，回来重读账号状态。
-                                      setLocal(() {
-                                        account = null;
-                                        accountChecked = false;
-                                        checkingAccount = false;
-                                        accountRequest++;
-                                      });
-                                    },
-                              icon: Icon(
-                                account != null
-                                    ? Icons.playlist_play_rounded
-                                    : PlaylistLoginService.supportsQr(platform)
-                                    ? Icons.qr_code_2_rounded
-                                    : Icons.key_rounded,
-                              ),
-                              label: Text(
-                                account != null
-                                    ? S.of(context).playlistLoginMyPlaylists
-                                    : PlaylistLoginService.supportsQr(platform)
-                                    ? S.of(context).login
-                                    : S.of(context).playlistLoginCookieAction,
-                              ),
-                            ),
+                          : const SizedBox.shrink(),
                     ),
                   ],
                 ),
@@ -1919,7 +1698,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
     });
   }
 
-  /// 解析出歌单后的确认步骤。链接导入和账号导入共用，避免两处文案/样式跑偏。
+  /// 解析出公开歌单后的确认步骤。
   Future<bool> _confirmImport(
     BuildContext context,
     ImportedPlaylist imported,
@@ -2228,30 +2007,29 @@ class _BodyEmptyResult extends _PlaylistBodyItem {
 /// 在这个全玻璃的弹窗里像一块放错位置的设置项。改成四颗等宽的品牌色胶囊：
 /// 选中态是平台色淡底 + 细描边，未选中是中性填充，和榜单页的平台胶囊
 /// 同一套视觉语言，也不用再弹一层菜单。
+/// 导入弹窗里的一个平台选项。
+class _ImportPlatformOption {
+  const _ImportPlatformOption(this.id, this.label, this.icon);
+
+  final String id;
+  final String label;
+  final IconData icon;
+}
+
 class _ImportPlatformSelector extends StatelessWidget {
   const _ImportPlatformSelector({
     required this.value,
     required this.onChanged,
+    required this.options,
     this.enabled = true,
   });
 
   final String value;
   final ValueChanged<String> onChanged;
+
+  /// 这里只列声明了歌单规则的平台；接口配置是链接导入的唯一来源。
+  final List<_ImportPlatformOption> options;
   final bool enabled;
-
-  static const List<({String id, IconData icon})> _options = [
-    (id: 'tx', icon: Icons.music_note_rounded),
-    (id: 'kw', icon: Icons.graphic_eq_rounded),
-    (id: 'kg', icon: Icons.headphones_rounded),
-    (id: 'wy', icon: Icons.album_rounded),
-  ];
-
-  String _label(BuildContext context, String id) => switch (id) {
-    'tx' => 'QQ',
-    'kw' => S.of(context).kuwoShort,
-    'kg' => S.of(context).kugouShort,
-    _ => S.of(context).neteaseShort,
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -2260,19 +2038,16 @@ class _ImportPlatformSelector extends StatelessWidget {
       opacity: enabled ? 1 : 0.55,
       child: Row(
         children: [
-          for (var index = 0; index < _options.length; index++) ...[
+          for (var index = 0; index < options.length; index++) ...[
             if (index > 0) const SizedBox(width: 6),
-            Expanded(child: _buildOption(context, _options[index])),
+            Expanded(child: _buildOption(context, options[index])),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildOption(
-    BuildContext context,
-    ({String id, IconData icon}) option,
-  ) {
+  Widget _buildOption(BuildContext context, _ImportPlatformOption option) {
     final selected = value == option.id;
     final color = platformBrandColor(context, option.id);
     final isDark = AppColors.isDark(context);
@@ -2309,7 +2084,7 @@ class _ImportPlatformSelector extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  _label(context, option.id),
+                  option.label,
                   maxLines: 1,
                   style: TextStyle(
                     fontSize: 12,
@@ -2325,93 +2100,6 @@ class _ImportPlatformSelector extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 导入弹窗里「已登录」的账号摘要。
-///
-/// 只用来确认「现在是哪个号」，歌单列表和退出登录都在登录面板里，
-/// 这里不做操作入口，免得同一个动作有两个按钮。
-class _ImportAccountCard extends StatelessWidget {
-  const _ImportAccountCard({required this.account});
-
-  final LinkedPlatformAccount account;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
-      decoration: BoxDecoration(
-        color: AppColors.fill(context),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.cardBorder(context), width: 0.6),
-      ),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(9),
-            child: SizedBox(
-              width: 34,
-              height: 34,
-              child: account.avatar.isEmpty
-                  ? _fallback(context)
-                  : ArtworkImage(
-                      account.avatar,
-                      width: 34,
-                      height: 34,
-                      placeholder: _fallback(context),
-                      errorBuilder: (_, _, _) => _fallback(context),
-                    ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  account.nickname.isEmpty
-                      ? S.of(context).login
-                      : account.nickname,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.onScaffold(context),
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  S.of(context).loggedInAs(account.userId),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.mutedText(context),
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Icon(
-            Icons.verified_rounded,
-            size: 16,
-            color: AppColors.accentOf(context),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _fallback(BuildContext context) => Container(
-    color: AppColors.fill2(context),
-    alignment: Alignment.center,
-    child: Icon(
-      Icons.person_rounded,
-      size: 18,
-      color: AppColors.mutedText(context),
-    ),
-  );
 }
 
 /// 导入弹窗里的格式标签：一眼看清「歌单是文本，不是音频」。

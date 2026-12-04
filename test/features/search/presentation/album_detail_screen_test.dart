@@ -40,13 +40,11 @@ Future<void> _pump(WidgetTester tester, AlbumTrackList tracks) async {
 }
 
 void main() {
-  testWidgets('album summary and MusicBrainz hint scroll with the tracks', (
-    tester,
-  ) async {
+  testWidgets('the summary scrolls with the tracks', (tester) async {
     await _pump(
       tester,
       AlbumTrackList(
-        origin: AlbumTracksOrigin.musicBrainz,
+        origin: AlbumTracksOrigin.search,
         albumName: _page.albumName,
         artistName: _page.artistName,
         songs: List.generate(
@@ -55,7 +53,7 @@ void main() {
             id: '$index',
             name: 'Track $index',
             singer: 'Track artist',
-            source: 'musicbrainz',
+            source: 'tx',
             isPlayable: false,
           ),
         ),
@@ -67,12 +65,10 @@ void main() {
     expect(tester.getRect(find.byType(Viewport)), Offset.zero & _size);
 
     final cover = find.byIcon(Icons.album_rounded);
-    final hint = find.text(S.fromLocale(_locale).albumTracksMatchHint);
     final track = find.text('Track 0');
     expect(tester.getCenter(cover).dy, barBottom + 12 + 32);
-    expect(tester.getRect(hint).top, greaterThan(tester.getRect(cover).bottom));
     final initialTrackY = tester.getCenter(track).dy;
-    expect(initialTrackY, greaterThan(tester.getRect(hint).bottom));
+    expect(initialTrackY, greaterThan(tester.getRect(cover).bottom));
 
     tester
         .state<ScrollableState>(find.byType(Scrollable))

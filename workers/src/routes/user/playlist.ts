@@ -1,6 +1,5 @@
 import { Env, jsonResponse, readJsonRequest } from '../../lib/response';
 import { getUserId } from '../../utils/auth';
-import { fetchAndRematch } from '../playlist-import';
 import type { SongInfo } from '../../utils/types';
 import { cleanupExpiredStages, songIdentity, writePlaylistAtomically } from '../../db/playlist-staging';
 import { advanceSyncRevision, getSyncRevision, requireSyncRevision } from '../../db/sync-state';
@@ -461,53 +460,4 @@ export async function handlePlaylistDelete(request: Request, url: URL, env: Env)
     ? revisionCheck.revision
     : await advanceSyncRevision(env, userId);
   return jsonResponse({ ok: true, revision });
-}
-
-
-// POST /api/user/playlist/refresh — re-pull an imported playlist from its
-// platform using the stored source/source_id. Replaces the songs (and the
-// name, which the platform may have renamed) in-place so the local copy
-// matches the latest state. Renames done locally are intentionally
-// overwritten; users who want a custom name should re-rename after refresh.
-export async function handlePlaylistRefresh(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const userId = await getUserId(request, env);
-  if (!userId) return jsonResponse({ error: '未登录' }, 401);
-
-  const parsed = await readJsonRequest(request);
-  if (parsed instanceof Response) return parsed;
-
-  const id = String(parsed.body.id || '').slice(0, 128);
-  if (!id || id === 'love') return jsonResponse({ error: '无效歌单ID' }, 400);
-
-  const pl = await env.DB.prepare(
-    'SELECT id, name, source, source_id, position FROM playlists WHERE id = ? AND user_id = ?'
-  ).bind(id, userId).first<{ id: string; name: string; source: string; source_id: string; position: number }>();
-  if (!pl) return jsonResponse({ error: '歌单不存在' }, 404);
-  // An imported playlist must have a source + source_id to be refreshable.
-  // The 'love' playlist and any future purely-local playlists fall through here.
-  if (!pl.source || !pl.source_id) return jsonResponse({ error: '该歌单不支持刷新' }, 400);
-
-  let info;
-  try {
-    info = await fetchAndRematch(pl.source, pl.source_id, env);
-  } catch (err: any) {
-    // P2-10: generic message to user; log details server-side.
-    console.error('[refresh]', pl.source, pl.source_id, err?.message);
-    return jsonResponse({ error: '刷新失败：歌单已失效或网络异常' }, 500);
-  }
-  const songs: SongInfo[] = (info.songs || []).filter((s: SongInfo) => s && s.name);
-  if (!songs.length) return jsonResponse({ error: '歌单为空或已失效' }, 400);
-
-  const newName = String(info.name || pl.name || '').slice(0, 128);
-  try {
-    await writePlaylistAtomically(env, {
-      id, userId, name: newName, position: pl.position, source: pl.source, sourceId: pl.source_id,
-    }, songs, { replace: true });
-  } catch (err: any) {
-    console.error('[refresh:save]', err?.message);
-    return jsonResponse({ error: '刷新保存失败' }, 500);
-  }
-
-  const revision = await advanceSyncRevision(env, userId);
-  return jsonResponse({ ok: true, revision, playlist: { id, name: newName, source: pl.source, count: songs.length } });
 }

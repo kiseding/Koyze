@@ -10,17 +10,29 @@ import '../../../core/widgets/artwork_disk_cache.dart';
 import 'lazy_playlist_order.dart';
 import '../../../core/logging/app_log.dart';
 
+/// 按平台配置补封面；返回 null 表示补不到，调用方沿用原样。
+typedef ArtworkResolver = Future<String?> Function(MusicItem song);
+
 class PlayerService {
   PlayerService({
     ArtworkDiskCache? artworkCache,
     Future<bool> Function(MusicItem song)? isDisliked,
+    ArtworkResolver? artworkResolver,
   }) : _artworkCache = artworkCache ?? ArtworkDiskCache.instance,
-       _isDisliked = isDisliked;
+       _isDisliked = isDisliked,
+       _artworkResolver = artworkResolver;
 
   static const int dislikedRating = 0;
 
   final ArtworkDiskCache _artworkCache;
   final Future<bool> Function(MusicItem song)? _isDisliked;
+
+  /// 歌曲本身没有封面时，按平台配置补一张。
+  ///
+  /// 搜索与榜单给的字段并不总是带封面：网易搜索只回 `album.picId`，拼不出
+  /// 地址；酷狗给的是带 `{size}` 占位符的模板。没有这个钩子，这些歌在锁屏
+  /// 和播放页上永远是空图。
+  final ArtworkResolver? _artworkResolver;
   int _queueGeneration = 0;
 
   int beginQueueReplacement() => ++_queueGeneration;
@@ -412,6 +424,37 @@ class PlayerService {
     );
   }
 
+  /// 平台配置换过之后，按新配置重算队列里当前曲附近的封面。
+  ///
+  /// 队列项上的封面地址是入队那一刻算出来的。配置里后来才补上的 CDN 改写
+  /// 规则、或者算地址时用的服务实例已经重建，都会让那张图一直空着，而队列
+  /// 不会自己重算——用户只能重启应用重新入队。播放页和锁屏读的都是队列项
+  /// 上的 artUri，所以配置一变动就在这里补一次。
+  Future<void> refreshQueueArtwork() async {
+    if (audioHandler is! LxAudioHandler) return;
+    final handler = audioHandler as LxAudioHandler;
+    final items = handler.queueItems;
+    if (items.isEmpty) return;
+    final current = handler.currentQueueIndex;
+    final first = current <= 0 ? 0 : current - 1;
+    final songs = <MusicItem>[];
+    for (var i = first; i < items.length && i <= first + 3; i++) {
+      final extras = items[i].extras;
+      if (extras == null) continue;
+      try {
+        songs.add(MusicItem.fromJson(Map<String, dynamic>.from(extras)));
+      } catch (_) {
+        // 队列项不是从 MusicItem 来的（本地扫描的曲目只有文件路径），跳过。
+      }
+    }
+    if (songs.isEmpty) return;
+    await _warmArtForQueue(
+      songs,
+      preferIndex: 0,
+      queueGeneration: _queueGeneration,
+    );
+  }
+
   /// Download covers in background; patch file:// artUri for lock screen.
   Future<void> _warmArtForQueue(
     List<MusicItem> songs, {
@@ -435,28 +478,80 @@ class PlayerService {
       add(preferIndex + i);
     }
     add(preferIndex - 1);
-    for (final i in order) {
-      final song = songs[i];
-      final remote = song.artwork;
-      if (remote == null || remote.isEmpty) continue;
-      final alreadyCached = handler.queueItems.any((item) {
-        if (item.id != song.identityKey) return false;
-        final cached = item.extras?['artCacheFile']?.toString();
-        return item.artUri?.scheme == 'file' &&
-            cached != null &&
-            cached.isNotEmpty;
-      });
-      if (alreadyCached) continue;
+    bool ready(MusicItem song) => handler.queueItems.any((item) {
+      if (item.id != song.identityKey) return false;
+      final cached = item.extras?['artCacheFile']?.toString();
+      return item.artUri?.scheme == 'file' &&
+          cached != null &&
+          cached.isNotEmpty;
+    });
+
+    /// 把远程地址落到磁盘并换成 file://；失败返回 false。
+    Future<bool> cacheRemote(MusicItem song, String url) async {
       try {
-        final local = await _artworkCache.localArtUri(remote);
-        if (!ownsQueueReplacement(queueGeneration)) return;
-        if (local == null || local.scheme != 'file') continue;
-        if (audioHandler is! LxAudioHandler) return;
-        handler.patchQueueArtUri(song.identityKey, local);
+        final local = await _artworkCache.localArtUri(url);
+        if (!ownsQueueReplacement(queueGeneration)) return true;
+        if (local == null || local.scheme != 'file') return false;
+        final handlerNow = audioHandler;
+        if (handlerNow is! LxAudioHandler) return false;
+        handlerNow.patchQueueArtUri(song.identityKey, local);
+        return true;
       } catch (error) {
         AppLog.instance.record(
           'player.artwork',
           'patching queue artwork failed: $error',
+          level: AppLogLevel.info,
+        );
+        return false;
+      }
+    }
+
+    /// 按当前配置问平台要一张封面，并同步队列项的远程地址。
+    Future<String?> resolve(MusicItem song) async {
+      final resolved = await _artworkResolver?.call(song);
+      if (!ownsQueueReplacement(queueGeneration)) return null;
+      if (resolved == null || resolved.isEmpty) return null;
+      final uri = Uri.tryParse(normalizeOutboundUrl(resolved));
+      final handlerNow = audioHandler;
+      if (uri != null && handlerNow is LxAudioHandler) {
+        handlerNow.patchQueueArtUri(song.identityKey, uri);
+      }
+      return resolved;
+    }
+
+    for (final i in order) {
+      final song = songs[i];
+      if (ready(song)) continue;
+
+      var remote = song.artwork ?? '';
+      // 没封面、或地址里还留着没替换的占位符时，先问平台要一张。榜单和搜索
+      // 的字段覆盖范围不一样，这一步能把"有歌没图"补掉。
+      if ((remote.isEmpty || remote.contains('{')) &&
+          _artworkResolver != null) {
+        remote = await resolve(song) ?? remote;
+        if (!ownsQueueReplacement(queueGeneration)) return;
+      }
+      if (remote.isEmpty) continue;
+
+      var cached = await cacheRemote(song, remote);
+      if (!ownsQueueReplacement(queueGeneration)) return;
+      if (cached) continue;
+
+      // 地址本身下不下来（证书不匹配、404、防盗链）时，按当前配置再解一次。
+      // 队列里留着的旧地址就是这种情况：封面规则后来才写对，或者算地址时
+      // 用的服务已经重建，重算一次才能恢复，否则这张图会一直空到重新入队。
+      if (_artworkResolver != null) {
+        final retried = await resolve(song);
+        if (!ownsQueueReplacement(queueGeneration)) return;
+        if (retried != null && retried.isNotEmpty && retried != remote) {
+          cached = await cacheRemote(song, retried);
+          if (!ownsQueueReplacement(queueGeneration)) return;
+        }
+      }
+      if (!cached) {
+        AppLog.instance.record(
+          'player.artwork',
+          'cover unavailable: ${song.identityKey}',
           level: AppLogLevel.info,
         );
       }

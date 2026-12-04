@@ -223,7 +223,7 @@ class _ArtistAlbumSectionState extends ConsumerState<_ArtistAlbumSection> {
       return;
     }
     final service = ref.read(musicSourceServiceProvider);
-    final match = await resolveMusicBrainzTrack(
+    final match = await resolveAlbumTrack(
       service,
       track: song,
       artistName: widget.artistName,

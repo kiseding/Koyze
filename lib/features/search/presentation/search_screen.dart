@@ -9,7 +9,7 @@ import '../../../core/text/artist_names.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/artwork_image.dart';
 import '../../player/domain/music_item.dart';
-import '../../../core/music_source/platform/tx_source.dart';
+import '../../../core/music_source/platform/search_suggestion.dart';
 import '../../player/presentation/player_provider.dart';
 import '../../playlist/presentation/playlist_provider.dart';
 import '../../playlist/presentation/playlist_picker.dart';
@@ -145,7 +145,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     // 输入框占标题栏中间那块空位；返回键、玻璃背景和平台胶囊维持原样。
     final searchField = _buildSearchField();
     final header = _buildHeader(context, allSources, selectedSourceId, wide);
-    final suggestions = widget.fromHomeSearchBar && selectedSourceId == 'tx'
+    final showSuggestions = widget.fromHomeSearchBar &&
+        ref.watch(importedSourceIdsProvider).contains(selectedSourceId);
+    final suggestions = showSuggestions
         ? _buildSuggestions(ref.watch(searchSuggestionsProvider))
         : null;
     final progress = searchState.isLoading
@@ -203,8 +205,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget? _buildSuggestions(SearchSuggestionsState suggestions) {
+    // 建议只认当前选中的来源：来源换了以后，上一次请求回来的结果要丢弃。
     if (suggestions.query != _searchController.text.trim() ||
-        suggestions.sourceId != 'tx' ||
+        suggestions.sourceId != ref.read(selectedSourceIdProvider) ||
         (suggestions.items.isEmpty && !suggestions.isLoading)) {
       return null;
     }
@@ -340,7 +343,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         unawaited(ref.read(lastSearchSourceProvider.notifier).remember(id));
         if (_searchController.text.isNotEmpty) {
           _onSearch(_searchController.text);
-          if (widget.fromHomeSearchBar && id == 'tx') {
+          if (widget.fromHomeSearchBar &&
+              ref.read(importedSourceIdsProvider).contains(id)) {
             unawaited(
               ref
                   .read(searchSuggestionsProvider.notifier)

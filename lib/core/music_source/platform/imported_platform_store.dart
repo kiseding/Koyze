@@ -1,10 +1,7 @@
 /// 用户导入的平台。
 ///
-/// 四家内置平台的配置是编译期常量；导入的平台是数据：从文件或链接读进来、
-/// 存到本地、启动时还原。为了让「默认搜索平台」「搜索来源胶囊」这些同步
-/// 读取的地方能立刻看到它们，内存里保留一份 [ImportedPlatformRegistry]，
-/// 启动阶段在创建 ProviderContainer 之前就把它灌满——否则冷启动时上次选中的
-/// 导入平台会因为「还不认识这个 id」被重置成 QQ。
+/// 文件和链接导入后在同一处存盘并发布，所有使用方共享最新的平台集合。
+/// 冷启动应在创建 ProviderContainer 之前还原持久化配置。
 library;
 
 import 'dart:convert';
@@ -77,10 +74,13 @@ class ImportedPlatformRegistry {
 
   static final Map<String, ImportedPlatform> _entries = {};
 
-  static List<ImportedPlatform> get platforms {
-    final items = _entries.values.toList(growable: false);
-    items.sort((a, b) => a.importedAt.compareTo(b.importedAt));
-    return items;
+  static final _changes = ValueNotifier<List<ImportedPlatform>>(const []);
+
+  static ValueListenable<List<ImportedPlatform>> get changes => _changes;
+  static List<ImportedPlatform> get platforms => _changes.value;
+
+  static void _publish() {
+    _changes.value = List.unmodifiable(_entries.values);
   }
 
   static ImportedPlatform? get(String id) => _entries[id];
@@ -101,16 +101,17 @@ class ImportedPlatformRegistry {
     _entries
       ..clear()
       ..addEntries(items.map((item) => MapEntry(item.id, item)));
+    _publish();
   }
-
-  static void upsert(ImportedPlatform item) {
-    _entries[item.id] = item;
-  }
-
-  static bool remove(String id) => _entries.remove(id) != null;
 
   @visibleForTesting
-  static void clearForTesting() => _entries.clear();
+  static void upsert(ImportedPlatform item) {
+    _entries[item.id] = item;
+    _publish();
+  }
+
+  @visibleForTesting
+  static void clearForTesting() => hydrate(const []);
 }
 
 /// 导入结果：是新增还是覆盖了同 id 的旧版本。
@@ -135,6 +136,27 @@ class ImportedPlatformStore {
   final StorageLoader _storage;
   final int maxPlatforms;
 
+  // 所有写入共享队列，防止并行导入或删除用旧快照覆盖已保存的配置。
+  static Future<void>? _pendingWrite;
+
+  static Future<T> _write<T>(Future<T> Function() operation) {
+    final pending = _pendingWrite;
+    final result = pending == null
+        ? Future<T>.sync(operation)
+        : pending.then((_) => operation());
+    late final Future<void> tail;
+    void clear() {
+      if (identical(_pendingWrite, tail)) _pendingWrite = null;
+    }
+
+    tail = result.then<void>(
+      (_) => clear(),
+      onError: (Object _, StackTrace _) => clear(),
+    );
+    _pendingWrite = tail;
+    return result;
+  }
+
   /// 从文件或链接的原文导入。
   Future<ImportedPlatformOutcome> importJson(
     String rawJson, {
@@ -150,53 +172,170 @@ class ImportedPlatformStore {
     PlatformApi api, {
     required String source,
     String origin = '',
+    DateTime? now,
   }) async {
-    final existing = ImportedPlatformRegistry.get(api.platformId);
-    if (existing == null &&
-        ImportedPlatformRegistry.platforms.length >= maxPlatforms) {
-      throw PlatformApiImportException('最多只能导入 $maxPlatforms 个平台。');
-    }
-
-    final item = ImportedPlatform(
-      api: api,
-      importedAt: DateTime.now(),
+    final outcomes = await importBatch(
+      [api],
       source: source,
       origin: origin,
+      now: now,
     );
-    ImportedPlatformRegistry.upsert(item);
+    return outcomes.single;
+  }
+
+  Future<List<ImportedPlatformOutcome>> importBatch(
+    List<PlatformApi> apis, {
+    required String source,
+    String origin = '',
+    DateTime? now,
+  }) => _write(() async {
+    final next = {
+      for (final item in ImportedPlatformRegistry.platforms) item.id: item,
+    };
+    final importedAt = now ?? DateTime.now();
+    final outcomes = <ImportedPlatformOutcome>[];
+    for (final api in apis) {
+      final item = ImportedPlatform(
+        api: api,
+        importedAt: importedAt,
+        source: source,
+        origin: origin,
+      );
+      outcomes.add(
+        ImportedPlatformOutcome(
+          platform: item,
+          replaced: next.containsKey(item.id),
+        ),
+      );
+      next[item.id] = item;
+    }
+    if (next.length > maxPlatforms) {
+      throw PlatformApiImportException('最多只能导入 $maxPlatforms 个平台。');
+    }
+    if (outcomes.isNotEmpty) await _commit(next.values.toList());
+    return outcomes;
+  });
+
+  /// Edit a snapshot without overwriting a concurrent import or deletion.
+  Future<void> update(ImportedPlatform original, PlatformApi api) =>
+      _write(() async {
+        if (api.platformId != original.id ||
+            !identical(ImportedPlatformRegistry.get(original.id), original)) {
+          throw const PlatformApiImportException('配置已更新或删除，请重新打开编辑页。');
+        }
+        await _commit([
+          for (final item in ImportedPlatformRegistry.platforms)
+            if (identical(item, original))
+              ImportedPlatform(
+                api: api,
+                importedAt: original.importedAt,
+                source: original.source,
+                origin: original.origin,
+              )
+            else
+              item,
+        ]);
+      });
+
+  Future<void> remove(String id) => _write(() async {
+    if (!ImportedPlatformRegistry.contains(id)) return;
+    await _commit([
+      for (final item in ImportedPlatformRegistry.platforms)
+        if (item.id != id) item,
+    ]);
+  });
+
+  // ---- 跨设备同步 ----
+  //
+  // 远端应用的三个入口与上面的导入/删除走同一条写入队列（防止并行写入用旧
+  // 快照互相覆盖），但**不**复用 [_commit]：它失败会抛异常，而同步流程里
+  // 一条设置写不进去只该记日志，不该让整轮同步失败、cursor 不推进。
+
+  /// 远端新增或更新一个平台。
+  ///
+  /// [importedAt] 用远端时间：它只用于展示「什么时候导进来的」，沿用本机
+  /// 当前时间会让两台设备对同一份配置显示不同来源。
+  Future<bool> upsertRemote(ImportedPlatform platform) => _write(() async {
+    final next = <ImportedPlatform>[
+      for (final item in ImportedPlatformRegistry.platforms)
+        if (item.id != platform.id) item,
+      platform,
+    ];
+    return _commitRemote(next);
+  });
+
+  Future<bool> removeRemote(String id) => _write(() async {
+    if (!ImportedPlatformRegistry.contains(id)) return true;
+    return _commitRemote([
+      for (final item in ImportedPlatformRegistry.platforms)
+        if (item.id != id) item,
+    ]);
+  });
+
+  /// 用远端整份列表替换本地（快照回放）。
+  ///
+  /// 与本地列表完全相同时直接返回，避免每轮同步都重写一次存储、进而触发
+  /// 一次无意义的变更通知。
+  Future<bool> applyRemoteSnapshot(List<ImportedPlatform> platforms) =>
+      _write(() async {
+        if (_samePlatforms(ImportedPlatformRegistry.platforms, platforms)) {
+          return true;
+        }
+        return _commitRemote(platforms);
+      });
+
+  static bool _samePlatforms(
+    List<ImportedPlatform> a,
+    List<ImportedPlatform> b,
+  ) {
+    if (a.length != b.length) return false;
+    final byId = {for (final item in a) item.id: item};
+    for (final item in b) {
+      final local = byId[item.id];
+      if (local == null) return false;
+      if (!_samePlatformApi(local.api, item.api)) return false;
+    }
+    return true;
+  }
+
+  /// 只比「配置内容」，不比导入时间与来源——同一份配置从文件导入还是从链接
+  /// 导入，对播放没有区别，比较它们只会让两端反复判定为「变了」。
+  static bool _samePlatformApi(PlatformApi a, PlatformApi b) =>
+      jsonEncode(a.toJson()) == jsonEncode(b.toJson());
+
+  /// 远端应用的写入：失败只记日志，返回 false 让调用方决定是否重试。
+  ///
+  /// 这里**[maxPlatforms] 不生效**：上限是「手动导入」的防呆，不适用于另一台
+  /// 设备已经导入好的集合。若远端确实超出，宁可全收下也不静默丢配置——丢了
+  /// 用户会看到「某台设备上的平台在另一台消失」。
+  Future<bool> _commitRemote(List<ImportedPlatform> next) async {
     try {
-      await _persist();
+      final storage = await _storage();
+      await storage.setString(storageKey, encodeImportedPlatforms(next));
     } catch (error) {
-      // 写盘失败就回滚内存，否则界面显示已导入、重启后又消失。
-      if (existing == null) {
-        ImportedPlatformRegistry.remove(item.id);
-      } else {
-        ImportedPlatformRegistry.upsert(existing);
-      }
+      AppLog.instance.record(
+        'imported_platform.sync',
+        'applying remote platforms failed: $error',
+        level: AppLogLevel.warning,
+      );
+      return false;
+    }
+    ImportedPlatformRegistry.hydrate(next);
+    return true;
+  }
+
+  Future<void> _commit(List<ImportedPlatform> next) async {
+    try {
+      final storage = await _storage();
+      final ok = await storage.setString(
+        storageKey,
+        encodeImportedPlatforms(next),
+      );
+      if (!ok) throw const PlatformApiImportException('本地存储写入失败。');
+    } catch (error) {
       throw PlatformApiImportException('保存失败：$error');
     }
-    return ImportedPlatformOutcome(platform: item, replaced: existing != null);
-  }
-
-  Future<void> remove(String id) async {
-    final existing = ImportedPlatformRegistry.get(id);
-    if (existing == null) return;
-    ImportedPlatformRegistry.remove(id);
-    try {
-      await _persist();
-    } catch (error) {
-      ImportedPlatformRegistry.upsert(existing);
-      throw PlatformApiImportException('删除失败：$error');
-    }
-  }
-
-  Future<void> _persist() async {
-    final storage = await _storage();
-    final ok = await storage.setString(
-      storageKey,
-      encodeImportedPlatforms(ImportedPlatformRegistry.platforms),
-    );
-    if (!ok) throw const PlatformApiImportException('本地存储写入失败。');
+    ImportedPlatformRegistry.hydrate(next);
   }
 }
 

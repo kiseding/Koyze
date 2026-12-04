@@ -21,36 +21,39 @@ void main() {
 
     notifier.ensureDefaultLayout(categories);
 
+    // 平台顺序来自分类（即导入配置）的出现顺序，不预设内置平台优先级。
     expect(notifier.value.map((item) => item.key).toList(), [
-      'platform:tx',
-      'category:tx:4',
       'platform:kw',
       'category:kw:93',
       'category:kw:17',
+      'platform:tx',
+      'category:tx:4',
     ]);
   });
 
-  test('ensureDefaultLayout keeps existing layout and appends new platforms',
-      () async {
-    SharedPreferences.setMockInitialValues({});
-    final storage = StorageService.forTesting(
-      await SharedPreferences.getInstance(),
-    );
-    final notifier = LeaderboardLayoutNotifier(storage: () async => storage);
-    notifier.ensureDefaultLayout(const [
-      LeaderboardCategory(id: 'tx:4', name: 'A', platform: 'tx'),
-    ]);
-    final before = notifier.value.map((item) => item.key).toList();
+  test(
+    'ensureDefaultLayout keeps existing layout and appends new platforms',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = StorageService.forTesting(
+        await SharedPreferences.getInstance(),
+      );
+      final notifier = LeaderboardLayoutNotifier(storage: () async => storage);
+      notifier.ensureDefaultLayout(const [
+        LeaderboardCategory(id: 'tx:4', name: 'A', platform: 'tx'),
+      ]);
+      final before = notifier.value.map((item) => item.key).toList();
 
-    notifier.ensureDefaultLayout(const [
-      LeaderboardCategory(id: 'kw:93', name: 'A', platform: 'kw'),
-    ]);
+      notifier.ensureDefaultLayout(const [
+        LeaderboardCategory(id: 'kw:93', name: 'A', platform: 'kw'),
+      ]);
 
-    final after = notifier.value.map((item) => item.key).toList();
-    expect(after.take(before.length).toList(), before);
-    expect(after, containsAll(['platform:kw', 'category:kw:93']));
-    expect(after.length, before.length + 2);
-  });
+      final after = notifier.value.map((item) => item.key).toList();
+      expect(after.take(before.length).toList(), before);
+      expect(after, containsAll(['platform:kw', 'category:kw:93']));
+      expect(after.length, before.length + 2);
+    },
+  );
 
   test('hiding platform hides its categories too', () async {
     SharedPreferences.setMockInitialValues({});

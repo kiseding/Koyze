@@ -731,7 +731,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Export playlists and settings to a file'**
+  /// **'Export playlists, ratings, platforms and settings'**
   String get backupSubtitle;
 
   /// No description provided for @restore.
@@ -743,7 +743,7 @@ abstract class AppLocalizations {
   /// No description provided for @restoreSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Overwrite matching playlists and settings from a backup'**
+  /// **'Overwrite playlists, ratings and settings from a backup'**
   String get restoreSubtitle;
 
   /// No description provided for @clearCache.
@@ -1316,24 +1316,6 @@ abstract class AppLocalizations {
   /// **'Source'**
   String get sourcePlatform;
 
-  /// No description provided for @kuwoShort.
-  ///
-  /// In en, this message translates to:
-  /// **'Kuwo'**
-  String get kuwoShort;
-
-  /// No description provided for @kugouShort.
-  ///
-  /// In en, this message translates to:
-  /// **'Kugou'**
-  String get kugouShort;
-
-  /// No description provided for @neteaseShort.
-  ///
-  /// In en, this message translates to:
-  /// **'NetEase'**
-  String get neteaseShort;
-
   /// No description provided for @playlistLinkOrId.
   ///
   /// In en, this message translates to:
@@ -1430,11 +1412,11 @@ abstract class AppLocalizations {
   /// **'File'**
   String get importTabFile;
 
-  /// No description provided for @importTabAccount.
+  /// No description provided for @playlistImportNoPlatforms.
   ///
   /// In en, this message translates to:
-  /// **'Sign in'**
-  String get importTabAccount;
+  /// **'Import a platform JSON that declares playlist support first'**
+  String get playlistImportNoPlatforms;
 
   /// No description provided for @importM3uHint.
   ///
@@ -2492,72 +2474,6 @@ abstract class AppLocalizations {
   /// **'No listening data yet'**
   String get listeningStatsEmpty;
 
-  /// No description provided for @playlistLoginIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'Scan the code to import your playlists. Credentials stay in secure storage on this device.'**
-  String get playlistLoginIntro;
-
-  /// No description provided for @playlistLoginQrWaiting.
-  ///
-  /// In en, this message translates to:
-  /// **'Scan this code with the matching app'**
-  String get playlistLoginQrWaiting;
-
-  /// No description provided for @playlistLoginQrScanned.
-  ///
-  /// In en, this message translates to:
-  /// **'Scanned — please confirm on your phone'**
-  String get playlistLoginQrScanned;
-
-  /// No description provided for @playlistLoginQrExpired.
-  ///
-  /// In en, this message translates to:
-  /// **'QR code expired'**
-  String get playlistLoginQrExpired;
-
-  /// No description provided for @playlistLoginQrHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Open {app} to scan'**
-  String playlistLoginQrHint(Object app);
-
-  /// No description provided for @playlistLoginCookieIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'If QR sign-in fails, fall back to a web cookie: sign in at kuwo.cn and paste the cookie below.'**
-  String get playlistLoginCookieIntro;
-
-  /// No description provided for @playlistLoginCookieField.
-  ///
-  /// In en, this message translates to:
-  /// **'Paste cookie, e.g. Hm_lvt_xxx=...; kw_token=...'**
-  String get playlistLoginCookieField;
-
-  /// No description provided for @playlistLoginCookieAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign in with cookie'**
-  String get playlistLoginCookieAction;
-
-  /// No description provided for @playlistLoginUseQr.
-  ///
-  /// In en, this message translates to:
-  /// **'Use QR sign-in'**
-  String get playlistLoginUseQr;
-
-  /// No description provided for @playlistLoginMyPlaylists.
-  ///
-  /// In en, this message translates to:
-  /// **'My playlists'**
-  String get playlistLoginMyPlaylists;
-
-  /// No description provided for @playlistLoginNoPlaylists.
-  ///
-  /// In en, this message translates to:
-  /// **'No playlists found. Add some to your account and try again.'**
-  String get playlistLoginNoPlaylists;
-
   /// No description provided for @statsPosterGenerate.
   ///
   /// In en, this message translates to:
@@ -2953,6 +2869,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search and playback stay on this device. The cloud keeps your account, playlists, settings, and sources.'**
   String get syncExplainer;
+
+  /// No description provided for @syncScopeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What syncs'**
+  String get syncScopeTitle;
+
+  /// No description provided for @syncScopeIncluded.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced: playlists and favorites, ratings, custom sources, imported platform APIs, audio and download quality, appearance and liquid glass, lyric layout, precache, audio enhancement, spectrum, chart layout, home shortcuts.'**
+  String get syncScopeIncluded;
+
+  /// No description provided for @syncScopeLocalOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This device only: light/dark theme, volume and speed, desktop lyrics window, download folder, car/landscape form factor, equalizer, and any NAS/Subsonic/AI address or credential.'**
+  String get syncScopeLocalOnly;
 
   /// No description provided for @eventSync.
   ///
@@ -4238,36 +4172,6 @@ abstract class AppLocalizations {
   /// **'Live runtime log'**
   String get quickSubtitle_diagnostic_log;
 
-  /// No description provided for @platformName_qq.
-  ///
-  /// In en, this message translates to:
-  /// **'QQ Music'**
-  String get platformName_qq;
-
-  /// No description provided for @platformName_tx.
-  ///
-  /// In en, this message translates to:
-  /// **'QQ Music'**
-  String get platformName_tx;
-
-  /// No description provided for @platformName_kw.
-  ///
-  /// In en, this message translates to:
-  /// **'Kuwo'**
-  String get platformName_kw;
-
-  /// No description provided for @platformName_wy.
-  ///
-  /// In en, this message translates to:
-  /// **'NetEase'**
-  String get platformName_wy;
-
-  /// No description provided for @platformName_kg.
-  ///
-  /// In en, this message translates to:
-  /// **'Kugou'**
-  String get platformName_kg;
-
   /// No description provided for @qualityText_flac24bit.
   ///
   /// In en, this message translates to:
@@ -4279,42 +4183,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Lossless'**
   String get qualityText_flac;
-
-  /// No description provided for @platformText_tx.
-  ///
-  /// In en, this message translates to:
-  /// **'QQ Music'**
-  String get platformText_tx;
-
-  /// No description provided for @platformText_kw.
-  ///
-  /// In en, this message translates to:
-  /// **'Kuwo'**
-  String get platformText_kw;
-
-  /// No description provided for @platformText_wy.
-  ///
-  /// In en, this message translates to:
-  /// **'NetEase'**
-  String get platformText_wy;
-
-  /// No description provided for @platformText_kg.
-  ///
-  /// In en, this message translates to:
-  /// **'Kugou'**
-  String get platformText_kg;
-
-  /// No description provided for @platformText_mg.
-  ///
-  /// In en, this message translates to:
-  /// **'Migu'**
-  String get platformText_mg;
-
-  /// No description provided for @platformText_audiostation.
-  ///
-  /// In en, this message translates to:
-  /// **'Unknown'**
-  String get platformText_audiostation;
 
   /// No description provided for @presetName_flat.
   ///
@@ -4403,7 +4271,7 @@ abstract class AppLocalizations {
   /// No description provided for @playlistLinkExample.
   ///
   /// In en, this message translates to:
-  /// **'Example: https://y.qq.com/n/ryqq/playlist/123\nKugou: https://www.kugou.com/yy/special/single/547134.html\nor a numeric ID'**
+  /// **'Paste a share link supported by an imported platform, or enter its playlist ID.'**
   String get playlistLinkExample;
 
   /// No description provided for @sourceCheckTitle.
@@ -4495,6 +4363,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not tested (no sample track): {platforms}'**
   String sourceCheckSkipped(String platforms);
+
+  /// No description provided for @sourceCheckNoDeclared.
+  ///
+  /// In en, this message translates to:
+  /// **'Script declares no testable platform'**
+  String get sourceCheckNoDeclared;
+
+  /// No description provided for @sourceCheckScriptFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Script failed to load, nothing to test'**
+  String get sourceCheckScriptFailed;
 
   /// No description provided for @aiSettingsTitle.
   ///

@@ -12,17 +12,12 @@ import 'package:koyze/features/lyric/domain/lyric.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 
 class _FakeCustomSourceService extends CustomSourceService {
-  _FakeCustomSourceService(this.sources, this.loader);
+  _FakeCustomSourceService(this.sources);
 
   final List<CustomSource> sources;
-  final Future<String?> Function(String sourceId, MusicItem music) loader;
 
   @override
   List<CustomSource> get enabledSources => sources;
-
-  @override
-  Future<String?> getLyric(String sourceId, MusicItem music) =>
-      loader(sourceId, music);
 }
 
 class _LyricPlatform extends MusicPlatform {
@@ -164,7 +159,7 @@ void main() {
       ];
       final service = MusicSourceService(
         CustomSourceService(),
-        builtInSources: BuiltInSourceManager(
+        platformManager: BuiltInSourceManager(
           platforms: [_SearchPlatform(platformId: 'tx', results: results)],
         ),
       );
@@ -178,7 +173,13 @@ void main() {
   );
 
   test('unknown platform is not remapped to another platform', () {
-    final service = MusicSourceService(CustomSourceService());
+    // 只有已注册（用户导入）的平台会被保留，未注册的 id 一律清空。
+    final service = MusicSourceService(
+      CustomSourceService(),
+      platformManager: BuiltInSourceManager(
+        platforms: [_SearchPlatform(platformId: 'registered')],
+      ),
+    );
 
     expect(
       service.resolvePlatform(
@@ -195,14 +196,14 @@ void main() {
     expect(
       service.resolvePlatform(
         MusicItem(
-          id: 'kg',
+          id: 'registered',
           name: 'Song',
           singer: 'Singer',
-          platform: 'kg',
-          source: 'kg',
+          platform: 'registered',
+          source: 'registered',
         ),
       ),
-      'kg',
+      'registered',
     );
   });
 
@@ -210,7 +211,7 @@ void main() {
     const qrc = '[0,1000]逐(0,500)字(500,500)';
     final service = MusicSourceService(
       CustomSourceService(),
-      builtInSources: BuiltInSourceManager(platforms: [_LyricPlatform(qrc)]),
+      platformManager: BuiltInSourceManager(platforms: [_LyricPlatform(qrc)]),
     );
 
     expect(await service.getLyric(item), qrc);
@@ -219,12 +220,10 @@ void main() {
   test(
     'parallel lyrics prefer word timing and retain selected translation',
     () async {
-      final custom = _FakeCustomSourceService([
-        _source('custom'),
-      ], (_, _) async => '[00:01.00]普通歌词');
+      final custom = _FakeCustomSourceService([_source('custom')]);
       final service = MusicSourceService(
         custom,
-        builtInSources: BuiltInSourceManager(
+        platformManager: BuiltInSourceManager(
           platforms: [
             _LyricPlatform(
               '',
@@ -247,12 +246,10 @@ void main() {
   test(
     'same-quality lyric candidates preserve built-in source priority',
     () async {
-      final custom = _FakeCustomSourceService([
-        _source('custom'),
-      ], (_, _) async => '[00:01.00]自定义普通歌词');
+      final custom = _FakeCustomSourceService([_source('custom')]);
       final service = MusicSourceService(
         custom,
-        builtInSources: BuiltInSourceManager(
+        platformManager: BuiltInSourceManager(
           platforms: [_LyricPlatform('[00:01.00]内置普通歌词')],
         ),
       );
@@ -264,13 +261,11 @@ void main() {
   );
 
   test('custom lyric timeout is isolated from built-in candidate', () async {
-    final custom = _FakeCustomSourceService([
-      _source('slow'),
-    ], (_, _) => Completer<String?>().future);
+    final custom = _FakeCustomSourceService([_source('slow')]);
     final service = MusicSourceService(
       custom,
       lyricSourceTimeout: const Duration(milliseconds: 10),
-      builtInSources: BuiltInSourceManager(
+      platformManager: BuiltInSourceManager(
         platforms: [_LyricPlatform('[00:01.00]内置歌词')],
       ),
     );
@@ -284,7 +279,7 @@ void main() {
     final kwSong = item.copyWith(id: 'kw-1', platform: 'kw', source: 'kw');
     final service = MusicSourceService(
       CustomSourceService(),
-      builtInSources: BuiltInSourceManager(
+      platformManager: BuiltInSourceManager(
         platforms: [
           _LyricPlatform('[00:01.00]普通歌词'),
           _SearchPlatform(
@@ -351,7 +346,7 @@ void main() {
               }
               return null;
             },
-        builtInSources: BuiltInSourceManager(
+        platformManager: BuiltInSourceManager(
           platforms: [
             _SearchPlatform(platformId: 'tx'),
             _SearchPlatform(platformId: 'kw', results: [kwSong]),
@@ -388,7 +383,7 @@ void main() {
           if (music.meta?['strMediaMid'] != 'media-1') return null;
           return playable(quality);
         },
-        builtInSources: BuiltInSourceManager(
+        platformManager: BuiltInSourceManager(
           platforms: [
             _SearchPlatform(platformId: 'tx', results: [refreshedSong]),
           ],
@@ -419,7 +414,7 @@ void main() {
       CustomSourceService(),
       hasEnabledCustomSources: () => true,
       customQualityResolver: (music, quality, cancelToken) async => null,
-      builtInSources: BuiltInSourceManager(
+      platformManager: BuiltInSourceManager(
         platforms: [
           _TrackingSearchPlatform('tx', searched),
           _TrackingSearchPlatform('kg', searched, results: [kgSong]),
@@ -437,7 +432,8 @@ void main() {
       ),
       isNull,
     );
-    expect(searched, ['kw', 'wy', 'kg']);
+    // 跨平台换源按平台注册顺序（这里是导入顺序）遍历，不预设具体平台优先级。
+    expect(searched, ['kg', 'kw', 'wy']);
   });
 
   test(
@@ -463,7 +459,7 @@ void main() {
             platform: 'tx',
           );
         },
-        builtInSources: BuiltInSourceManager(
+        platformManager: BuiltInSourceManager(
           platforms: [
             _SearchPlatform(platformId: 'tx'),
             _SearchPlatform(platformId: 'kw', results: [kwSong]),
@@ -492,7 +488,7 @@ void main() {
     );
     final service = MusicSourceService(
       CustomSourceService(),
-      builtInSources: BuiltInSourceManager(
+      platformManager: BuiltInSourceManager(
         platforms: [
           _SearchPlatform(platformId: 'tx'),
           _SearchPlatform(platformId: 'kw', results: [kwSong], lyric: lyric),
@@ -581,7 +577,7 @@ void main() {
       CustomSourceService(),
       hasEnabledCustomSources: () => true,
       customQualityResolver: (music, quality, cancelToken) async => null,
-      builtInSources: BuiltInSourceManager(platforms: const []),
+      platformManager: BuiltInSourceManager(platforms: const []),
     );
 
     final result = await service.resolvePlayableUrl(
@@ -839,7 +835,7 @@ void main() {
     final searched = <String>[];
     final service = MusicSourceService(
       CustomSourceService(),
-      builtInSources: BuiltInSourceManager(
+      platformManager: BuiltInSourceManager(
         platforms: [
           _TrackingSearchPlatform('tx', searched),
           _TrackingSearchPlatform('kw', searched),

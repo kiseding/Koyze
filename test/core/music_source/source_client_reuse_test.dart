@@ -3,12 +3,25 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:koyze/core/music_source/platform/kw_source.dart';
+import 'package:koyze/core/music_source/platform/configured_platform.dart';
 import 'package:koyze/core/music_source/platform/music_platform.dart';
+import 'package:koyze/core/music_source/platform/platform_api_config.dart';
+
+ConfiguredPlatform _source() => ConfiguredPlatform(
+  api: const PlatformApi(
+    platformId: 'demo',
+    name: 'Demo',
+    shortName: 'Demo',
+    baseUrl: 'https://api.example.com',
+    referer: '',
+    userAgent: '',
+    calls: [],
+  ),
+);
 
 void main() {
   test('service Dio clients are reused for the same headers', () {
-    final source = KwSource();
+    final source = _source();
     addTearDown(source.dispose);
     final first = source.createDioForService(
       headers: {'Referer': 'https://www.kuwo.cn/'},
@@ -25,7 +38,7 @@ void main() {
   });
 
   test('search failures stay distinguishable from an empty result', () {
-    final source = KwSource();
+    final source = _source();
     addTearDown(source.dispose);
 
     final timeout = source.noteFailure('search', TimeoutException('slow'));

@@ -14,9 +14,7 @@ import 'package:koyze/core/logging/app_log.dart';
 import 'package:koyze/core/logging/ohos_hilog.dart';
 import 'package:koyze/core/monitoring/monitoring_service.dart';
 import 'package:koyze/core/performance/low_memory.dart';
-import 'package:koyze/core/network/music_source_service.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
-import 'package:koyze/core/music_source/platform/platform_api_override_store.dart';
 import 'package:koyze/core/storage/cache_maintenance_service.dart';
 import 'package:koyze/core/storage/portable_mode.dart';
 import 'package:koyze/core/widgets/artwork_disk_cache.dart';
@@ -128,11 +126,6 @@ Future<void> _bootstrapUnsafe(
     ),
   );
   // 内置平台的本地补丁同理：四个内置源构造时立刻要读，不能等 Provider 起来。
-  PlatformApiOverrideRegistry.hydrate(
-    decodePlatformApiOverrides(
-      preferences.getString(PlatformApiOverrideStore.storageKey),
-    ),
-  );
   // Establish stable anonymous identity before any later sync integration.
   await SyncIdentityStore(preferences: () async => preferences).load();
   final documents = await getApplicationDocumentsDirectory();
@@ -418,7 +411,7 @@ Future<void> _bootstrapUnsafe(
                     artist: task.singer,
                     album: task.album ?? '',
                     source: task.source ?? '',
-                    platform: task.platform ?? task.source ?? 'kw',
+                    platform: task.platform ?? task.source ?? '',
                     songmid: task.songmid,
                     hash: task.hash,
                     artwork: task.artwork,
@@ -467,7 +460,7 @@ Future<void> _bootstrapUnsafe(
                       artist: task.singer,
                       album: task.album ?? '',
                       source: task.source ?? '',
-                      platform: task.platform ?? task.source ?? 'kw',
+                      platform: task.platform ?? task.source ?? '',
                       songmid: task.songmid,
                       hash: task.hash,
                       artwork: task.artwork,
@@ -515,10 +508,11 @@ Future<void> _bootstrapUnsafe(
         );
 
         {
-          final sourceService = container.read(musicSourceServiceProvider);
+          sourceService() => container.read(musicSourceServiceProvider);
+
           final playbackResolver = PlaybackUrlResolver<MusicItem>(
             resolvePlayableUrl: (music, {required preferredQuality}) {
-              return sourceService.resolvePlayableUrl(
+              return sourceService().resolvePlayableUrl(
                 music,
                 preferredQuality: preferredQuality,
                 allowCrossPlatformFallback: false,
@@ -527,7 +521,7 @@ Future<void> _bootstrapUnsafe(
             },
             resolvePlayableUrlWithCancel:
                 (music, {required preferredQuality, cancelToken}) {
-                  return sourceService.resolvePlayableUrl(
+                  return sourceService().resolvePlayableUrl(
                     music,
                     preferredQuality: preferredQuality,
                     cancelToken: cancelToken,
@@ -535,12 +529,17 @@ Future<void> _bootstrapUnsafe(
                     allowQualityFallback: false,
                   );
                 },
-            fallbackPlatforms: MusicSourceService.fallbackPlatforms,
-            matchFallbackTrack: sourceService.matchPlaybackFallback,
+            fallbackPlatformsProvider: () => sourceService().fallbackPlatforms,
+            matchFallbackTrack: (music, platform, cancelToken) =>
+                sourceService().matchPlaybackFallback(
+                  music,
+                  platform,
+                  cancelToken,
+                ),
             resolveFallbackPlayableUrl:
                 (music, {required platform, required preferredQuality}) {
-                  return sourceService.resolvePlayableUrl(
-                    music,
+                  return sourceService().resolvePlayableUrl(
+                    music.copyWith(source: platform, platform: platform),
                     allowSamePlatformRefresh: false,
                     preferredQuality: preferredQuality,
                     allowCrossPlatformFallback: false,
@@ -554,8 +553,8 @@ Future<void> _bootstrapUnsafe(
                   required preferredQuality,
                   cancelToken,
                 }) {
-                  return sourceService.resolvePlayableUrl(
-                    music,
+                  return sourceService().resolvePlayableUrl(
+                    music.copyWith(source: platform, platform: platform),
                     allowSamePlatformRefresh: false,
                     preferredQuality: preferredQuality,
                     cancelToken: cancelToken,
@@ -742,7 +741,9 @@ Future<void> _bootstrapUnsafe(
               );
               if (resolution == null) {
                 debugPrint('[urlResolver] 源未返回可播地址(q=$requested)');
-                if (!sourceService.hasEnabledCustomSource) {
+                if (!container
+                    .read(musicSourceServiceProvider)
+                    .hasEnabledCustomSource) {
                   lxHandler.onError?.call('未启用任何音源，请先在「设置 → 高级 → 自定义源」导入并启用音源');
                 }
                 return null;

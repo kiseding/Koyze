@@ -1,5 +1,51 @@
+import '../../../core/music_source/platform/imported_platform_store.dart';
+import '../../../core/music_source/platform/platform_api_json.dart';
+import '../../player/domain/music_item.dart';
+
+/// Builds the same LX playback request on native and Web. Upstream field paths
+/// belong to the imported platform config and are resolved at request time.
+Map<String, dynamic> buildLxMobileMusicInfo(MusicItem music, String platform) {
+  final meta = music.meta ?? const <String, dynamic>{};
+  final songmid = music.songmid?.isNotEmpty == true ? music.songmid! : music.id;
+  final seconds = music.duration.inSeconds;
+  final fields = ImportedPlatformRegistry.get(platform)?.api.scriptFields;
+  final configured = <String, Object?>{};
+  for (final entry in fields?.entries ?? const <MapEntry<String, String>>[]) {
+    for (final path in splitPlatformApiPaths(entry.value)) {
+      final value = readPlatformApiFirst(meta, path);
+      if (value == null || (value is String && value.trim().isEmpty)) continue;
+      configured[entry.key] = value;
+      break;
+    }
+  }
+  return {
+    'id': music.id,
+    'name': music.name,
+    'singer': music.singer,
+    'album': music.album,
+    'albumName': music.album,
+    'albumId': music.albumId ?? '',
+    'songmid': songmid,
+    if (music.hash?.isNotEmpty == true) 'hash': music.hash,
+    'interval': seconds > 0
+        ? '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}'
+        : (meta['interval']?.toString() ?? ''),
+    'img': music.artwork ?? '',
+    'typeUrl': <String, dynamic>{},
+    'types': meta['qualitys'] ?? meta['types'] ?? const [],
+    '_types': meta['_qualitys'] ?? meta['_types'] ?? const {},
+    if (platform == 'local') ...{
+      'filePath': meta['filePath']?.toString() ?? songmid,
+      'ext': meta['ext']?.toString() ?? '',
+    },
+    'meta': meta,
+    ...configured,
+    'source': platform,
+  };
+}
+
 class LxSourceCapabilities {
-  static const supportedPlatforms = {'kw', 'kg', 'tx', 'wy', 'mg', 'local'};
+  static final _platformId = RegExp(r'^[a-z][a-z0-9_]{1,23}$');
   static const supportedActions = {'musicUrl', 'lyric', 'pic'};
   static const supportedQualities = {
     '128k',
@@ -16,11 +62,21 @@ class LxSourceCapabilities {
 
   bool get isEmpty => _actions.isEmpty;
 
+  /// A song can retain the script id as its source. Select the platform from
+  /// the IDs that the loaded script declares, in canonical-first order.
+  String? playbackPlatform(MusicItem song) {
+    for (final value in [song.platform, song.source, song.meta?['source']]) {
+      final id = value?.toString().trim().toLowerCase() ?? '';
+      if (supports(id, 'musicUrl')) return id;
+    }
+    return null;
+  }
+
   static bool hasSupportedSource(dynamic data) {
     if (data is! Map || data['sources'] is! Map) return false;
     return (data['sources'] as Map).entries.any(
       (entry) =>
-          supportedPlatforms.contains(entry.key.toString().toLowerCase()) &&
+          _platformId.hasMatch(entry.key.toString().toLowerCase()) &&
           entry.value is Map,
     );
   }
@@ -94,7 +150,7 @@ class LxSourceCapabilities {
 
     for (final entry in (data['sources'] as Map).entries) {
       final platform = entry.key.toString().toLowerCase();
-      if (!supportedPlatforms.contains(platform) || entry.value is! Map) {
+      if (!_platformId.hasMatch(platform) || entry.value is! Map) {
         continue;
       }
       final config = entry.value as Map;

@@ -338,13 +338,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backup => '备份数据';
 
   @override
-  String get backupSubtitle => '导出歌单、设置等数据到文件';
+  String get backupSubtitle => '导出歌单、评分、平台与设置等数据到文件';
 
   @override
   String get restore => '恢复数据';
 
   @override
-  String get restoreSubtitle => '用备份覆盖对应的歌单和设置';
+  String get restoreSubtitle => '用备份覆盖对应的歌单、评分与设置';
 
   @override
   String get clearCache => '清除缓存';
@@ -634,15 +634,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourcePlatform => '来源平台';
 
   @override
-  String get kuwoShort => '酷我';
-
-  @override
-  String get kugouShort => '酷狗';
-
-  @override
-  String get neteaseShort => '网易';
-
-  @override
   String get playlistLinkOrId => '歌单链接或 ID';
 
   @override
@@ -691,7 +682,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importTabFile => '文件';
 
   @override
-  String get importTabAccount => '登录';
+  String get playlistImportNoPlatforms => '请先导入声明歌单能力的平台 JSON 配置';
 
   @override
   String get importM3uHint => '选择设备上的文本歌单';
@@ -1225,43 +1216,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get listeningStatsEmpty => '暂无播放数据';
 
   @override
-  String get playlistLoginIntro => '扫码后即可导入你在该平台的歌单。凭据只存系统安全存储，不上传。';
-
-  @override
-  String get playlistLoginQrWaiting => '请用对应 App 扫码登录';
-
-  @override
-  String get playlistLoginQrScanned => '已扫码，请在手机上确认';
-
-  @override
-  String get playlistLoginQrExpired => '二维码已过期';
-
-  @override
-  String playlistLoginQrHint(Object app) {
-    return '打开 $app 扫码';
-  }
-
-  @override
-  String get playlistLoginCookieIntro =>
-      '如果扫码登录失败，可退回网页 Cookie：在 kuwo.cn 登录后复制 Cookie 粘贴到下方。';
-
-  @override
-  String get playlistLoginCookieField =>
-      '粘贴 Cookie，例如 Hm_lvt_xxx=...; kw_token=...';
-
-  @override
-  String get playlistLoginCookieAction => '用 Cookie 登录';
-
-  @override
-  String get playlistLoginUseQr => '改用扫码登录';
-
-  @override
-  String get playlistLoginMyPlaylists => '我的歌单';
-
-  @override
-  String get playlistLoginNoPlaylists => '没读到歌单，确认账号下已有歌单后再试。';
-
-  @override
   String get statsPosterGenerate => '生成听歌海报';
 
   @override
@@ -1465,6 +1419,17 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get syncExplainer =>
       '说明：在此配置并登录 workers 后端。搜歌/播放仍在本机完成，云端负责账号、歌单、设置与音源。';
+
+  @override
+  String get syncScopeTitle => '同步范围';
+
+  @override
+  String get syncScopeIncluded =>
+      '会同步：歌单与收藏、评分、自定义音源、导入的平台接口、音质与下载偏好、外观与液态玻璃、歌词排版、常听预缓存、音频增强、频谱、榜单布局、首页快捷功能。';
+
+  @override
+  String get syncScopeLocalOnly =>
+      '只在本机：深/浅色主题、音量与倍速、桌面歌词窗口、下载目录、车机与横屏形态、均衡器，以及 NAS/Subsonic/AI 等服务地址与凭据。';
 
   @override
   String get eventSync => '事件同步';
@@ -2289,43 +2254,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get quickSubtitle_diagnostic_log => '实时运行日志';
 
   @override
-  String get platformName_qq => 'QQ音乐';
-
-  @override
-  String get platformName_tx => 'QQ音乐';
-
-  @override
-  String get platformName_kw => '酷我音乐';
-
-  @override
-  String get platformName_wy => '网易云';
-
-  @override
-  String get platformName_kg => '酷狗音乐';
-
-  @override
   String get qualityText_flac24bit => '臻品母带';
 
   @override
   String get qualityText_flac => '无损';
-
-  @override
-  String get platformText_tx => 'QQ音乐';
-
-  @override
-  String get platformText_kw => '酷我音乐';
-
-  @override
-  String get platformText_wy => '网易云音乐';
-
-  @override
-  String get platformText_kg => '酷狗音乐';
-
-  @override
-  String get platformText_mg => '咪咕音乐';
-
-  @override
-  String get platformText_audiostation => '未知';
 
   @override
   String get presetName_flat => '原声';
@@ -2370,8 +2302,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get currentConnection_default_2 => '当前：\$title · \$host · \$username';
 
   @override
-  String get playlistLinkExample =>
-      '示例：https://y.qq.com/n/ryqq/playlist/123\n酷狗：https://www.kugou.com/yy/special/single/547134.html\n或直接输入数字 ID';
+  String get playlistLinkExample => '粘贴已导入平台支持的分享链接，或输入歌单 ID。';
 
   @override
   String get sourceCheckTitle => '音源检测';
@@ -2421,6 +2352,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String sourceCheckSkipped(String platforms) {
     return '没有样本曲，未测：$platforms';
   }
+
+  @override
+  String get sourceCheckNoDeclared => '脚本没有声明可测平台';
+
+  @override
+  String get sourceCheckScriptFailed => '脚本加载失败，无法检测';
 
   @override
   String get aiSettingsTitle => 'AI 设置';

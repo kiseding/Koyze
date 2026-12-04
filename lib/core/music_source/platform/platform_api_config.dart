@@ -1,9 +1,7 @@
 /// 一个在线平台的全部接口定义。
 ///
-/// 四个内置音源（QQ、酷狗、酷我、网易）原先各自把地址、参数、请求头写在
-/// 方法体里，同一个平台换个域名要翻遍整个类，也没法一眼看清"这家到底调了
-/// 哪些接口"。这里把它们统一成纯数据：一条请求 = 一个 [PlatformApiCall]，
-/// 平台 = 一份 [PlatformApi]。
+/// 平台的地址、参数、请求头和响应映射都来自导入的配置。一条请求对应一个
+/// [PlatformApiCall]，一个平台对应一份 [PlatformApi]。
 ///
 /// 约定：
 ///
@@ -26,9 +24,14 @@
 /// * 多步接口用 [PlatformApiCall.extract] + [PlatformApiCall.then] 串起来：
 ///   上一步的响应按路径取出值，下一步的模板就能用。最多三步（见
 ///   [maxPlatformApiChainSteps]）；
-/// * 加密不在这里做。[PlatformApiBodyEncoding.eapi] 这类标记只说明"参数
-///   需要先签名再放进 params"，具体密钥和算法仍归平台实现，因为那是各家的
-///   私事，不是可复用的形状。
+/// * 请求体支持普通表单和 JSON。接口签名使用配置声明的标准摘要算法。
+///
+/// 除「发什么请求」之外，配置还能声明两件**与平台无关**的能力：
+///
+/// * [PlatformApiPlaylist]：从分享链接导入歌单。链接规则、取数接口、分页、
+///   批量换详情都由它描述，执行器在 `ConfiguredPlatform` 里，不写任何平台名；
+/// * [PlatformApiArtwork]：封面地址的尺寸改写。字段映射只能给出接口返回的
+///   那个地址，缩略图放大要靠几条正则替换。
 library;
 
 import 'dart:convert';
@@ -39,6 +42,12 @@ import 'package:crypto/crypto.dart' as crypto;
 /// 一条调用链最多几步。多一步就要多一次往返，也更容易因为上游改版而失效；
 /// 三步足够覆盖"取 id → 取详情 → 取歌词"这种最常见的串行结构。
 const int maxPlatformApiChainSteps = 3;
+
+/// 用户粘贴的歌单链接最长多少字符。
+///
+/// 配置里的正则会在这段文本上执行，而 Dart 的 RegExp 没有超时机制，只能从
+/// 输入侧设上限：正常分享链接不超过两百字符，2048 已经很宽松。
+const int maxPlaylistInputLength = 2048;
 
 /// 请求方法。四个平台只用到 GET 与 POST。
 enum PlatformApiMethod { get, post }
@@ -53,30 +62,18 @@ enum PlatformApiBodyEncoding {
 
   /// `application/json`，[PlatformApiCall.body] 即 JSON 对象。
   json,
-
-  /// 网易 eapi：明文参数经 md5 签名与 AES-128-ECB 后放入 `params`。
-  eapi,
-
-  /// 网易 weapi：AES-128-CBC 两层 + RSA，产出 `params` 与 `encSecKey`。
-  weapi,
-
-  /// 酷我 wbd：参数加密后拼到查询串（见 `WbdCrypto.buildParam`）。
-  wbd,
 }
 
-/// 响应以什么形式交给平台自己的解析器。
+/// 响应的传输格式。
 enum PlatformApiResponseType {
   /// Dio 直接解码成 Map/List。
   json,
 
-  /// 纯文本，例如酷我歌词的字节流由平台自行解码。
+  /// 纯文本，例如 LRC 歌词。
   text,
 
   /// JSONP，需要先剥掉回调函数外壳。
   jsonp,
-
-  /// 原始字节，例如酷我的加密歌词。
-  bytes,
 }
 
 /// 文本响应在解析前要不要先解码。
@@ -198,6 +195,8 @@ class PlatformApiResponseMap {
     this.fields = const {},
     this.durationUnit = 'seconds',
     this.artworkTemplate,
+    this.lyricLines,
+    this.failure,
     this.notes = const [],
   });
 
@@ -217,6 +216,14 @@ class PlatformApiResponseMap {
   /// 用字段拼封面地址的模板，例如 `https://.../{albummid}.jpg`。
   final String? artworkTemplate;
 
+  /// 歌词按「逐行数组」返回时的声明（时间 + 文本）。有了它，
+  /// `fields.lyric` 就不必存在——运行时按时间轴拼成 LRC。
+  final PlatformApiLyricLines? lyricLines;
+
+  /// 业务失败判定。接口用 200 + 错误码表示失败时，声明它才能把「失败」
+  /// 和「成功但没数据」分开——否则调用方只会看到一个空列表。
+  final PlatformApiFailure? failure;
+
   /// 解析时必须注意的特殊处理。
   final List<String> notes;
 
@@ -225,7 +232,60 @@ class PlatformApiResponseMap {
     'fields': fields,
     'durationUnit': durationUnit,
     if (artworkTemplate != null) 'artworkTemplate': artworkTemplate,
+    if (lyricLines != null) 'lyricLines': lyricLines!.toJson(),
+    if (failure != null) 'failure': failure!.toJson(),
     if (notes.isNotEmpty) 'notes': notes,
+  };
+}
+
+/// 歌词是「每行一个对象」的数组时的映射：`data.lrclist[] {time, lineLyric}`。
+///
+/// 时间单位与 [PlatformApiResponseMap.durationUnit] 无关，单独声明：同一份响应里
+/// 歌曲时长用秒、歌词时间戳用毫秒很常见。
+class PlatformApiLyricLines {
+  const PlatformApiLyricLines({
+    required this.path,
+    required this.time,
+    required this.text,
+    this.timeUnit = 'seconds',
+  });
+
+  /// 行数组在响应里的路径，`[]` 由运行时补。
+  final String path;
+
+  /// 每行里时间字段的路径，相对行对象。
+  final String time;
+
+  /// 每行里歌词文本字段的路径，相对行对象。
+  final String text;
+
+  /// 时间单位：`seconds` 或 `milliseconds`。
+  final String timeUnit;
+
+  Map<String, dynamic> toJson() => {
+    'path': path,
+    'time': time,
+    'text': text,
+    'timeUnit': timeUnit,
+  };
+}
+
+/// 业务失败判定：接口用 HTTP 200 回错误码时，靠它区分「失败」与「空结果」。
+///
+/// [code] 是错误码所在的路径。命中 [codes] 里的任一值就抛错；[codes] 留空
+/// 时只要该路径有值就算失败（适用于「非空即为错误信息」的接口）。
+class PlatformApiFailure {
+  const PlatformApiFailure({required this.code, this.codes = const []});
+
+  /// 错误码在响应里的路径，例如 `status_info.status_msg`。
+  final String code;
+
+  /// 视为失败的取值。留空表示「路径有值即失败」。
+  final List<String> codes;
+
+  Map<String, dynamic> toJson() => {
+    'code': code,
+    if (codes.isNotEmpty) 'codes': codes,
   };
 }
 
@@ -243,7 +303,6 @@ class PlatformApiCall {
     this.bodyEncoding = PlatformApiBodyEncoding.none,
     this.responseType = PlatformApiResponseType.json,
     this.textDecode = PlatformApiTextDecode.none,
-    this.signPath,
     this.sign,
     this.extract = const {},
     this.then,
@@ -284,9 +343,6 @@ class PlatformApiCall {
   /// 文本响应是否要先做 Base64 解码（歌词接口常见）。
   final PlatformApiTextDecode textDecode;
 
-  /// eapi / weapi 的签名路径；其他编码为 null。
-  final String? signPath;
-
   /// 明文接口的签名规则；不需要签名为 null。
   final PlatformApiSign? sign;
 
@@ -307,6 +363,42 @@ class PlatformApiCall {
   bool get hasBody =>
       body.isNotEmpty || bodyEncoding != PlatformApiBodyEncoding.none;
 
+  /// 这条接口（含调用链后续步骤）用到的全部占位符变量名。
+  ///
+  /// 只取变量名：`{rankId|int}` 记作 `rankId`，`{page+1}` 记作 `page`。
+  /// 调用方据此判断接口的定位方式——按关键词搜，还是按单曲标识取详情。
+  Set<String> get placeholderNames {
+    final names = <String>{};
+    void scan(Object? value) {
+      if (value is String) {
+        for (final match in _placeholder.allMatches(value)) {
+          final raw = match.group(1)!.split('|').first.trim();
+          names.add(
+            raw
+                .split(RegExp(r'[+\-*\s]'))
+                .firstWhere((part) => part.isNotEmpty, orElse: () => raw),
+          );
+        }
+      } else if (value is Map) {
+        for (final entry in value.entries) {
+          scan(entry.key);
+          scan(entry.value);
+        }
+      } else if (value is Iterable) {
+        for (final item in value) {
+          scan(item);
+        }
+      }
+    }
+
+    scan(url);
+    scan(query);
+    scan(body);
+    scan(headers);
+    if (then != null) names.addAll(then!.placeholderNames);
+    return names;
+  }
+
   /// 调用链的步数；单步接口为 1。
   int get chainLength => then == null ? 1 : 1 + then!.chainLength;
 
@@ -326,7 +418,6 @@ class PlatformApiCall {
       'bodyEncoding': bodyEncoding.name,
     'responseType': responseType.name,
     if (textDecode != PlatformApiTextDecode.none) 'decode': textDecode.name,
-    if (signPath != null) 'signPath': signPath,
     if (sign != null) 'sign': sign!.toJson(),
     if (extract.isNotEmpty) 'extract': extract,
     if (then != null) 'then': then!.toJson(),
@@ -360,6 +451,224 @@ class PlatformApiLeaderboard {
   };
 }
 
+/// 一条「分享链接 → 歌单 id」的识别规则。
+///
+/// 链接形态是平台自己的事：QQ 用 `/playlist/123`，酷我混用 `?id=` 与
+/// `/playlist_detail/`，网易还会发 `163cn.tv` 短链。所以这里只描述两件事：
+/// 域名要点名哪些，id 要从哪几个正则里取。
+class PlatformApiPlaylistLink {
+  const PlatformApiPlaylistLink({
+    this.hosts = const [],
+    required this.idPatterns,
+    this.followRedirect = false,
+  });
+
+  /// 链接里必须出现的域名片段，不区分大小写。留空表示这条规则不限定域名
+  /// ——用户直接粘一串数字时就是这种情形，此时由 [idPatterns] 的严格程度
+  /// 决定要不要接。
+  final List<String> hosts;
+
+  /// 从链接里取 id 的正则，按顺序试，取第 1 个捕获组。不用 `(?<name>)`
+  /// 的命名组：一份配置里组号比名字更容易核对，也少一种写法要支持。
+  final List<String> idPatterns;
+
+  /// 先请求这条链接、读 `Location` 再匹配 id。短链分享（网易 `163cn.tv`）
+  /// 必须开这个：短链本身不含 id。
+  final bool followRedirect;
+
+  Map<String, dynamic> toJson() => {
+    if (hosts.isNotEmpty) 'hosts': hosts,
+    'idPatterns': idPatterns,
+    if (followRedirect) 'followRedirect': true,
+  };
+}
+
+/// 歌单曲目的分页规则。
+///
+/// 分页参数名各家不同（`page`/`pn`/`pageIndex`），起始页也不同；执行器只
+/// 负责按这里说的名字填值，并在一页取不满时停下。
+class PlatformApiPlaylistPaging {
+  const PlatformApiPlaylistPaging({
+    required this.pageParam,
+    this.sizeParam,
+    this.pageSize = 100,
+    this.startPage = 1,
+    this.maxPages = 30,
+  });
+
+  /// 页码参数名；同时会把 `page`、`pageIndex`（从 0 起）都填进变量表，
+  /// 配置里用哪个都行。
+  final String pageParam;
+
+  /// 每页条数参数名，留空表示接口不支持指定页大小。
+  final String? sizeParam;
+
+  final int pageSize;
+
+  /// 第一页的页码。酷我用 `pn=0`，酷狗用 `page=1`。
+  final int startPage;
+
+  /// 页数上限，防止接口在"不满一页"之外又返回满页而导致死循环。
+  final int maxPages;
+
+  Map<String, dynamic> toJson() => {
+    'pageParam': pageParam,
+    if (sizeParam != null && sizeParam!.isNotEmpty) 'sizeParam': sizeParam,
+    'pageSize': pageSize,
+    'startPage': startPage,
+    'maxPages': maxPages,
+  };
+}
+
+/// 「先拿 id 数组、再批量换详情」的规则。
+///
+/// 有些平台（网易）的歌单接口只回曲目 id，歌曲信息得另外按批查。批量请求
+/// 的参数经常不是简单的逗号串（网易要 `[{"id":1,"v":0}]` 的 JSON），所以
+/// 这里允许给单条 id 写模板，由执行器渲染成数组再按 [encode] 编码。
+class PlatformApiPlaylistBatch {
+  const PlatformApiPlaylistBatch({
+    this.call = '',
+    this.size = 100,
+    this.concurrency = 3,
+    this.idsParam = 'ids',
+    this.encode = 'join',
+    this.itemTemplate,
+  });
+
+  /// 批量接口的 call id。留空表示"沿用 detail"，只用于 detail 自己支持
+  /// `ids` 参数的平台。
+  final String call;
+
+  /// 一次请求带多少个 id。接口对数量敏感时调小。
+  final int size;
+
+  /// 并发批数。太高容易被限流，也太不礼貌。
+  final int concurrency;
+
+  /// 编码后的 id 串写进哪个参数名。
+  final String idsParam;
+
+  /// `join`（`1,2,3`）或 `json`（`["1","2"]`）。给了 [itemTemplate] 时，
+  /// `json` 编码的是渲染后的对象数组。
+  final String encode;
+
+  /// 单个 id 的元素模板，例如 `{"id": "{id}", "v": 0}`。留空则元素就是
+  /// id 字符串本身。
+  final Map<String, Object?>? itemTemplate;
+
+  Map<String, dynamic> toJson() => {
+    if (call.isNotEmpty) 'call': call,
+    'size': size,
+    'concurrency': concurrency,
+    'idsParam': idsParam,
+    'encode': encode,
+    if (itemTemplate != null) 'itemTemplate': itemTemplate,
+  };
+}
+
+/// 一份平台如何把分享链接变成歌单曲目。
+///
+/// 这是可选能力：没写这段的平台只是不支持「从链接导入」，搜索、歌词、
+/// 封面、刮削都不受影响。
+///
+/// 两类形态都覆盖：
+///
+/// * **一次到位**（酷我、酷狗、QQ）：[detail] 直接返回曲目列表，需要翻页就
+///   加 [paging]；
+/// * **两段式**（网易）：[detail] 只返回 id 数组，声明 [trackIds] 后由
+///   [batch] 描述的接口按批换详情。
+class PlatformApiPlaylist {
+  const PlatformApiPlaylist({
+    required this.links,
+    required this.detail,
+    this.name = '',
+    this.nameCall,
+    this.paging,
+    this.trackIds = '',
+    this.batch,
+    this.response,
+  });
+
+  final List<PlatformApiPlaylistLink> links;
+
+  /// 取歌单的接口 id。执行器会传 `playlistId`，以及分页用的页码/页大小。
+  final String detail;
+
+  /// 歌单名在响应里的路径；留空时由 [nameCall] 或兜底名补上。
+  final String name;
+
+  /// 另发一条接口取歌单名的 call id（酷狗的 `special/info`）。
+  final String? nameCall;
+
+  final PlatformApiPlaylistPaging? paging;
+
+  /// 曲目 id 数组在 detail 响应里的路径，例如 `playlist.trackIds[].id`。
+  /// 非空时必须同时声明 [batch]。
+  final String trackIds;
+
+  final PlatformApiPlaylistBatch? batch;
+
+  /// 曲目字段映射；为空时沿用 [detail] 那条 call 的 response。
+  final PlatformApiResponseMap? response;
+
+  bool get usesBatch => trackIds.isNotEmpty;
+
+  Map<String, dynamic> toJson() => {
+    'links': links.map((link) => link.toJson()).toList(growable: false),
+    'detail': detail,
+    if (name.isNotEmpty) 'name': name,
+    if (nameCall != null) 'nameCall': nameCall,
+    if (paging != null) 'paging': paging!.toJson(),
+    if (trackIds.isNotEmpty) 'trackIds': trackIds,
+    if (batch != null) 'batch': batch!.toJson(),
+    if (response != null) 'response': response!.toJson(),
+  };
+}
+
+/// 一条封面地址改写规则。
+///
+/// 搜索结果里的封面常常是缩略图（`R500x500`、`/120/`、`?param=200y200`），
+/// 各家 CDN 的写法互不相同。这类改写是纯字符串变换，没必要写进平台代码：
+/// 用一条正则 + 替换串描述即可，`$1`…`$9` 引用捕获组。
+class PlatformApiArtworkRule {
+  const PlatformApiArtworkRule({required this.pattern, required this.replace});
+
+  final String pattern;
+  final String replace;
+
+  Map<String, dynamic> toJson() => {'pattern': pattern, 'replace': replace};
+}
+
+/// 封面地址的升级与降级规则。
+///
+/// [upgrades] 依次叠加，得到「尽量大」的那版；[fallbacks] 各作用一次，产出
+/// 备用候选——有些 CDN 元数据认得 1000px 的地址，实际取图却只放行 500px，
+/// 播放器据此逐个重试。
+class PlatformApiArtwork {
+  const PlatformApiArtwork({
+    this.hosts = const [],
+    this.upgrades = const [],
+    this.fallbacks = const [],
+  });
+
+  /// CDN hosts or parent domains, used by consumers that only have a URL.
+  final List<String> hosts;
+  final List<PlatformApiArtworkRule> upgrades;
+  final List<PlatformApiArtworkRule> fallbacks;
+
+  bool get isEmpty => hosts.isEmpty && upgrades.isEmpty && fallbacks.isEmpty;
+
+  Map<String, dynamic> toJson() => {
+    if (hosts.isNotEmpty) 'hosts': hosts,
+    if (upgrades.isNotEmpty)
+      'upgrades': upgrades.map((rule) => rule.toJson()).toList(growable: false),
+    if (fallbacks.isNotEmpty)
+      'fallbacks': fallbacks
+          .map((rule) => rule.toJson())
+          .toList(growable: false),
+  };
+}
+
 /// 一份平台接口配置。
 class PlatformApi {
   const PlatformApi({
@@ -373,9 +682,13 @@ class PlatformApi {
     this.headers = const {},
     this.notes = const [],
     this.leaderboards = const [],
+    this.playlist,
+    this.artwork,
+    this.scriptFields = const {},
+    this.checkQuery = '',
   });
 
-  /// 与 `MusicPlatform.id` 一致：`tx` / `kg` / `kw` / `wy`。
+  /// 配置声明的稳定平台标识，用于匹配搜索结果和音源脚本。
   final String platformId;
 
   final String name;
@@ -395,6 +708,18 @@ class PlatformApi {
 
   /// 静态榜单目录。为空时走 `rankCategories` 接口；非空时优先用这里的值。
   final List<PlatformApiLeaderboard> leaderboards;
+
+  /// 「从分享链接导入歌单」规则。为空表示这个平台不支持该入口。
+  final PlatformApiPlaylist? playlist;
+
+  /// 封面地址的尺寸改写规则。为空时原样使用接口返回的地址。
+  final PlatformApiArtwork? artwork;
+
+  /// Map LX script field names to paths in the original song response.
+  final Map<String, String> scriptFields;
+
+  /// Search term for the optional playback health check.
+  final String checkQuery;
 
   /// 平台级注意事项，例如"全部接口免登录"。
   final List<String> notes;
@@ -443,7 +768,6 @@ class PlatformApi {
       query: request.query,
       body: request.body,
       headers: {..._renderHeaders(vars), ...request.headers},
-      signPath: request.signPath,
     );
   }
 
@@ -467,6 +791,10 @@ class PlatformApi {
       'leaderboards': leaderboards
           .map((board) => board.toJson())
           .toList(growable: false),
+    if (playlist != null) 'playlist': playlist!.toJson(),
+    if (artwork != null && !artwork!.isEmpty) 'artwork': artwork!.toJson(),
+    if (scriptFields.isNotEmpty) 'scriptFields': scriptFields,
+    if (checkQuery.isNotEmpty) 'checkQuery': checkQuery,
     'calls': calls.map((call) => call.toJson()).toList(growable: false),
   };
 
@@ -481,7 +809,6 @@ class PlatformApiRequest {
     required this.query,
     required this.body,
     required this.headers,
-    this.signPath,
   });
 
   final PlatformApiCall call;
@@ -489,9 +816,6 @@ class PlatformApiRequest {
   final Map<String, Object?> query;
   final Map<String, Object?> body;
   final Map<String, String> headers;
-
-  /// 已填好占位符的签名路径；只有 eapi / weapi 接口才有。
-  final String? signPath;
 
   String get method => call.method == PlatformApiMethod.post ? 'POST' : 'GET';
 
@@ -506,7 +830,6 @@ class PlatformApiRequest {
   Map<String, dynamic> toJson() => {
     'method': method,
     'uri': uri.toString(),
-    if (signPath != null) 'signPath': signPath,
     if (query.isNotEmpty) 'query': query,
     if (body.isNotEmpty) 'body': body,
   };
@@ -514,7 +837,8 @@ class PlatformApiRequest {
 
 /// 占位符：变量名，或「变量 运算符 整数/变量」的简单算式。
 final RegExp _placeholder = RegExp(
-  r'\{([A-Za-z_][A-Za-z0-9_]*(?:\s*[+\-*]\s*(?:[A-Za-z_][A-Za-z0-9_]*|\d+))?)\}',
+  r'\{([A-Za-z_][A-Za-z0-9_]*(?:\s*[+\-*]\s*(?:[A-Za-z_][A-Za-z0-9_]*|\d+))?'
+  r'(?:\s*\|\s*(?:digits|int))?)\}',
 );
 
 final RegExp _arithmetic = RegExp(
@@ -558,7 +882,42 @@ String _randomUuid(Random random) {
       '${'89ab'[random.nextInt(4)]}${block(3)}-${block(12)}';
 }
 
+/// 占位符的取值。
+///
+/// 支持 `{key}`、`{key+1}`、`{key*digits}` 之外，还支持两个取值过滤器：
+///
+/// * `{key|digits}` —— 从字符串里只取数字。同一个实体在不同接口里常带前缀
+///   （`MUSIC_118990`），而参数只吃纯数字。结果是字符串，不会掉前导 0
+///   （`003OUlho` 这种 songmid 去掉前导 0 就废了）。
+/// * `{key|int}` —— 把值转成整数。榜单 id、分页号这类参数有些接口只认
+///   JSON 数字，传字符串会被当成「没有这个榜单」而不是报错，排查起来很费劲。
 Object? _valueOf(String raw, Map<String, Object?> values, String template) {
+  var key = raw.trim();
+  var digitsOnly = false;
+  var asInt = false;
+  final filter = RegExp(r'\|\s*(digits|int)$').firstMatch(key);
+  if (filter != null) {
+    digitsOnly = filter.group(1) == 'digits';
+    asInt = filter.group(1) == 'int';
+    key = key.substring(0, filter.start).trim();
+  }
+
+  final value = _valueOfPlain(key, values, template);
+  if (asInt) return _asInt(value, raw, template);
+  if (!digitsOnly) return value;
+  final text = value is String ? value : '$value';
+  final digits = RegExp(r'\d+').firstMatch(text)?.group(0);
+  if (digits == null) {
+    throw ArgumentError('占位符 {$raw} 的取值「$text」里没有数字（模板 $template）');
+  }
+  return digits;
+}
+
+Object? _valueOfPlain(
+  String raw,
+  Map<String, Object?> values,
+  String template,
+) {
   final key = raw.trim();
   if (values.containsKey(key)) return values[key];
 
@@ -631,7 +990,8 @@ String renderPlatformApiTemplate(String template, Map<String, Object?> values) {
 Object? renderPlatformApiValue(Object? spec, Map<String, Object?> values) {
   if (spec is String) {
     final single = RegExp(
-      r'^\{([A-Za-z_][A-Za-z0-9_]*(?:\s*[+\-*]\s*(?:[A-Za-z_][A-Za-z0-9_]*|\d+))?)\}$',
+      r'^\{([A-Za-z_][A-Za-z0-9_]*(?:\s*[+\-*]\s*(?:[A-Za-z_][A-Za-z0-9_]*|\d+))?'
+      r'(?:\s*\|\s*(?:digits|int))?)\}$',
     ).firstMatch(spec);
     if (single != null) {
       return _valueOf(single.group(1)!, values, spec);
@@ -706,9 +1066,6 @@ extension PlatformApiCallResolve on PlatformApiCall {
       query: query,
       body: body,
       headers: headers,
-      signPath: signPath == null
-          ? null
-          : renderPlatformApiTemplate(signPath!, values),
     );
   }
 

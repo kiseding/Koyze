@@ -17,7 +17,7 @@ class _StubLyricNotifier extends LyricNotifier {
   }
 
   @override
-  Future<void> select(MusicItem? music) async {}
+  Future<void> select(MusicItem? music, {bool force = false}) async {}
 }
 
 /// 固定在某个播放位置的 notifier，用来驱动逐字高亮的进度。

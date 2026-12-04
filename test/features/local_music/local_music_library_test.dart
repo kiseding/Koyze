@@ -764,47 +764,6 @@ void main() {
 
       expect(identity, isNull);
     });
-
-    test('upgrades scraped artwork URLs for player-sized covers', () {
-      expect(
-        LocalMusicScraper.highResolutionArtworkUrl(
-          'tx',
-          'https://y.gtimg.cn/music/photo_new/T002R500x500M000album.jpg',
-        ),
-        'https://y.gtimg.cn/music/photo_new/T002R1000x1000M000album.jpg',
-      );
-      expect(
-        LocalMusicScraper.highResolutionArtworkUrl(
-          'wy',
-          'https://p1.music.126.net/cover.jpg?param=120y120',
-        ),
-        'https://p1.music.126.net/cover.jpg?param=1000y1000',
-      );
-      expect(
-        LocalMusicScraper.highResolutionArtworkUrl(
-          'kw',
-          'https://img1.kuwo.cn/star/albumcover/120/cover.jpg',
-        ),
-        'https://img1.kuwo.cn/star/albumcover/500/cover.jpg',
-      );
-    });
-
-    test('artwork candidates include lower resolution CDN fallbacks', () {
-      expect(
-        LocalMusicScraper.artworkCandidates(
-          'tx',
-          'https://y.gtimg.cn/music/photo_new/T002R500x500M000abc.jpg',
-        ),
-        contains('https://y.gtimg.cn/music/photo_new/T002R500x500M000abc.jpg'),
-      );
-      expect(
-        LocalMusicScraper.artworkCandidates(
-          'wy',
-          'https://p1.music.126.net/abc.jpg?param=1000y1000',
-        ),
-        contains('https://p1.music.126.net/abc.jpg?param=500y500'),
-      );
-    });
   });
 
   group('按 id 取歌与写 tag 后的索引同步', () {

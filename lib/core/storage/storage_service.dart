@@ -49,6 +49,15 @@ class StorageService {
     return _instance!;
   }
 
+  /// 丢弃进程级单例，下一次 [instance] 会重新读取存储。
+  ///
+  /// [SharedPreferences.setMockInitialValues] 只替换底层 store，已经缓存的
+  /// 单例仍指向上一份快照。跨用例复用时，notifier 的读写会落到别的 store 上：
+  /// 断言「写盘成功」的用例会读到 null，而断言「默认值没变」的用例会读到
+  /// 上一个用例写进去的值。测试替换 mock 值后调用一次即可。
+  @visibleForTesting
+  static void resetInstanceForTesting() => _instance = null;
+
   // ---- 基础类型 ----
 
   Future<bool> _checked(
@@ -63,6 +72,11 @@ class StorageService {
   }
 
   String? getString(String key) => _prefs.getString(key);
+
+  /// 原样读取任意类型的值。备份导出用它按同步目录统一取值，
+  /// 不必为每个键各写一个 `getX`。
+  Object? get(String key) => _prefs.get(key);
+
   Future<bool> setString(String key, String value) =>
       _checked('setString', key, value, () => _prefs.setString(key, value));
 

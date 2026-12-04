@@ -15,9 +15,8 @@ class LyricParser {
     if (RegExp(r'<-?\d+,-?\d+(?:,-?\d+)?>').hasMatch(raw)) return true;
     // QRC: <mm:ss.xx>字 或 <mm:ss.xxx,ddd>
     if (RegExp(r'<\d{2}:\d{2}\.\d{2,3}(?:,\d+)?>').hasMatch(raw)) return true;
-    // Tencent QRC / Migu MRC uses at least two word timing tags per line.
-    // A single parenthesized number pair is common in ordinary Kuwo lyrics and
-    // must not switch the entire payload to the word-timed parser.
+    // 逐字格式每行至少两个这样的时间标签。普通 LRC 里偶尔出现一对括号
+    // 数字（吉他谱、译注），不能因此把整份歌词切到逐字解析器。
     if (RegExp(r'\[\d+,\d+\][^\n]*(?:\(\d+,\d+\)[^\n]*){2}').hasMatch(raw)) {
       return true;
     }
@@ -28,13 +27,21 @@ class LyricParser {
     final lines = <LyricLine>[];
     final List<String> lineList = lrc.split('\n');
     final offset = _parseOffset(lrc);
-    final isKuwo = RegExp(r'\[kuwo\s*:', caseSensitive: false).hasMatch(lrc);
-    final kuwoScale = _parseKuwoScale(lrc);
+    // 头部带 scale 标记的逐字歌词，字级时间戳的缩放系数在标记里。
+    final hasTimingScale = RegExp(
+      r'\[kuwo\s*:',
+      caseSensitive: false,
+    ).hasMatch(lrc);
+    final timingScale = _parseTimingScale(lrc);
 
     final parsedLines = <_ParsedLine>[];
     for (final line in lineList) {
       if (_isCreditLine(_lineBody(line))) continue;
-      final parsed = _parseLrcLine(line, isKuwo: isKuwo, kuwoScale: kuwoScale);
+      final parsed = _parseLrcLine(
+        line,
+        hasTimingScale: hasTimingScale,
+        timingScale: timingScale,
+      );
       if (parsed != null) {
         parsedLines.add(parsed);
       }
@@ -55,7 +62,8 @@ class LyricParser {
         ];
         final firstWord = words.first.time;
         // 行时间明显落后于首字（含行戳为 0）时以首字为准
-        if (!isKuwo && firstWord > t) {
+        // 带 scale 标记的格式行戳常为 00:00，行时间以首字为准，不能反过来抬。
+        if (!hasTimingScale && firstWord > t) {
           t = firstWord;
         }
       }
@@ -64,7 +72,7 @@ class LyricParser {
     }).toList();
 
     adjusted.sort((a, b) => a.time.compareTo(b.time));
-    if (isKuwo) _clampKuwoWordsToNextLine(adjusted);
+    if (hasTimingScale) _clampWordsToNextLine(adjusted);
 
     int i = 0;
     while (i < adjusted.length) {
@@ -100,7 +108,11 @@ class LyricParser {
     return Lyrics(raw: lrc, lines: lines);
   }
 
-  static void _clampKuwoWordsToNextLine(List<_ParsedLine> lines) {
+  /// 把字级时间轴末尾超出行边界的那一段收回到下一行开始之前。
+  ///
+  /// 带 scale 头部标记的逐字歌词里，一行的最后一个字常常带一个跨到下行的
+  /// 时长；不收边的话两行会同时高亮。
+  static void _clampWordsToNextLine(List<_ParsedLine> lines) {
     for (var i = 0; i + 1 < lines.length; i++) {
       final words = lines[i].words;
       if (words == null || words.isEmpty) continue;
@@ -129,7 +141,11 @@ class LyricParser {
     return Duration(milliseconds: ms);
   }
 
-  static (int, int)? _parseKuwoScale(String raw) {
+  /// 逐字歌词头部的 scale 标记，形如 `[<tag>:12345]`，值是八进制。
+  ///
+  /// 这是**歌词文件格式**的一部分（LRCX 的头部标签），不是平台判断：任何
+  /// 平台只要吐出这种格式的歌词，都按同一套规则解析。
+  static (int, int)? _parseTimingScale(String raw) {
     final match = RegExp(
       r'\[kuwo\s*:\s*([^\]]+)\]',
       caseSensitive: false,
@@ -172,10 +188,10 @@ class LyricParser {
 
   static _ParsedLine? _parseLrcLine(
     String line, {
-    required bool isKuwo,
-    required (int, int)? kuwoScale,
+    required bool hasTimingScale,
+    required (int, int)? timingScale,
   }) {
-    // Kuwo LRCX can use a millisecond-only row marker such as `[12345]`.
+    // 这种格式允许只用毫秒的行标记，如 `[12345]`。
     final RegExp timeRegExp = RegExp(
       r'\[(?:(\d{2}):(\d{2})\.?(\d{0,3})|(\d+))\]',
     );
@@ -212,10 +228,10 @@ class LyricParser {
     final body = line.replaceAll(timeRegExp, '').trim();
     if (body.isEmpty) return null;
 
-    final words = isKuwo
-        ? kuwoScale == null
+    final words = hasTimingScale
+        ? timingScale == null
               ? null
-              : _parseKuwoWordTags(body, lineStart: time, scale: kuwoScale)
+              : _parseScaledWordTags(body, lineStart: time, scale: timingScale)
         : _parseWordTags(body, lineStart: time);
     if (words != null && words.isNotEmpty) {
       final text = words.map((w) => w.text).join();
@@ -232,7 +248,8 @@ class LyricParser {
     return _ParsedLine(time: time, text: text);
   }
 
-  static List<LyricWord>? _parseKuwoWordTags(
+  /// 解析带 scale 缩放的字级标签 `<start,duration,?>`。
+  static List<LyricWord>? _parseScaledWordTags(
     String body, {
     required Duration lineStart,
     required (int, int) scale,
@@ -496,17 +513,17 @@ class LyricParser {
     String line, {
     Duration offset = Duration.zero,
   }) {
-    final tencentMatch = RegExp(
+    final rangeTagMatch = RegExp(
       r'^\[\s*(\d+)\s*,\s*(\d+)\s*\]',
     ).firstMatch(line);
-    if (tencentMatch != null) {
-      final startMs = int.parse(tencentMatch.group(1)!);
+    if (rangeTagMatch != null) {
+      final startMs = int.parse(rangeTagMatch.group(1)!);
       var time = Duration(milliseconds: startMs) + offset;
       if (time < Duration.zero) time = Duration.zero;
-      final textPart = line.substring(tencentMatch.end);
-      // 汽水 KRC：`[起始,时长]<字偏移,字时长,0>字`，字偏移相对行首。
-      // 行首时间戳与腾讯 QRC 相同，先按尖括号标签试一次，避免正文把
-      // `<0,280,0>` 这类标签当成歌词显示出来。
+      final textPart = line.substring(rangeTagMatch.end);
+      // KRC：`[起始,时长]<字偏移,字时长,0>字`，字偏移相对行首。行首时间戳
+      // 与 QRC 相同，先按尖括号标签试一次，避免正文把 `<0,280,0>` 这类
+      // 标签当成歌词显示出来。
       final krcWords = _parseKrcWordTags(textPart, lineStart: time - offset);
       if (krcWords != null) {
         final words = [
@@ -522,12 +539,12 @@ class LyricParser {
           return LyricLine(time: time, text: text, words: words);
         }
       }
-      final wordsRaw = _parseTencentWordTags(textPart);
+      final wordsRaw = _parseQrcWordTags(textPart);
       if (wordsRaw != null && wordsRaw.isNotEmpty) {
         final words = [
           for (final w in wordsRaw)
             LyricWord(
-              // 腾讯 QRC 的字 start 是绝对毫秒（从歌曲开始），直接用 w.time
+              // QRC 的字 start 是绝对毫秒（从歌曲开始），直接用 w.time
               //（可叠加 [offset:] 全局偏移）。不要加行 time，否则双重加导致
               // 逐字高亮时间整体偏移、唱几句后逐字消失。
               time: w.time + offset,
@@ -580,7 +597,7 @@ class LyricParser {
     return LyricLine(time: time, text: text, words: words);
   }
 
-  /// Parses Qishui KRC word tags: `<offset,dur,0>字`.
+  /// 解析 KRC 字级标签：`<offset,dur,0>字`。
   ///
   /// offset 是相对行首的毫秒，行首 `[starting_ms,duration_ms]` 已是绝对时间，
   /// 所以字时间 = 行首 + offset。
@@ -610,9 +627,9 @@ class LyricParser {
     return words.isEmpty ? null : words;
   }
 
-  /// Parses Tencent QRC / Migu MRC word tags: text(start,dur)text2(start2,dur2).
-  /// start is absolute milliseconds from the beginning of the song.
-  static List<LyricWord>? _parseTencentWordTags(String body) {
+  /// 解析 QRC / MRC 字级标签：`text(start,dur)text2(start2,dur2)`。
+  /// start 是相对歌曲开头的绝对毫秒。
+  static List<LyricWord>? _parseQrcWordTags(String body) {
     final reg = RegExp(r'([^()]*?)\((\d+),(\d+)\)');
     final matches = reg.allMatches(body).toList();
     if (matches.isEmpty) return null;

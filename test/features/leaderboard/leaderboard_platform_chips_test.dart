@@ -9,10 +9,8 @@
 //   4. 胶囊吸顶，滚到底也还在（随时能切）；
 //   5. 选中那颗是品牌色的玻璃面：浓度跟着「界面不透明度」，未选中的没有底。
 //
-// 数据来源是各平台内置的静态榜单（tx_source.dart 等），不发网络请求，所以
-// 结果与网络无关。
+// 静态榜单通过测试平台和导入配置提供，不发网络请求。
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
@@ -38,13 +36,16 @@ import 'package:koyze/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _StaticLeaderboardPlatform extends MusicPlatform {
-  _StaticLeaderboardPlatform(this.id, this.categories);
+  _StaticLeaderboardPlatform(this.id, this.displayName, this.categories);
 
   @override
   final String id;
 
+  /// 平台名来自它自己的配置，不来自应用里的任何编译期名单。
+  final String displayName;
+
   @override
-  String get name => id;
+  String get name => displayName;
 
   final List<LeaderboardCategory> categories;
 
@@ -106,49 +107,51 @@ void main() {
             leaderboardLayoutProvider.overrideWith(
               () => LeaderboardLayoutNotifier(storage: () async => storage),
             ),
-            builtInSourcesProvider.overrideWith((ref) {
-              final imported = ref.watch(importedPlatformsProvider);
-              return BuiltInSourceManager(
-                platforms: [
-                  _StaticLeaderboardPlatform('tx', const [
-                    LeaderboardCategory(
-                      id: 'tx:26',
-                      name: '热歌榜',
-                      platform: 'tx',
-                    ),
-                  ]),
-                  _StaticLeaderboardPlatform('kw', const [
-                    LeaderboardCategory(
-                      id: 'kw:test',
-                      name: '酷我测试榜',
-                      platform: 'kw',
-                    ),
-                  ]),
-                  _StaticLeaderboardPlatform('wy', const [
-                    LeaderboardCategory(
-                      id: 'wy:19723756',
-                      name: '飙升榜',
-                      platform: 'wy',
-                    ),
-                    LeaderboardCategory(
-                      id: 'wy:3778678',
-                      name: '热歌榜',
-                      platform: 'wy',
-                    ),
-                  ]),
-                  _StaticLeaderboardPlatform('kg', const [
-                    LeaderboardCategory(
-                      id: 'kg:test',
-                      name: '酷狗测试榜',
-                      platform: 'kg',
-                    ),
-                  ]),
-                  for (final platform in imported)
-                    ConfiguredPlatform(api: platform.api),
-                ],
-              );
-            }),
           ],
+          // 平台集合对用户导入的配置建模：这几个假平台等价于用户导入了四家
+          // 平台，测试它们带来的榜单 UI 行为，与具体平台无关。
+          platformManagerProvider.overrideWith((ref) {
+            final imported = ref.watch(importedPlatformsProvider);
+            return BuiltInSourceManager(
+              platforms: [
+                _StaticLeaderboardPlatform('tx', '音乐甲', const [
+                  LeaderboardCategory(
+                    id: 'tx:26',
+                    name: '热歌榜',
+                    platform: 'tx',
+                  ),
+                ]),
+                _StaticLeaderboardPlatform('kw', '音乐乙', const [
+                  LeaderboardCategory(
+                    id: 'kw:test',
+                    name: '酷我测试榜',
+                    platform: 'kw',
+                  ),
+                ]),
+                _StaticLeaderboardPlatform('wy', '音乐丙', const [
+                  LeaderboardCategory(
+                    id: 'wy:19723756',
+                    name: '飙升榜',
+                    platform: 'wy',
+                  ),
+                  LeaderboardCategory(
+                    id: 'wy:3778678',
+                    name: '热歌榜',
+                    platform: 'wy',
+                  ),
+                ]),
+                _StaticLeaderboardPlatform('kg', '音乐丁', const [
+                  LeaderboardCategory(
+                    id: 'kg:test',
+                    name: '酷狗测试榜',
+                    platform: 'kg',
+                  ),
+                ]),
+                for (final platform in imported)
+                  ConfiguredPlatform(api: platform.api),
+              ],
+            );
+          }),
           // 榜单行会按需拉详情，这里全部给空，避免测试里发请求。
           leaderboardSongsProvider.overrideWith((ref, id) async => const []),
           // audioHandler 是 late 全局，测试里没有初始化。换掉这两个
@@ -183,10 +186,10 @@ void main() {
     expect(find.text('All'), findsNothing);
 
     // 分组标题已经去掉，每个平台名只在胶囊里出现一次。
-    expect(find.text('QQ音乐'), findsOneWidget);
-    expect(find.text('酷我音乐'), findsOneWidget);
-    expect(find.text('网易云'), findsOneWidget);
-    expect(find.text('酷狗音乐'), findsOneWidget);
+    expect(find.text('音乐甲'), findsOneWidget);
+    expect(find.text('音乐乙'), findsOneWidget);
+    expect(find.text('音乐丙'), findsOneWidget);
+    expect(find.text('音乐丁'), findsOneWidget);
   });
 
   testWidgets('导入任意配置平台后按声明显示榜单；删除后移除标签', (tester) async {
@@ -227,7 +230,6 @@ void main() {
     };
     final store = container.read(importedPlatformStoreProvider);
     await store.importJson(jsonEncode(config), source: 'file');
-    container.read(importedPlatformsProvider.notifier).reload();
     await tester.pumpAndSettle();
 
     expect(pill, findsOneWidget);
@@ -289,7 +291,6 @@ void main() {
     await container
         .read(importedPlatformStoreProvider)
         .importJson(jsonEncode(config), source: 'file');
-    container.read(importedPlatformsProvider.notifier).reload();
     await tester.pumpAndSettle();
 
     final firstRow = [
@@ -322,7 +323,32 @@ void main() {
     expect(topInset, greaterThan(0));
   });
 
-  testWidgets('已有布局时导入汽水，显示四个榜；删除后移除标签', (tester) async {
+  String chartPlatformJson() => jsonEncode({
+    'format': 'koyze-platform',
+    'platform': {
+      'platform': 'qishui',
+      'name': '示例平台',
+      'shortName': '汽水',
+      'calls': [
+        {
+          'id': 'search',
+          'url': 'https://example.com/search',
+          'response': {
+            'listPath': 'songs',
+            'fields': {'id': 'id', 'name': 'name'},
+          },
+        },
+      ],
+      'leaderboards': [
+        {'id': '7036274230471712007', 'name': '热歌榜'},
+        {'id': '2', 'name': '新歌榜'},
+        {'id': '3', 'name': '欧美榜'},
+        {'id': '4', 'name': '音乐人歌曲榜'},
+      ],
+    },
+  });
+
+  testWidgets('已有布局时导入示例平台，显示四个榜；删除后移除标签', (tester) async {
     addTearDown(ImportedPlatformRegistry.clearForTesting);
     final oldLayout = [
       {'key': 'platform:wy', 'hidden': false},
@@ -348,9 +374,8 @@ void main() {
 
     final import = container.read(importedPlatformsProvider.notifier);
     final store = container.read(importedPlatformStoreProvider);
-    final raw = File('docs/qishui-platform.json').readAsStringSync();
+    final raw = chartPlatformJson();
     await store.importJson(raw, source: 'file');
-    import.reload();
     await tester.pumpAndSettle();
 
     expect(pill, findsOneWidget);
@@ -398,7 +423,7 @@ void main() {
     final storage = StorageService.forTesting(
       await SharedPreferences.getInstance(),
     );
-    final raw = File('docs/qishui-platform.json').readAsStringSync();
+    final raw = chartPlatformJson();
     await ImportedPlatformStore(
       storage: () async => storage,
     ).importJson(raw, source: 'file');
@@ -430,7 +455,6 @@ void main() {
       (await store.importJson(jsonEncode(file), source: 'file')).replaced,
       isTrue,
     );
-    container.read(importedPlatformsProvider.notifier).reload();
     await tester.pumpAndSettle();
 
     expect(find.descendant(of: pill, matching: find.text('1')), findsOneWidget);
@@ -444,7 +468,7 @@ void main() {
           .requireValue
           .where((category) => category.platform == 'qishui')
           .map((category) => category.id),
-      orderedEquals([hiddenId, 'qishui:7060812597884869927']),
+      orderedEquals([hiddenId, 'qishui:2']),
     );
   });
 
@@ -452,7 +476,7 @@ void main() {
     await pumpLeaderboard(tester);
 
     expect(find.text('热歌榜'), findsWidgets);
-    expect(find.text('酷我音乐'), findsOneWidget);
+    expect(find.text('音乐乙'), findsOneWidget);
 
     // 「N 个榜单」那两处重复信息已经去掉，数量只留在胶囊的上标里。
     final duplicated = tester
@@ -486,12 +510,12 @@ void main() {
   testWidgets('点另一颗胶囊只换那一个平台', (tester) async {
     await pumpLeaderboard(tester);
 
-    await tester.tap(find.text('酷我音乐'));
+    await tester.tap(find.text('音乐乙'));
     await tester.pumpAndSettle();
 
-    // 酷我独有的榜出现了，说明真的换了内容而不是只换了高亮。
-    expect(find.text('抖音热歌榜'), findsWidgets);
-    expect(find.text('QQ音乐'), findsOneWidget);
+    // 注入平台的独有榜出现了，说明真的换了内容而不是只换了高亮。
+    expect(find.text('酷我测试榜'), findsWidgets);
+    expect(find.text('音乐甲'), findsOneWidget);
   });
 
   testWidgets('滚动时胶囊吸顶，位置不变', (tester) async {
@@ -630,9 +654,9 @@ void main() {
     // 横屏走的是三列；只选中一个平台时三列只剩一列，所以另外三个平台
     // 只该在胶囊里出现一次。选中的那一家会多出一份列头——列头标的是
     // 「这一列是哪个平台的榜」，和胶囊不是同一件事，横屏下该留着。
-    expect(find.text('QQ音乐'), findsNWidgets(2));
-    expect(find.text('酷我音乐'), findsOneWidget);
-    expect(find.text('网易云'), findsOneWidget);
-    expect(find.text('酷狗音乐'), findsOneWidget);
+    expect(find.text('音乐甲'), findsNWidgets(2));
+    expect(find.text('音乐乙'), findsOneWidget);
+    expect(find.text('音乐丙'), findsOneWidget);
+    expect(find.text('音乐丁'), findsOneWidget);
   });
 }

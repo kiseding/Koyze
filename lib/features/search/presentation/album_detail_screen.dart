@@ -9,14 +9,12 @@ import '../../../core/widgets/loading_widget.dart';
 import '../../../l10n/app_strings.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
-import '../domain/album_tracks.dart';
 import 'album_tracks_provider.dart';
 import 'search_provider.dart';
 
 /// 专辑详情页。
 ///
-/// 曲目优先来自平台专辑接口（完整、可播放），取不到时用 MusicBrainz
-/// 的曲目表补全名称与顺序，最后才退回搜索命中结果。
+/// 曲目优先来自导入的平台专辑接口，取不到时显示同专辑的搜索结果。
 class AlbumDetailScreen extends ConsumerStatefulWidget {
   const AlbumDetailScreen({
     super.key,
@@ -146,31 +144,6 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                   }
                   return [
                     SliverToBoxAdapter(child: _AlbumSummary(list: list)),
-                    if (list.origin == AlbumTracksOrigin.musicBrainz)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.info_outline_rounded,
-                                size: 15,
-                                color: AppColors.mutedText(context),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  S.of(context).albumTracksMatchHint,
-                                  style: TextStyle(
-                                    color: AppColors.mutedText(context),
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                       sliver: SliverList.builder(
@@ -201,12 +174,12 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
       _playFrom(list.songs, index);
       return;
     }
-    // MusicBrainz 曲目只有元数据：回平台按歌名匹配一次再播。
+    // 曲目来自搜索兜底时可能缺少播放所需字段，点击时回平台按歌名匹配一次。
     if (_matching != null) return;
     setState(() => _matching = index);
     final track = list.songs[index];
     try {
-      final resolved = await resolveMusicBrainzTrack(
+      final resolved = await resolveAlbumTrack(
         ref.read(musicSourceServiceProvider),
         track: track,
         artistName: list.artistName,
@@ -303,8 +276,6 @@ class _AlbumSummary extends StatelessWidget {
                     if (list.artistName.isNotEmpty) list.artistName,
                     if (year != null) '$year',
                     '${list.songs.length} ${S.of(context).songs}',
-                    if (list.origin == AlbumTracksOrigin.musicBrainz)
-                      S.of(context).albumTracksFromMusicBrainz,
                   ].join(' · '),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,

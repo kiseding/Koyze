@@ -6,7 +6,6 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 const { sendJson, readJson, log } = require('./util')
 const { SourceRuntime } = require('./lx-runtime')
-const { search } = require('./search')
 const { stream, proxyApi } = require('./proxy')
 
 const PORT = Number(process.env.PORT) || 8080
@@ -98,17 +97,20 @@ function serveStatic(res, urlPath) {
   })
 }
 
-function proxyUrl(raw) {
-  if (!raw || typeof raw !== 'string') return null
-  return '/api/stream?url=' + encodeURIComponent(raw)
-}
-
-function normalizeUrlResult(result) {
+function normalizeUrlResult(result, mediaHeaders) {
   if (!result) return null
   const direct = typeof result === 'string' ? result : result.url
   if (!direct || typeof direct !== 'string') return null
   const type = typeof result === 'object' && result.type ? result.type : null
-  return { url: proxyUrl(direct), type }
+  const query = new URLSearchParams({ url: direct })
+  // Audio elements can only send the URL. Keep authentication headers out of it.
+  if (typeof mediaHeaders?.['User-Agent'] === 'string') {
+    query.set('ua', mediaHeaders['User-Agent'])
+  }
+  if (typeof mediaHeaders?.Referer === 'string') {
+    query.set('referer', mediaHeaders.Referer)
+  }
+  return { url: '/api/stream?' + query.toString(), type }
 }
 
 async function handleApi(req, res, url) {
@@ -167,11 +169,6 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, runtime.load())
   }
 
-  if (route === '/api/search' && req.method === 'POST') {
-    const body = await readJson(req)
-    return sendJson(res, 200, await search(runtime, body))
-  }
-
   if (route === '/api/url' && req.method === 'POST') {
     const body = await readJson(req)
     const source = String(body.source || '')
@@ -193,45 +190,20 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, normalized)
   }
 
-  if (route === '/api/songlist' && req.method === 'POST') {
-    const body = await readJson(req)
-    const source = String(body.source || '')
-    const info = { id: String(body.id || ''), page: Number(body.page) || 1 }
-    const result = await runtime.invoke(source, 'songListDetail', { source, info })
-    if (result == null) return sendJson(res, 200, { list: [] })
-    const raw = Array.isArray(result) ? result : (result.list || [])
-    return sendJson(res, 200, { list: Array.isArray(raw) ? raw : [] })
-  }
-
-  if (route === '/api/lyric' && req.method === 'POST') {
-    const body = await readJson(req)
-    const result = await runtime.invoke(String(body.source || ''), 'lyric', {
-      musicInfo: body.musicInfo || {},
-    })
-    return sendJson(res, 200, result || { lyric: '', tlyric: '' })
-  }
-
-  if (route === '/api/pic' && req.method === 'POST') {
-    const body = await readJson(req)
-    const result = await runtime.invoke(String(body.source || ''), 'pic', {
-      musicInfo: body.musicInfo || {},
-    })
-    const direct = result && (typeof result === 'string' ? result : result.url)
-    return sendJson(res, 200, { url: proxyUrl(direct) })
-  }
-
-  // Web 端的内置音源（榜单/搜索/健康检查）直连第三方会被浏览器 CORS 拦，
-  // 页面里的 XHR 重写会把跨域请求转到这里，由服务端代发并注入防盗链头。
+  // Web 端统一代理跨域请求。平台接口和请求头由浏览器里的导入配置决定。
   if (route === '/api/proxy' && ['GET', 'POST', 'HEAD', 'PUT', 'DELETE'].includes(req.method)) {
     const target = url.searchParams.get('url')
     if (!target) return sendJson(res, 400, { error: 'url is required' })
-    return await proxyApi(req, res, target)
+    return await proxyApi(req, res, target, url.searchParams.get('redirect') === 'manual')
   }
 
   if (route === '/api/stream' && (req.method === 'GET' || req.method === 'HEAD')) {
     const target = url.searchParams.get('url')
     if (!target) return sendJson(res, 400, { error: 'url is required' })
-    return await stream(req, res, target)
+    return await stream(req, res, target, {
+      userAgent: url.searchParams.get('ua'),
+      referer: url.searchParams.get('referer'),
+    })
   }
 
   return sendJson(res, 404, { error: 'unknown route: ' + route })

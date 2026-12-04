@@ -13,7 +13,7 @@ import '../../../core/logging/app_log.dart';
 
 final downloadServiceProvider = Provider<DownloadService>((ref) {
   // Startup hydrates these notifiers before constructing the service. Do not
-  // watch them here: rebuilding the provider would cancel active downloads.
+  // watch changing configuration here: rebuilding would cancel active downloads.
   final wifiOnly = ref.read(wifiOnlyDownloadProvider);
   // 目录只在创建时读一次；之后改设置走 switchDownloadDirectoryProvider，
   // 那条路径会同时更新运行中的服务，不需要重建 provider（重建会中断下载）。
@@ -44,16 +44,24 @@ final downloadServiceProvider = Provider<DownloadService>((ref) {
       return DownloadNetwork.mobile;
     },
   );
-  final musicSourceService = ref.watch(musicSourceServiceProvider);
   final disposals = ref.read(resourceDisposalTrackerProvider);
   final disposeService = disposals.register(service.dispose);
-  service.setMusicSourceService(musicSourceService);
+  service.setMusicSourceServiceReader(
+    () => ref.read(musicSourceServiceProvider),
+  );
+  // 下载原来在构造时就持有音源服务，改成回调之后这条依赖会变懒：没人点下载
+  // 就永远不建自定义源。启动图需要它先于下载服务释放，所以这里先读一次。
+  ref.read(musicSourceServiceProvider);
   final sub = service.tasksStream.listen((_) {
     Future.microtask(() {
       try {
         ref.read(downloadVersionProvider.notifier).state++;
       } catch (error) {
-        AppLog.instance.record('download.ui', 'refreshing download list after task event failed: $error', level: AppLogLevel.info);
+        AppLog.instance.record(
+          'download.ui',
+          'refreshing download list after task event failed: $error',
+          level: AppLogLevel.info,
+        );
       }
     });
   });

@@ -10,11 +10,9 @@ import '../../features/nas/domain/nas_service.dart';
 import '../../features/nas/domain/nas_url.dart';
 import '../../features/subsonic/domain/subsonic_service.dart';
 import '../../features/subsonic/domain/subsonic_url.dart';
-import '../music_source/platform/built_in_source_manager.dart';
-import '../music_source/platform/imported_platform_store.dart';
+import '../music_source/platform/platform_manager.dart';
 import 'play_url_result.dart';
 import 'outbound_url.dart';
-import '../logging/app_log.dart';
 
 typedef QualityResolver =
     Future<PlayUrlResult?> Function(
@@ -45,7 +43,8 @@ class _QualityAttempt {
 }
 
 class MusicSourceService {
-  static const fallbackPlatforms = ['tx', 'kw', 'wy', 'kg'];
+  /// 可跨平台换源的候选：运行时从已注册平台里取，不预设任何具体平台。
+  List<String> get fallbackPlatforms => _platforms.allIds;
   static const _customFailureCooldown = Duration(seconds: 5);
   final Duration lyricSourceTimeout;
 
@@ -53,7 +52,7 @@ class MusicSourceService {
 
   /// 音源检测结论，用来决定选源顺序；为空时按脚本启用顺序尝试。
   final SourceCheckPolicy? sourceCheckPolicy;
-  final BuiltInSourceManager _builtInSources;
+  final PlatformManager _platforms;
   final bool Function()? _hasEnabledCustomSources;
   final List<String> Function()? _enabledCustomSourceIds;
   final QualityResolver? _customQualityResolver;
@@ -72,7 +71,7 @@ class MusicSourceService {
     List<String> Function()? enabledCustomSourceIds,
     QualityResolver? customQualityResolver,
     CustomSourceQualityResolver? customSourceQualityResolver,
-    BuiltInSourceManager? builtInSources,
+    PlatformManager? platformManager,
     SubsonicService? subsonicService,
     Map<NasKind, NasService>? nasServices,
     this.playUrlResolutionTimeout = const Duration(seconds: 30),
@@ -81,11 +80,11 @@ class MusicSourceService {
        _enabledCustomSourceIds = enabledCustomSourceIds,
        _customQualityResolver = customQualityResolver,
        _customSourceQualityResolver = customSourceQualityResolver,
-       _builtInSources = builtInSources ?? BuiltInSourceManager(),
+       _platforms = platformManager ?? PlatformManager(),
        _subsonicService = subsonicService,
        _nasServices = nasServices ?? const {};
 
-  BuiltInSourceManager get builtInSources => _builtInSources;
+  PlatformManager get platformManager => _platforms;
 
   /// 是否有用户启用的音源。
   ///
@@ -158,7 +157,7 @@ class MusicSourceService {
     final platformId = (sourceId ?? '').trim();
     if (platformId.isEmpty || platformId == 'all') return const [];
     try {
-      return await _builtInSources
+      return await _platforms
           .getAlbumSongs(platformId, id, limit: limit)
           .timeout(const Duration(seconds: 15));
     } catch (_) {
@@ -173,84 +172,33 @@ class MusicSourceService {
     int limit = 20,
     String type = 'music',
   }) async {
-    final platform = customSourceId ?? 'kw';
-    final enabledCustomSources = _customSourceService.enabledSources;
-
-    if (enabledCustomSources.isNotEmpty) {
-      try {
-        final results = await _customSourceService
-            .searchWithSource(
-              enabledCustomSources.first.id,
-              keyword,
-              source: platform,
-              page: page,
-              limit: limit,
-              type: type,
-            )
-            .timeout(const Duration(seconds: 15));
-        if (results.isNotEmpty) {
-          return results;
-        }
-      } catch (e) {
-        // Custom source search error, continue to built-in
-      }
-    }
-
-    if (platform == 'all') {
-      return _searchAllPlatforms(keyword, page: page, limit: limit);
-    }
-
-    if (type == 'songlist') {
-      final builtInResult = await _builtInSources.searchSongLists(
-        platform,
-        keyword,
-        page: page,
-        limit: limit,
-      );
-      if (builtInResult.isNotEmpty) return builtInResult;
-    } else {
-      final builtInResult = await _builtInSources.search(
-        platform,
-        keyword,
-        page: page,
-        limit: limit,
-      );
-      if (builtInResult.isNotEmpty) return builtInResult;
-    }
-
-    if (enabledCustomSources.isNotEmpty) {
-      return await _customSourceService
-          .searchWithSource(
-            enabledCustomSources.first.id,
-            keyword,
-            source: platform,
-            page: page,
-            limit: limit,
-            type: type,
-          )
-          .catchError((e) {
-            return <MusicItem>[];
-          });
-    }
-
-    return [];
+    final requested = customSourceId?.trim() ?? '';
+    return _searchPlatforms(
+      requested.isEmpty || requested == 'all' ? _platforms.allIds : [requested],
+      keyword,
+      page: page,
+      limit: limit,
+      songLists: type == 'songlist',
+    );
   }
 
-  Future<List<MusicItem>> _searchAllPlatforms(
+  Future<List<MusicItem>> _searchPlatforms(
+    List<String> platforms,
     String keyword, {
-    int page = 1,
-    int limit = 20,
+    required int page,
+    required int limit,
+    required bool songLists,
   }) async {
-    final platforms = _builtInSources.allIds;
+    Future<List<MusicItem>> searchOne(String id) => songLists
+        ? _platforms.searchSongLists(id, keyword, page: page, limit: limit)
+        : _platforms.search(id, keyword, page: page, limit: limit);
+
+    if (platforms.length == 1) return searchOne(platforms.single);
     final results = await Future.wait(
       platforms.map(
-        (p) => _builtInSources
-            .search(p, keyword, page: page, limit: limit)
-            .timeout(
-              const Duration(seconds: 10),
-              onTimeout: () => <MusicItem>[],
-            )
-            .catchError((_) => <MusicItem>[]),
+        (id) => searchOne(
+          id,
+        ).timeout(const Duration(seconds: 10)).catchError((_) => <MusicItem>[]),
       ),
     );
 
@@ -283,15 +231,13 @@ class MusicSourceService {
     return platform;
   }
 
+  /// 能否把 id 交给音源脚本解析。
+  ///
+  /// 不认识任何具体平台名：只要这个 id 当前注册在平台管理器里（注册表的
+  /// 唯一来源就是用户导入的配置），或是本地歌曲，就把 id 交给脚本决定。
   bool _isScriptPlatform(String? platform) =>
-      platform == 'kw' ||
-      platform == 'tx' ||
-      platform == 'wy' ||
-      platform == 'kg' ||
-      platform == 'mg' ||
       platform == 'local' ||
-      // 导入的平台同样把 id 交给音源脚本，由脚本决定能不能取地址。
-      (platform != null && ImportedPlatformRegistry.contains(platform));
+      (platform != null && _platforms.contains(platform));
 
   Future<String?> getPlayUrl(MusicItem music, {String quality = '320k'}) async {
     final result = await resolvePlayableUrl(music, preferredQuality: quality);
@@ -390,24 +336,17 @@ class MusicSourceService {
     );
     if (customResult != null) return customResult;
 
-    final isBuiltInPlatform =
-        platform == 'kw' ||
-        platform == 'tx' ||
-        platform == 'wy' ||
-        platform == 'kg';
-    // 导入的平台也能补元数据、也能换到内置平台再取地址：它和内置平台一样
-    // 只有元数据，音频地址始终由用户音源解析。
-    final isConfiguredPlatform = ImportedPlatformRegistry.contains(platform);
-    if (!isBuiltInPlatform && !isConfiguredPlatform) {
+    // 平台只提供元数据。只有已注册（用户导入）的平台才继续补元数据；
+    // 音频地址始终由用户音源脚本解析，这里不会走任何平台内置实现。
+    if (!_platforms.contains(platform)) {
       return null;
     }
 
-    // 内置平台只提供元数据。以下两条路径补的是 songmid / hash 这类定位
-    // 字段，或在另一个平台找到同一首歌再试一次；音频地址始终由用户音源
-    // 解析，不会走任何内置实现。
+    // 以下两条路径补的是 songmid / hash 这类定位字段，或在另一个已注册
+    // 平台找到同一首歌再试一次；音频地址始终由用户音源解析。
     if (allowSamePlatformRefresh) {
       _throwIfCancelled(cancelToken);
-      final matches = await _builtInSources
+      final matches = await _platforms
           .search(platform, music.name, page: 1, limit: 10)
           .catchError((_) => <MusicItem>[]);
       final candidate = _bestSongMatch(music, matches);
@@ -451,8 +390,7 @@ class MusicSourceService {
     final platforms = fallbackPlatforms
         .where(
           (platform) =>
-              platform != sourcePlatform &&
-              _builtInSources.get(platform) != null,
+              platform != sourcePlatform && _platforms.get(platform) != null,
         )
         .toList(growable: false);
     for (final platform in platforms) {
@@ -488,10 +426,10 @@ class MusicSourceService {
         singer.isEmpty ||
         original.duration <= Duration.zero ||
         platform == resolvePlatform(original) ||
-        _builtInSources.get(platform) == null) {
+        _platforms.get(platform) == null) {
       return null;
     }
-    final search = _builtInSources
+    final search = _platforms
         .search(platform, original.name, page: 1, limit: 10)
         .timeout(const Duration(seconds: 4))
         .catchError((_) => <MusicItem>[]);
@@ -905,6 +843,32 @@ class MusicSourceService {
     return payload?.main;
   }
 
+  /// 补齐封面。
+  ///
+  /// 搜索接口不一定给封面：网易只返回 `album.picId`，酷狗给的是带 `{size}`
+  /// 占位符的模板地址，榜单里的字段又常常比搜索结果更少。歌曲本身已经有
+  /// 可用封面时直接返回，缺了才按平台配置去补。
+  Future<String?> resolveArtwork(MusicItem music) async {
+    final existing = music.artwork;
+    if (existing != null && existing.isNotEmpty) {
+      // 占位符没被替换掉的地址算"没有封面"，交给平台规则重算。
+      if (!existing.contains('{')) return existing;
+    }
+    final platform = music.platform.isNotEmpty ? music.platform : music.source;
+    if (!_platforms.contains(platform)) return existing;
+    try {
+      final resolved = await _platforms
+          .getArtwork(platform, music)
+          .timeout(lyricSourceTimeout);
+      if (resolved != null && resolved.isNotEmpty && !resolved.contains('{')) {
+        return resolved;
+      }
+    } catch (error) {
+      debugPrint('[MusicSourceService] 补封面失败: $error');
+    }
+    return existing;
+  }
+
   /// 取歌词，保留翻译 / 音译。
   ///
   /// NAS 与 Subsonic 仍优先直接返回；在线来源并行采集后，优先选择
@@ -953,36 +917,26 @@ class MusicSourceService {
 
     final platform = music.platform.isNotEmpty ? music.platform : music.source;
     final tasks = <Future<LyricPayload?>>[];
-    if (platform.isNotEmpty && platform != 'custom' && platform != 'test') {
+    if (_platforms.contains(platform)) {
       tasks.add(
         _tryLyricSource(
-          '内置源 $platform',
-          () => _builtInSources.getLyricPayload(platform, music),
+          '平台 $platform',
+          () => _platforms.getLyricPayload(platform, music),
         ),
-      );
-    }
-    for (final source in _customSourceService.enabledSources) {
-      tasks.add(
-        _tryLyricSource('自定义源 ${source.id}', () async {
-          final lyric = await _customSourceService.getLyric(source.id, music);
-          return lyric == null || lyric.trim().isEmpty
-              ? null
-              : LyricPayload(main: lyric);
-        }),
       );
     }
 
     if (_isUsableSongMatchInput(music)) {
-      for (final pid in MusicSourceService.fallbackPlatforms) {
-        if (pid == platform || _builtInSources.get(pid) == null) continue;
+      for (final pid in fallbackPlatforms) {
+        if (pid == platform || _platforms.get(pid) == null) continue;
         tasks.add(
           _tryLyricSource('跨平台源 $pid', () async {
-            final matches = await _builtInSources
+            final matches = await _platforms
                 .search(pid, music.name, page: 1, limit: 10)
                 .timeout(const Duration(seconds: 4));
             final candidate = _bestSongMatch(music, matches);
             if (candidate == null) return null;
-            return _builtInSources.getLyricPayload(pid, candidate);
+            return _platforms.getLyricPayload(pid, candidate);
           }),
         );
       }
@@ -1051,7 +1005,8 @@ class MusicSourceService {
   }
 
   Lyrics _parseLyricPayload(LyricPayload payload) {
-    final isTencentQrc = RegExp(
+    // 逐字格式的几种行首形态：`[start,dur]`、`<mm:ss.xx>`、或干脆没有行时间。
+    final isRangeWordTimed = RegExp(
       r'^\s*\[\d+\s*,\s*\d+\]',
       multiLine: true,
     ).hasMatch(payload.main);
@@ -1059,11 +1014,11 @@ class MusicSourceService {
       r'^\s*\[(?:\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?|\d+)\]',
       multiLine: true,
     ).hasMatch(payload.main);
-    final isClockQrc = RegExp(
+    final isClockWordTimed = RegExp(
       r'^\[\d{2}:\d{2}\.\d{2,3}\]\s*<\d{2}:\d{2}\.\d{2,3}',
       multiLine: true,
     ).hasMatch(payload.main);
-    final lyrics = isTencentQrc || isClockQrc || !hasLrcLineTime
+    final lyrics = isRangeWordTimed || isClockWordTimed || !hasLrcLineTime
         ? LyricParser.parseQrc(payload.main)
         : LyricParser.parseLrc(payload.main);
     if (!payload.hasExtras) return lyrics;
@@ -1078,26 +1033,8 @@ class MusicSourceService {
     String songListId, {
     int page = 1,
     int limit = 50,
-  }) async {
-    final enabledSources = _customSourceService.enabledSources;
-    for (final source in enabledSources) {
-      try {
-        final songs = await _customSourceService.getSongListDetail(
-          source.id,
-          songListId,
-          source: platformId,
-          page: page,
-        );
-        if (songs.isNotEmpty) return songs;
-      } catch (error) {
-        AppLog.instance.record(
-          'source.fallback',
-          'playlist fetch via $platformId failed, trying next source: $error',
-          level: AppLogLevel.warning,
-        );
-      }
-    }
-    return _builtInSources.getSongListDetail(
+  }) {
+    return _platforms.getSongListDetail(
       platformId,
       songListId,
       page: page,
@@ -1106,6 +1043,6 @@ class MusicSourceService {
   }
 
   void dispose() {
-    _builtInSources.dispose();
+    _platforms.dispose();
   }
 }

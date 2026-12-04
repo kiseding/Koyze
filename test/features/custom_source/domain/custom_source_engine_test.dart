@@ -65,10 +65,6 @@ void main() {
       contains('so iOS pinned transport does not cast String as List<int>.'),
     );
     expect(bridge, contains('body = utf8.encode(body);'));
-    expect(
-      bridge,
-      contains("const platforms = {'kw', 'tx', 'wy', 'kg', 'mg', 'local'}"),
-    );
     expect(bridge, contains("return '';"));
     expect(bridge, contains('maximumRedirects: 10'));
     expect(bridge, contains('_validateCapabilities'));
@@ -108,14 +104,6 @@ void main() {
       expect(() => secureRandomBytes(65537), throwsRangeError);
     },
   );
-
-  test('song list detail request includes the selected platform', () {
-    expect(buildSongListDetailParams('list-id', 'wy', 3), {
-      'action': 'songListDetail',
-      'source': 'wy',
-      'info': {'id': 'list-id', 'page': 3},
-    });
-  });
 
   test('flush drives the QuickJS pending job queue', () {
     final bridge = File(
