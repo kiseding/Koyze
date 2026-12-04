@@ -118,7 +118,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
       // 零内置：用户还没导入任何平台配置。给出空状态和导入入口。
       return Scaffold(
         backgroundColor: AppColors.scaffold(context),
-        appBar: KoyzePageAppBar(title: s.platformApis),
+        appBar: KoyzePageAppBar(title: s.platformApis, centerTitle: false),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -161,6 +161,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
       backgroundColor: AppColors.scaffold(context),
       appBar: KoyzePageAppBar(
         title: s.platformApis,
+        centerTitle: false,
         actions: [
           IconButton(
             icon: const Icon(Icons.copy_all_rounded),

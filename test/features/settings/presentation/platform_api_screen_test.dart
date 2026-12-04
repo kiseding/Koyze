@@ -345,4 +345,41 @@ void main() {
     expect(ImportedPlatformRegistry.get('kg')!.api.name, '酷狗音乐');
     expect(ImportedPlatformRegistry.contains('tx'), isFalse);
   });
+
+  testWidgets('平台接口标题左对齐贴着返回键', (tester) async {
+    final api = parsePlatformApiMap({
+      'platform': 'migu',
+      'name': '咪咕音乐',
+      'shortName': '咪咕',
+      'baseUrl': 'https://api.example.com',
+      'calls': [
+        {
+          'id': 'search',
+          'label': '搜索',
+          'method': 'GET',
+          'url': 'https://api.example.com/search',
+          'query': {'q': '{keyword}'},
+          'response': {
+            'listPath': 'data.songs',
+            'fields': {'id': 'id', 'name': 'name'},
+          },
+        },
+      ],
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: PlatformApiScreen(apis: [api]),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final appBar = tester.widget<AppBar>(find.byType(AppBar));
+    expect(appBar.centerTitle, isFalse);
+    expect(appBar.titleSpacing, 0);
+    expect(find.text('平台接口'), findsOneWidget);
+  });
 }

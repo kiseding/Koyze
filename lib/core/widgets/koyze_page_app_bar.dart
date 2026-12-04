@@ -28,6 +28,7 @@ class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.showGlassBackground = true,
     this.automaticallyImplyLeading = true,
     this.customTitle,
+    this.centerTitle = true,
   });
 
   /// 标题文字。字号 / 字重 / 颜色由本组件统一决定，调用方不要再覆盖。
@@ -53,6 +54,10 @@ class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool showGlassBackground;
 
   final bool automaticallyImplyLeading;
+
+  /// 标题是否居中。少数页面（例如平台接口）需要标题贴着左侧返回键。
+  /// 默认仍是居中，其他页面不必改。
+  final bool centerTitle;
 
   /// 标题字号。
   static const double titleSize = 18;
@@ -100,10 +105,10 @@ class KoyzePageAppBar extends StatelessWidget implements PreferredSizeWidget {
       toolbarHeight: koyzeToolbarHeight,
       // 主题里也是 true，这里显式写出来：标题栏的排版是这份实现的契约，
       // 不该被某个页面单独改掉。
-      centerTitle: true,
-      // 自定义标题（搜索框）要吃掉返回键右侧的全部空间，默认 16pt 间距会
-      // 让输入框两侧各留一大块空白，又变回「标题栏很空」的样子。
-      titleSpacing: customTitle == null ? null : 0,
+      centerTitle: centerTitle,
+      // 自定义标题（搜索框）要吃掉返回键右侧的全部空间；左对齐标题也要
+      // 贴着返回键，默认 16pt 间距会凭空多出一块空白。
+      titleSpacing: customTitle == null && centerTitle ? null : 0,
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
