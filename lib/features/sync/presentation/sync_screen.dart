@@ -178,6 +178,8 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
           ],
           const SizedBox(height: 24),
           if (session.loggedIn) ...[_buildLogout(), const SizedBox(height: 16)],
+          _buildScope(),
+          const SizedBox(height: 12),
           Text(
             S.of(context).syncExplainer,
             style: TextStyle(color: AppColors.mutedText(context), fontSize: 12),
@@ -195,6 +197,60 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
         AppGlass.hairline(context, emphasized: false),
       ),
       child: child,
+    );
+  }
+
+  /// 同步范围说明。
+  ///
+  /// 用户最关心的是「我在 A 设备上改的东西 B 设备会不会跟着变」。清单来自
+  /// `kSyncableSettings` / `kLocalOnlySettingKeys`，所以新增设置项时这里不用
+  /// 同步维护一份手写文案。
+  Widget _buildScope() {
+    final s = S.of(context);
+    final muted = AppColors.mutedText(context);
+    final body = TextStyle(color: AppColors.secondaryText(context), fontSize: 12);
+
+    Widget row(IconData icon, String text, Color color) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(icon, size: 13, color: color),
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(text, style: body)),
+          ],
+        ),
+      );
+    }
+
+    return _card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              s.syncScopeTitle,
+              style: TextStyle(
+                color: AppColors.onScaffold(context),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 10),
+            row(
+              Icons.cloud_done_rounded,
+              s.syncScopeIncluded,
+              AppColors.accentOf(context),
+            ),
+            row(Icons.smartphone_rounded, s.syncScopeLocalOnly, muted),
+          ],
+        ),
+      ),
     );
   }
 

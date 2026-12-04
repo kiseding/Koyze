@@ -731,7 +731,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Export playlists and settings to a file'**
+  /// **'Export playlists, ratings, platforms and settings'**
   String get backupSubtitle;
 
   /// No description provided for @restore.
@@ -743,7 +743,7 @@ abstract class AppLocalizations {
   /// No description provided for @restoreSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Overwrite matching playlists and settings from a backup'**
+  /// **'Overwrite playlists, ratings and settings from a backup'**
   String get restoreSubtitle;
 
   /// No description provided for @clearCache.
@@ -2869,6 +2869,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search and playback stay on this device. The cloud keeps your account, playlists, settings, and sources.'**
   String get syncExplainer;
+
+  /// No description provided for @syncScopeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What syncs'**
+  String get syncScopeTitle;
+
+  /// No description provided for @syncScopeIncluded.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced: playlists and favorites, ratings, custom sources, imported platform APIs, audio and download quality, appearance and liquid glass, lyric layout, precache, audio enhancement, spectrum, chart layout, home shortcuts.'**
+  String get syncScopeIncluded;
+
+  /// No description provided for @syncScopeLocalOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This device only: light/dark theme, volume and speed, desktop lyrics window, download folder, car/landscape form factor, equalizer, and any NAS/Subsonic/AI address or credential.'**
+  String get syncScopeLocalOnly;
 
   /// No description provided for @eventSync.
   ///

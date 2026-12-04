@@ -140,4 +140,92 @@ void main() {
     ]);
     expect(decodeImportedPlatforms(raw), hasLength(1));
   });
+
+  // ---- 跨设备同步的远端应用 ----
+
+  ImportedPlatform remote(String id, {String name = '远端平台'}) =>
+      ImportedPlatform(
+        api: parsePlatformApiMap(_platformJson(id, name: name)),
+        importedAt: DateTime.utc(2026, 5, 1),
+        source: 'file',
+        origin: 'remote.json',
+      );
+
+  test('远端快照整体落地，且不必受本地导入上限约束', () async {
+    final store = newStore(maxPlatforms: 1);
+    // 本地手动导入 1 个（上限 1）。
+    await store.importApi(_api('local1'), source: 'file');
+
+    // 远端带来 3 个平台，超过本地上限也必须全部收下：这是别的设备已导入好的
+    // 集合，按上限截断会让用户看到「平台凭空消失」。
+    final ok = await store.applyRemoteSnapshot([
+      remote('migu'),
+      remote('kuwo2'),
+      remote('bilibili'),
+    ]);
+
+    expect(ok, isTrue);
+    expect(
+      ImportedPlatformRegistry.platforms.map((item) => item.id).toSet(),
+      {'migu', 'kuwo2', 'bilibili'},
+    );
+    // 落盘：重建后仍能读回。
+    final reloaded = decodeImportedPlatforms(
+      storage.getString(ImportedPlatformStore.storageKey),
+    );
+    expect(reloaded.map((item) => item.id).toSet(), {'migu', 'kuwo2', 'bilibili'});
+  });
+
+  test('远端快照相等时不重复写入', () async {
+    final store = newStore();
+    final original = remote('migu');
+    await store.applyRemoteSnapshot([original]);
+
+    // 换一个 importedAt，但配置内容相同：指纹一致，视为没变、不再落盘。
+    var writes = 0;
+    final spying = ImportedPlatformStore(
+      storage: () async {
+        writes++;
+        return storage;
+      },
+    );
+    await spying.applyRemoteSnapshot([
+      ImportedPlatform(
+        api: original.api,
+        importedAt: DateTime.utc(2030, 1, 1),
+      ),
+    ]);
+    expect(writes, 0, reason: '内容一致就不该再写一次存储');
+  });
+
+  test('upsertRemote 新增与更新都按 id 去重', () async {
+    final store = newStore();
+    await store.upsertRemote(remote('migu', name: '旧名'));
+    await store.upsertRemote(remote('migu', name: '新名'));
+
+    expect(ImportedPlatformRegistry.platforms, hasLength(1));
+    expect(ImportedPlatformRegistry.fullName('migu'), '新名');
+  });
+
+  test('removeRemote 删掉指定平台，不存在的 id 直接成功', () async {
+    final store = newStore();
+    await store.applyRemoteSnapshot([remote('migu'), remote('kuwo2')]);
+
+    expect(await store.removeRemote('migu'), isTrue);
+    expect(ImportedPlatformRegistry.contains('migu'), isFalse);
+    expect(await store.removeRemote('never_existed'), isTrue);
+  });
+
+  test('远端应用写盘失败时返回 false 而不是抛异常', () async {
+    final failing = ImportedPlatformStore(
+      storage: () async => StorageService.forTesting(
+        await SharedPreferences.getInstance(),
+        writeOverride: (_, __, ___) async => false,
+      ),
+    );
+
+    // 同步链路里一条写失败只该记日志：返回 false 让调用方决定重试，
+    // 不能把异常抛进同步主流程导致 cursor 不推进。
+    expect(await failing.upsertRemote(remote('migu')), isFalse);
+  });
 }

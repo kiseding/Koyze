@@ -57,6 +57,14 @@ import 'settings_section_card.dart';
 import 'package:koyze/core/widgets/koyze_modal.dart';
 import '../../../core/music_source/platform/imported_platform_store.dart';
 import 'imported_platform_provider.dart';
+import '../../sync/domain/syncable_settings.dart';
+import '../../sync/presentation/sync_phase1_provider.dart';
+import '../../leaderboard/presentation/leaderboard_provider.dart';
+import '../../home/presentation/home_quick_provider.dart';
+import '../../stats/presentation/play_history_provider.dart';
+import '../../player/data/playable_song_store.dart';
+import '../../ai/presentation/ai_schedule_provider.dart';
+import '../../local_music/presentation/scrape_provider.dart';
 
 const double settingsOptionMaxWidth = 340;
 
@@ -1381,18 +1389,61 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       backup['default_search_platform'] = storage.getString(
         'default_search_platform',
       );
-      backup['additional_settings'] = {
-        'leaderboard_layout_v1': storage.getJsonList('leaderboard_layout_v1'),
-        'leaderboard_layout_order_version': storage.getInt(
-          'leaderboard_layout_order_version',
-        ),
-        'local_music_dirs_v1': storage.getStringList('local_music_dirs_v1'),
-        'local_music_download_dir_v1': storage.getString(
-          'local_music_download_dir_v1',
-        ),
-        'custom_sources': storage.getString('custom_sources'),
-        'app_language': storage.getString('app_language'),
-      }..removeWhere((_, value) => value == null);
+      // 其余可同步设置统一从同步目录派生：写一份「键 → 当前值」，
+      // 不再手写 21 个 getX，避免备份与同步目录再次漂移。
+      final additional = <String, dynamic>{};
+      for (final setting in kSyncableSettings) {
+        if (kTopLevelBackupSettingKeys.contains(setting.key)) continue;
+        final value = storage.get(setting.key);
+        if (value != null) additional[setting.key] = value;
+      }
+      additional['local_music_dirs_v1'] = storage.getStringList(
+        'local_music_dirs_v1',
+      );
+      additional['local_music_download_dir_v1'] = storage.getString(
+        'local_music_download_dir_v1',
+      );
+      additional['custom_sources'] = storage.getString('custom_sources');
+      backup['additional_settings'] = additional;
+
+      // 用户内容：评分、导入平台、AI 定时、推荐调校、播放历史、可播放曲目、
+      // 均衡器、扫描规则、刮削身份。空集合不写，避免把本机内容按空覆盖。
+      final ratings = storage.getString('sync_ratings_v1');
+      if (ratings != null) backup['ratings'] = jsonDecode(ratings);
+      final platforms = storage.getString('imported_platforms_v1');
+      final decodedPlatforms = decodeImportedPlatforms(platforms);
+      if (decodedPlatforms.isNotEmpty) {
+        backup['imported_platforms'] = [
+          for (final platform in decodedPlatforms) platform.toJson(),
+        ];
+      }
+      final schedules = storage.getJsonList('ai_schedules_v1');
+      if (schedules.isNotEmpty) backup['ai_schedules'] = schedules;
+      final tuning = storage.getJson('recommendation_tuning_v1');
+      if (tuning != null) backup['recommendation_tuning'] = tuning;
+      final history = storage.getJsonList('play_history_v1');
+      if (history.isNotEmpty) {
+        // 与导入侧的上限对齐：历史本来最多存 5000 条，这里再兜一次，
+        // 防止旧数据或手改过的存储产出一份自己都读不回来的备份。
+        backup['play_history'] = history.length > 5000
+            ? history.sublist(0, 5000)
+            : history;
+      }
+      final playable = storage.getJson('playable_songs_v1');
+      if (playable != null) backup['playable_songs'] = playable;
+      final equalizer = storage.getJson('equalizer_settings_v1');
+      if (equalizer != null) backup['equalizer_settings'] = equalizer;
+      final scanRules = storage.getJson('local_scan_rules_v1');
+      if (scanRules != null) backup['local_scan_rules'] = scanRules;
+      final scrape = storage.getJsonList('music_scrape_v1');
+      if (scrape.isNotEmpty) {
+        // 刮削身份按曲目存，大库可能上万条。导入侧的总条目预算也是 20000，
+        // 超出部分导出就会变成「导得出去、读不回来」。
+        backup['music_scrape'] = scrape.length > 20000
+            ? scrape.sublist(0, 20000)
+            : scrape;
+      }
+
       final jsonStr = const JsonEncoder.withIndent('  ').convert(backup);
       final bytes = Uint8List.fromList(utf8.encode(jsonStr));
       final fileName =
@@ -1472,6 +1523,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ref
                 .read(appLanguageProvider.notifier)
                 .applyCommitted(AppLanguage.parse(language));
+          }
+          // 其余设置与用户内容已被 BackupRestoreCoordinator 写回存储，
+          // 这里让每个内存持有者重新读一遍，避免界面留着旧值。
+          for (final provider in <ProviderOrFamily>[
+            accentColorProvider,
+            playerBackdropBlurProvider,
+            playerBackdropScrimProvider,
+            glassOpacityProvider,
+            glassBlurProvider,
+            liquidGlassProvider,
+            replayGainEnabledProvider,
+            skipSilenceEnabledProvider,
+            lockScreenLyricEnabledProvider,
+            lyricTranslationProvider,
+            lyricScaleProvider,
+            lyricAlignProvider,
+            lyricBlurProvider,
+            lyricEntranceProvider,
+            precacheEnabledProvider,
+            precacheCountProvider,
+            audioEnhancementProvider,
+            playerSpectrumProvider,
+            leaderboardLayoutProvider,
+            homeQuickSettingsProvider,
+            equalizerProvider,
+            playHistoryStoreProvider,
+            playableSongStoreProvider,
+            ratingServiceProvider,
+            importedPlatformsProvider,
+            aiSchedulesProvider,
+            localMusicLibraryProvider,
+            musicScrapeStoreProvider,
+          ]) {
+            ref.invalidate(provider);
           }
         },
       ).restore(data);

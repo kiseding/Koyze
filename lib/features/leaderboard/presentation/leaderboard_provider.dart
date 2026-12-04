@@ -386,6 +386,16 @@ class LeaderboardLayoutNotifier
     _persist();
   }
 
+  /// 应用云端布局（跨设备同步）。
+  ///
+  /// 只在 [items] 非空时替换：空列表既可能是「云端没有这条设置」，也可能是
+  /// 读取失败，两种情况下用一份空布局覆盖本地都会把用户的排序清掉。
+  Future<void> applyRemoteLayout(List<LeaderboardLayoutItem> items) async {
+    if (items.isEmpty) return;
+    publish(List.unmodifiable(items));
+    await _persist();
+  }
+
   void _setHidden(bool Function(LeaderboardLayoutItem) match, bool hidden) {
     var changed = false;
     publish([

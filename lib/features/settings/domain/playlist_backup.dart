@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../../core/io/bounded_input.dart';
+import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../nas/domain/nas_url.dart';
 import '../../playlist/data/playlist_repository.dart';
 import '../../playlist/domain/playlist.dart';
 import '../../playlist/domain/playlist_service.dart';
+import '../../sync/domain/syncable_settings.dart';
 import '../presentation/settings_provider.dart';
 
 const backupKeys = {
@@ -22,6 +24,27 @@ const backupKeys = {
   'auto_resume_playback',
   'default_search_platform',
   'additional_settings',
+  // v2 起补上的用户内容：评分、导入平台、AI 定时、推荐调校、播放历史、
+  // 可播放曲目、均衡器、扫描规则、刮削身份。
+  'ratings',
+  'imported_platforms',
+  'ai_schedules',
+  'recommendation_tuning',
+  'play_history',
+  'playable_songs',
+  'equalizer_settings',
+  'local_scan_rules',
+  'music_scrape',
+};
+
+/// 这些设置项在备份里已有独立顶层字段（保持与旧备份兼容），不再重复进
+/// `additional_settings`。其余可同步项统一由 [kSyncableSettings] 派生。
+const Set<String> kTopLevelBackupSettingKeys = <String>{
+  'audio_quality',
+  'download_quality',
+  'wifi_only_download',
+  'auto_resume_playback',
+  'default_search_platform',
 };
 
 final class BackupLimits {
@@ -31,6 +54,9 @@ final class BackupLimits {
     this.maximumTotalSongs = 20000,
     this.maximumHistoryItems = 20,
     this.maximumHistoryStringLength = 64 * 1024,
+    this.maximumPlayHistoryItems = 5000,
+    this.maximumPlayableSongs = 200,
+    this.maximumImportedPlatforms = 20,
     this.jsonBudget = const JsonBudget(),
   });
 
@@ -41,6 +67,9 @@ final class BackupLimits {
   final int maximumTotalSongs;
   final int maximumHistoryItems;
   final int maximumHistoryStringLength;
+  final int maximumPlayHistoryItems;
+  final int maximumPlayableSongs;
+  final int maximumImportedPlatforms;
   final JsonBudget jsonBudget;
 }
 
@@ -57,6 +86,15 @@ final class BackupData {
     this.autoResumePlayback = false,
     this.defaultSearchPlatform = 'all',
     this.additionalSettings = const {},
+    this.ratings = const {},
+    this.importedPlatforms = const [],
+    this.aiSchedules = const [],
+    this.recommendationTuning = const {},
+    this.playHistory = const [],
+    this.playableSongs = const {},
+    this.equalizerSettings = const {},
+    this.localScanRules = const {},
+    this.musicScrape = const [],
   });
 
   final int version;
@@ -70,6 +108,17 @@ final class BackupData {
   final bool autoResumePlayback;
   final String defaultSearchPlatform;
   final Map<String, dynamic> additionalSettings;
+
+  /// 用户内容（与设置分开存，恢复时会话级重建而非简单写键）。
+  final Map<String, int> ratings;
+  final List<Map<String, dynamic>> importedPlatforms;
+  final List<Map<String, dynamic>> aiSchedules;
+  final Map<String, dynamic> recommendationTuning;
+  final List<Map<String, dynamic>> playHistory;
+  final Map<String, dynamic> playableSongs;
+  final Map<String, dynamic> equalizerSettings;
+  final Map<String, dynamic> localScanRules;
+  final List<Map<String, dynamic>> musicScrape;
 }
 
 final class BackupRestoreException implements Exception {
@@ -183,6 +232,29 @@ BackupData decodeBackup(
   final additionalSettings = _decodeAdditionalSettings(
     root['additional_settings'],
   );
+  final ratings = _decodeRatings(root['ratings']);
+  final importedPlatforms = _decodeMapList(
+    root['imported_platforms'],
+    'imported_platforms',
+    maximum: limits.maximumImportedPlatforms,
+  );
+  final aiSchedules = _decodeMapList(root['ai_schedules'], 'ai_schedules');
+  final recommendationTuning = _decodeMap(
+    root['recommendation_tuning'],
+    'recommendation_tuning',
+  );
+  final playHistory = _decodeMapList(
+    root['play_history'],
+    'play_history',
+    maximum: limits.maximumPlayHistoryItems,
+  );
+  final playableSongs = _decodeMap(root['playable_songs'], 'playable_songs');
+  final equalizerSettings = _decodeMap(
+    root['equalizer_settings'],
+    'equalizer_settings',
+  );
+  final localScanRules = _decodeMap(root['local_scan_rules'], 'local_scan_rules');
+  final musicScrape = _decodeMapList(root['music_scrape'], 'music_scrape');
   final timestamp = root['timestamp'];
   if (timestamp != null && timestamp is! String) {
     throw const FormatException('timestamp must be a string');
@@ -200,7 +272,61 @@ BackupData decodeBackup(
     autoResumePlayback: autoResumePlayback,
     defaultSearchPlatform: defaultSearchPlatform,
     additionalSettings: additionalSettings,
+    ratings: ratings,
+    importedPlatforms: importedPlatforms,
+    aiSchedules: aiSchedules,
+    recommendationTuning: recommendationTuning,
+    playHistory: playHistory,
+    playableSongs: playableSongs,
+    equalizerSettings: equalizerSettings,
+    localScanRules: localScanRules,
+    musicScrape: musicScrape,
   );
+}
+
+/// 评分表：`{songId: 0..5}`。
+///
+/// 只保留合法范围，非法条目跳过而不是整份失败——评分是「能救多少救多少」的
+/// 数据，为一条脏数据拒绝整份备份不划算。
+Map<String, int> _decodeRatings(Object? raw) {
+  if (raw == null) return const {};
+  if (raw is! Map) {
+    throw const FormatException('ratings must be an object');
+  }
+  final result = <String, int>{};
+  for (final entry in raw.entries) {
+    final id = entry.key.toString().trim();
+    final value = entry.value;
+    if (id.isEmpty) continue;
+    final rating = value is num ? value.toInt() : int.tryParse('$value');
+    if (rating == null || rating < 0 || rating > 5) continue;
+    result[id] = rating;
+  }
+  return Map.unmodifiable(result);
+}
+
+Map<String, dynamic> _decodeMap(Object? raw, String field) {
+  if (raw == null) return const {};
+  if (raw is! Map) throw FormatException('$field must be an object');
+  return Map<String, dynamic>.from(raw);
+}
+
+List<Map<String, dynamic>> _decodeMapList(
+  Object? raw,
+  String field, {
+  int? maximum,
+}) {
+  if (raw == null) return const [];
+  if (raw is! List) throw FormatException('$field must be a list');
+  if (maximum != null && raw.length > maximum) {
+    throw FormatException('$field exceeds $maximum items');
+  }
+  final result = <Map<String, dynamic>>[];
+  for (final item in raw) {
+    if (item is! Map) throw FormatException('$field items must be objects');
+    result.add(Map<String, dynamic>.from(item));
+  }
+  return List.unmodifiable(result);
 }
 
 Map<String, dynamic> _decodeAdditionalSettings(Object? raw) {
@@ -292,7 +418,7 @@ final class BackupRestoreCoordinator {
   final PlaylistService _playlists;
   final void Function(BackupData) _publishCommitted;
 
-  static const _preferenceKeys = {
+  static final _preferenceKeys = {
     'search_history',
     'theme_mode',
     'audio_quality',
@@ -307,6 +433,30 @@ final class BackupRestoreCoordinator {
     'local_music_android_mediastore_enabled_v1',
     'custom_sources',
     'app_language',
+    // v2 新增：同步目录里的其余设置，以及用户内容。
+    ...kSyncableSettingKeys,
+    'sync_ratings_v1',
+    'imported_platforms_v1',
+    'ai_schedules_v1',
+    'recommendation_tuning_v1',
+    'play_history_v1',
+    'playable_songs_v1',
+    'equalizer_settings_v1',
+    'local_scan_rules_v1',
+    'music_scrape_v1',
+  };
+
+  /// `additional_settings` 允许写的键。
+  ///
+  /// 白名单而不是「照单全收」：备份文件来自外部，若允许任意键名，一份构造过的
+  /// 备份就能把 `subsonic_config`、`ai_config` 这类带着地址与凭据的偏好盖掉。
+  /// 这里只放行设置目录里的项，加上历史版本里就已经在备份中的几个。
+  static final Set<String> _additionalSettingKeys = {
+    ...kSyncableSettingKeys,
+    'leaderboard_layout_order_version',
+    'local_music_dirs_v1',
+    'local_music_download_dir_v1',
+    'custom_sources',
   };
 
   Future<void> restore(BackupData data) async {
@@ -329,8 +479,10 @@ final class BackupRestoreCoordinator {
         data.defaultSearchPlatform,
       );
       for (final entry in data.additionalSettings.entries) {
+        if (!_additionalSettingKeys.contains(entry.key)) continue;
         await _writeAdditionalSetting(entry.key, entry.value);
       }
+      await _writeUserContent(data);
 
       playlistWriteAttempted = true;
       await _playlists.replaceAll(data.playlists);
@@ -357,6 +509,50 @@ final class BackupRestoreCoordinator {
     }
   }
 
+  /// 写入用户内容。
+  ///
+  /// 空集合一律**不写**（跳过），也不删本地：一份只含设置的备份不该把本机的
+  /// 评分、播放历史、AI 任务清空。只有备份里确实带了内容，才按「整份替换」处理。
+  Future<void> _writeUserContent(BackupData data) async {
+    if (data.ratings.isNotEmpty) {
+      await _storage.setString('sync_ratings_v1', jsonEncode(data.ratings));
+    }
+    if (data.importedPlatforms.isNotEmpty) {
+      final platforms = [
+        for (final raw in data.importedPlatforms)
+          if (ImportedPlatform.fromJson(raw) case final parsed?) parsed,
+      ];
+      await _storage.setString(
+        'imported_platforms_v1',
+        encodeImportedPlatforms(platforms),
+      );
+      // 注册表是内存镜像，大量读取方（搜索、榜单、刮削）都从它取配置，
+      // 只写存储不 hydrate 会让恢复后的这一轮会话仍读不到平台。
+      ImportedPlatformRegistry.hydrate(platforms);
+    }
+    if (data.aiSchedules.isNotEmpty) {
+      await _storage.setJsonList('ai_schedules_v1', data.aiSchedules);
+    }
+    if (data.recommendationTuning.isNotEmpty) {
+      await _storage.setJson('recommendation_tuning_v1', data.recommendationTuning);
+    }
+    if (data.playHistory.isNotEmpty) {
+      await _storage.setJsonList('play_history_v1', data.playHistory);
+    }
+    if (data.playableSongs.isNotEmpty) {
+      await _storage.setJson('playable_songs_v1', data.playableSongs);
+    }
+    if (data.equalizerSettings.isNotEmpty) {
+      await _storage.setJson('equalizer_settings_v1', data.equalizerSettings);
+    }
+    if (data.localScanRules.isNotEmpty) {
+      await _storage.setJson('local_scan_rules_v1', data.localScanRules);
+    }
+    if (data.musicScrape.isNotEmpty) {
+      await _storage.setJsonList('music_scrape_v1', data.musicScrape);
+    }
+  }
+
   Future<void> _writeAdditionalSetting(String key, Object? value) async {
     if (value == null) {
       await _storage.remove(key);
@@ -364,8 +560,16 @@ final class BackupRestoreCoordinator {
       await _storage.setBool(key, value);
     } else if (value is int) {
       await _storage.setInt(key, value);
+    } else if (value is double) {
+      // 虚化、不透明度、歌词字号这些档位都是 double。缺这一支会让一份正常
+      // 备份在恢复时抛 `unsupported additional setting`，整份回滚。
+      await _storage.setDouble(key, value);
     } else if (value is String) {
       await _storage.setString(key, value);
+    } else if (value is Map) {
+      // 手写/改过的备份可能把 JSON 设置直接写成对象。存回时统一编码成
+      // 字符串，与 `setJson` 的落盘形态一致。
+      await _storage.setJson(key, Map<String, dynamic>.from(value));
     } else if (value is List && value.every((item) => item is Map)) {
       await _storage.setJsonList(
         key,

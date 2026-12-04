@@ -245,6 +245,85 @@ class ImportedPlatformStore {
     ]);
   });
 
+  // ---- 跨设备同步 ----
+  //
+  // 远端应用的三个入口与上面的导入/删除走同一条写入队列（防止并行写入用旧
+  // 快照互相覆盖），但**不**复用 [_commit]：它失败会抛异常，而同步流程里
+  // 一条设置写不进去只该记日志，不该让整轮同步失败、cursor 不推进。
+
+  /// 远端新增或更新一个平台。
+  ///
+  /// [importedAt] 用远端时间：它只用于展示「什么时候导进来的」，沿用本机
+  /// 当前时间会让两台设备对同一份配置显示不同来源。
+  Future<bool> upsertRemote(ImportedPlatform platform) => _write(() async {
+    final next = <ImportedPlatform>[
+      for (final item in ImportedPlatformRegistry.platforms)
+        if (item.id != platform.id) item,
+      platform,
+    ];
+    return _commitRemote(next);
+  });
+
+  Future<bool> removeRemote(String id) => _write(() async {
+    if (!ImportedPlatformRegistry.contains(id)) return true;
+    return _commitRemote([
+      for (final item in ImportedPlatformRegistry.platforms)
+        if (item.id != id) item,
+    ]);
+  });
+
+  /// 用远端整份列表替换本地（快照回放）。
+  ///
+  /// 与本地列表完全相同时直接返回，避免每轮同步都重写一次存储、进而触发
+  /// 一次无意义的变更通知。
+  Future<bool> applyRemoteSnapshot(List<ImportedPlatform> platforms) =>
+      _write(() async {
+        if (_samePlatforms(ImportedPlatformRegistry.platforms, platforms)) {
+          return true;
+        }
+        return _commitRemote(platforms);
+      });
+
+  static bool _samePlatforms(
+    List<ImportedPlatform> a,
+    List<ImportedPlatform> b,
+  ) {
+    if (a.length != b.length) return false;
+    final byId = {for (final item in a) item.id: item};
+    for (final item in b) {
+      final local = byId[item.id];
+      if (local == null) return false;
+      if (!_samePlatformApi(local.api, item.api)) return false;
+    }
+    return true;
+  }
+
+  /// 只比「配置内容」，不比导入时间与来源——同一份配置从文件导入还是从链接
+  /// 导入，对播放没有区别，比较它们只会让两端反复判定为「变了」。
+  static bool _samePlatformApi(PlatformApi a, PlatformApi b) =>
+      jsonEncode(a.toJson()) == jsonEncode(b.toJson());
+
+  /// 远端应用的写入：失败只记日志，返回 false 让调用方决定是否重试。
+  ///
+  /// 这里**[maxPlatforms] 不生效**：上限是「手动导入」的防呆，不适用于另一台
+  /// 设备已经导入好的集合。若远端确实超出，宁可全收下也不静默丢配置——丢了
+  /// 用户会看到「某台设备上的平台在另一台消失」。
+  Future<bool> _commitRemote(List<ImportedPlatform> next) async {
+    try {
+      final storage = await _storage();
+      await storage.setString(storageKey, encodeImportedPlatforms(next));
+    } catch (error) {
+      AppLog.instance.record(
+        'imported_platform.sync',
+        'applying remote platforms failed: $error',
+        level: AppLogLevel.warning,
+      );
+      return false;
+    }
+    ImportedPlatformRegistry.hydrate(next);
+    return true;
+  }
+
   Future<void> _commit(List<ImportedPlatform> next) async {
     try {
       final storage = await _storage();

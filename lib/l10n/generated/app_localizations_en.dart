@@ -351,14 +351,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backup => 'Back up';
 
   @override
-  String get backupSubtitle => 'Export playlists and settings to a file';
+  String get backupSubtitle =>
+      'Export playlists, ratings, platforms and settings';
 
   @override
   String get restore => 'Restore';
 
   @override
   String get restoreSubtitle =>
-      'Overwrite matching playlists and settings from a backup';
+      'Overwrite playlists, ratings and settings from a backup';
 
   @override
   String get clearCache => 'Clear cache';
@@ -1454,6 +1455,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get syncExplainer =>
       'Search and playback stay on this device. The cloud keeps your account, playlists, settings, and sources.';
+
+  @override
+  String get syncScopeTitle => 'What syncs';
+
+  @override
+  String get syncScopeIncluded =>
+      'Synced: playlists and favorites, ratings, custom sources, imported platform APIs, audio and download quality, appearance and liquid glass, lyric layout, precache, audio enhancement, spectrum, chart layout, home shortcuts.';
+
+  @override
+  String get syncScopeLocalOnly =>
+      'This device only: light/dark theme, volume and speed, desktop lyrics window, download folder, car/landscape form factor, equalizer, and any NAS/Subsonic/AI address or credential.';
 
   @override
   String get eventSync => 'Sync changes';

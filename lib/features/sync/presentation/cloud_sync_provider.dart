@@ -1,17 +1,21 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 
 import '../../../core/logging/app_log.dart';
+import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/state/buildless_notifier.dart';
 import '../../cloud/presentation/cloud_provider.dart';
 import '../../playlist/presentation/playlist_provider.dart';
-import '../../settings/presentation/settings_provider.dart';
+import '../../settings/presentation/imported_platform_provider.dart';
 import '../../custom_source/presentation/custom_source_provider.dart';
 import '../../custom_source/domain/custom_source.dart';
 import '../domain/sync_phase1_service.dart';
+import '../domain/syncable_settings.dart';
 import 'sync_phase1_provider.dart';
+import 'sync_setting_bridge.dart';
 
 enum CloudSyncPhase { idle, syncing, conflict, retryScheduled, error }
 
@@ -89,21 +93,9 @@ final class CloudSyncNotifier extends BuildlessNotifier<CloudSyncState> {
     ref.read(syncPhase1ServiceProvider).onProgress = onProgress;
     ref.read(syncPhase1ServiceProvider).onLocalEventRecorded =
         localEventRecorded;
-    ref.listen(audioQualityProvider, (_, next) {
-      settingChanged('audio_quality', next.index.toString());
-    });
-    ref.listen(downloadQualityProvider, (_, next) {
-      settingChanged('download_quality', next.index.toString());
-    });
-    ref.listen(wifiOnlyDownloadProvider, (_, next) {
-      settingChanged('wifi_only_download', next.toString());
-    });
-    ref.listen(autoResumePlaybackProvider, (_, next) {
-      settingChanged('auto_resume_playback', next.toString());
-    });
-    ref.listen(defaultSearchPlatformProvider, (_, next) {
-      settingChanged('default_search_platform', next);
-    });
+    // 设置项的上报统一交给桥：桥的键清单就是 [kSyncableSettings]，
+    // 下发也走同一份清单，两边不会各自漂移。
+    const SyncSettingBridge().wire(ref, settingChanged);
     final sourceService = ref.read(customSourceServiceProvider);
     ref.read(syncPhase1ServiceProvider).attachSources(sourceService);
     // init() is async. Attaching the still-empty in-memory list here would
@@ -118,42 +110,16 @@ final class CloudSyncNotifier extends BuildlessNotifier<CloudSyncState> {
     ref.listen(customSourceRevisionProvider, (_, __) {
       sourcesChanged(sourceService.sources);
     });
-    ref.read(syncPhase1ServiceProvider).attachSettingApplier((
-      key,
-      value,
-    ) async {
-      switch (key) {
-        case 'audio_quality':
-          await ref
-              .read(audioQualityProvider.notifier)
-              .setQuality(
-                AudioQualityOption.values[(int.tryParse(value) ?? 1).clamp(
-                  0,
-                  AudioQualityOption.values.length - 1,
-                )],
-              );
-        case 'download_quality':
-          await ref
-              .read(downloadQualityProvider.notifier)
-              .setQuality(
-                AudioQualityOption.values[(int.tryParse(value) ?? 1).clamp(
-                  0,
-                  AudioQualityOption.values.length - 1,
-                )],
-              );
-        case 'wifi_only_download':
-          await ref
-              .read(wifiOnlyDownloadProvider.notifier)
-              .setWifiOnly(value == 'true');
-        case 'auto_resume_playback':
-          await ref
-              .read(autoResumePlaybackProvider.notifier)
-              .setAutoResume(value == 'true');
-        case 'default_search_platform':
-          await ref
-              .read(defaultSearchPlatformProvider.notifier)
-              .setPlatform(value);
-      }
+    ref.read(syncPhase1ServiceProvider).attachSettingApplier((key, value) async {
+      await const SyncSettingBridge().apply(ref, key, value);
+    });
+    // 导入平台与自定义音源同构：整份 platform.json 是「怎么发请求」的完整
+    // 描述，按 id 做增删改的差分上报，应用远端时用 _applyingRemote 抑制回声。
+    final platformStore = ref.read(importedPlatformStoreProvider);
+    ref.read(syncPhase1ServiceProvider).attachPlatforms(platformStore);
+    _knownPlatforms = _platformSignature(ImportedPlatformRegistry.platforms);
+    ref.listen(importedPlatformsProvider, (_, next) {
+      platformsChanged(next);
     });
     ref.listen(cloudSessionProvider, (_, next) {
       // Initial CloudSessionState is loaded:false/loggedIn:false. Treating
@@ -179,6 +145,9 @@ final class CloudSyncNotifier extends BuildlessNotifier<CloudSyncState> {
   int _sessionGeneration = 0;
   bool _sourcesReady = false;
   Map<String, CustomSource> _knownSources = const {};
+  /// 上一次已知的导入平台：id → 配置指纹。指纹只含 [PlatformApi] 内容，
+  /// 不含导入时间/来源——同一份配置两次导入时间不同，不该被当成一次改动。
+  Map<String, String> _knownPlatforms = const {};
   DateTime? _lastRemoteCheck;
 
   static const _retryDelays = [
@@ -206,6 +175,10 @@ final class CloudSyncNotifier extends BuildlessNotifier<CloudSyncState> {
       _knownSources = {
         for (final source in _service.sources) source.id: source,
       };
+      // 应用完远端后把平台基线也对齐一次：即使某个监听在 applying 期间没
+      // 触发（比如远端列表与本地完全一致、不 publish），基线也不能停在旧值，
+      // 否则下一轮会把同一份配置再传一遍。
+      _knownPlatforms = _platformSignature(_service.platforms);
     }
   }
 
@@ -221,10 +194,8 @@ final class CloudSyncNotifier extends BuildlessNotifier<CloudSyncState> {
     );
   }
 
-  static const _localOnlySettings = {'theme_mode'};
-
   void settingChanged(String key, String value) {
-    if (_applyingRemote || _localOnlySettings.contains(key)) return;
+    if (_applyingRemote || kLocalOnlySettingKeys.contains(key)) return;
     unawaited(_service.recordSetting(key, value));
     localChanged();
   }
@@ -260,6 +231,40 @@ final class CloudSyncNotifier extends BuildlessNotifier<CloudSyncState> {
     _knownSources = next;
     if (changed) localChanged();
   }
+
+  /// 导入平台的增删改差分上报。
+  ///
+  /// 与 [sourcesChanged] 分开而不是共用一份订阅，是因为两者的「变化」判据
+  /// 不同：音源比的是若干标量字段，平台要比整份请求描述（正则、参数、签名
+  /// 都在里面）。用 JSON 指纹比较既准确，也不用为每个字段手写一遍相等判断。
+  void platformsChanged(List<ImportedPlatform> platforms) {
+    final next = _platformSignature(platforms);
+    if (_applyingRemote) {
+      _knownPlatforms = next;
+      return;
+    }
+    var changed = false;
+    final byId = {for (final item in platforms) item.id: item};
+    for (final entry in next.entries) {
+      if (_knownPlatforms[entry.key] == entry.value) continue;
+      unawaited(_service.recordPlatform(byId[entry.key]!));
+      changed = true;
+    }
+    for (final id in _knownPlatforms.keys) {
+      if (byId.containsKey(id)) continue;
+      unawaited(_service.recordPlatformRemoval(id));
+      changed = true;
+    }
+    _knownPlatforms = next;
+    if (changed) localChanged();
+  }
+
+  /// 只含配置内容的指纹表。
+  static Map<String, String> _platformSignature(
+    List<ImportedPlatform> platforms,
+  ) => {
+    for (final item in platforms) item.id: jsonEncode(item.api.toJson()),
+  };
 
   void sessionChanged(bool loggedIn, {bool loaded = true}) {
     if (!loaded) return;

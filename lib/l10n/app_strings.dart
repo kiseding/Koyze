@@ -654,6 +654,9 @@ class S {
   String get loginToSync => _l10n.loginToSync;
   String get syncing => _l10n.syncing;
   String get syncExplainer => _l10n.syncExplainer;
+  String get syncScopeTitle => _l10n.syncScopeTitle;
+  String get syncScopeIncluded => _l10n.syncScopeIncluded;
+  String get syncScopeLocalOnly => _l10n.syncScopeLocalOnly;
   String get eventSync => _l10n.eventSync;
   String get syncNow => _l10n.syncNow;
   String get mergingEvents => _l10n.mergingEvents;
@@ -939,6 +942,13 @@ class S {
     'stats' => en ? 'Week, month, and year' : '周月年排行',
     'sleep_timer' => en ? 'Stop playback on a timer' : '定时停止播放',
     'theme' => en ? 'Dark or light' : '深色 / 浅色',
+    'equalizer' => en ? 'Response, crossfeed, limiter' : '频响、交叉馈送与限幅',
+    'lyric_display' => en ? 'Blur, font, timing' : '模糊、字体与时间偏移',
+    'smart_playlists' => smartPlaylistsSubtitle,
+    'duplicates' => en ? 'Find and clean duplicates' : '找出并清理重复项',
+    'platform_apis' => en ? 'Import config, swap API' : '导入配置、替换 API',
+    'ai_schedules' => aiSchedulesSubtitle,
+    'local_file_manager' => en ? 'Organize downloaded files' : '整理本地下载目录',
     'favorites' => en ? 'Songs you saved' : '查看收藏歌曲',
     'recent' => en ? 'Pick up where you left off' : '继续最近听过的歌',
     'leaderboard' => en ? 'Popular songs' : '热门歌曲排行',
@@ -970,6 +980,14 @@ class S {
     'stats' => listeningStats,
     'sleep_timer' => sleepTimer,
     'theme' => en ? 'Theme' : '切换主题',
+    // 卡片文字列只有两列宽，长词会截断；这里取比页面标题更短的写法。
+    'equalizer' => equalizer,
+    'lyric_display' => en ? 'Lyrics' : '歌词显示',
+    'smart_playlists' => en ? 'Smart lists' : '智能歌单',
+    'duplicates' => en ? 'Duplicates' : '重复歌曲',
+    'platform_apis' => platformApis,
+    'ai_schedules' => en ? 'AI schedules' : 'AI 定时',
+    'local_file_manager' => en ? 'Files' : '文件管理',
     'favorites' => favorites,
     'recent' => recentPlays,
     'leaderboard' => charts,

@@ -338,13 +338,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backup => '备份数据';
 
   @override
-  String get backupSubtitle => '导出歌单、设置等数据到文件';
+  String get backupSubtitle => '导出歌单、评分、平台与设置等数据到文件';
 
   @override
   String get restore => '恢复数据';
 
   @override
-  String get restoreSubtitle => '用备份覆盖对应的歌单和设置';
+  String get restoreSubtitle => '用备份覆盖对应的歌单、评分与设置';
 
   @override
   String get clearCache => '清除缓存';
@@ -1419,6 +1419,17 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get syncExplainer =>
       '说明：在此配置并登录 workers 后端。搜歌/播放仍在本机完成，云端负责账号、歌单、设置与音源。';
+
+  @override
+  String get syncScopeTitle => '同步范围';
+
+  @override
+  String get syncScopeIncluded =>
+      '会同步：歌单与收藏、评分、自定义音源、导入的平台接口、音质与下载偏好、外观与液态玻璃、歌词排版、常听预缓存、音频增强、频谱、榜单布局、首页快捷功能。';
+
+  @override
+  String get syncScopeLocalOnly =>
+      '只在本机：深/浅色主题、音量与倍速、桌面歌词窗口、下载目录、车机与横屏形态、均衡器，以及 NAS/Subsonic/AI 等服务地址与凭据。';
 
   @override
   String get eventSync => '事件同步';

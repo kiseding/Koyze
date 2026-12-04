@@ -103,6 +103,62 @@ const homeQuickFeatures = <HomeQuickFeature>[
     enabledByDefault: true,
   ),
   HomeQuickFeature(
+    id: 'equalizer',
+    title: '均衡器',
+    subtitle: '频响、交叉馈送与限幅',
+    icon: Icons.graphic_eq_rounded,
+    route: '/equalizer',
+    color: Color(0xFF00838F),
+  ),
+  HomeQuickFeature(
+    id: 'lyric_display',
+    title: '歌词显示',
+    subtitle: '模糊、字体与时间偏移',
+    icon: Icons.subtitles_rounded,
+    route: '/lyric-display',
+    color: Color(0xFF6A1B9A),
+  ),
+  HomeQuickFeature(
+    id: 'smart_playlists',
+    title: '智能歌单',
+    subtitle: '按规则自动整理',
+    icon: Icons.auto_awesome_motion_rounded,
+    route: '/smart-playlists',
+    color: Color(0xFF2E7D32),
+  ),
+  HomeQuickFeature(
+    id: 'duplicates',
+    title: '重复歌曲',
+    subtitle: '找出并清理重复项',
+    icon: Icons.content_copy_rounded,
+    route: '/duplicates',
+    color: Color(0xFF8D6E63),
+  ),
+  HomeQuickFeature(
+    id: 'platform_apis',
+    title: '平台接口',
+    subtitle: '导入配置、替换 API',
+    icon: Icons.api_rounded,
+    route: '/platform-apis',
+    color: Color(0xFFEF6C00),
+  ),
+  HomeQuickFeature(
+    id: 'ai_schedules',
+    title: 'AI 定时',
+    subtitle: '到点让它自己动手',
+    icon: Icons.schedule_rounded,
+    route: '/ai-schedules',
+    color: Color(0xFF7C4DFF),
+  ),
+  HomeQuickFeature(
+    id: 'local_file_manager',
+    title: '文件管理',
+    subtitle: '整理本地下载目录',
+    icon: Icons.folder_rounded,
+    route: '/local-file-manager',
+    color: Color(0xFF455A64),
+  ),
+  HomeQuickFeature(
     id: 'favorites',
     title: '收藏列表',
     subtitle: '查看收藏歌曲',
@@ -340,6 +396,35 @@ class HomeQuickSettingsNotifier extends BuildlessNotifier<HomeQuickSettings> {
     for (final feature in homeQuickFeatures)
       if (!value.order.contains(feature.id)) feature.id,
   ];
+
+  /// 应用云端配置（跨设备同步）。
+  ///
+  /// 顺序与显隐都要校验：远端可能来自还没加过某个功能的旧版本，也可能
+  /// 含本地已经不存在的 id。未知 id 丢掉、缺失的补到末尾，和本地读取时
+  /// 的收敛规则一致，这样两台设备来回同步不会互相抖动。
+  Future<void> applyRemote({
+    required List<String> order,
+    required Set<String> enabled,
+  }) async {
+    if (order.isEmpty) return;
+    final known = _defaultOrder.toSet();
+    final loaded = <String>[
+      for (final id in order)
+        if (known.contains(id)) id,
+      for (final id in _defaultOrder)
+        if (!order.contains(id)) id,
+    ];
+    publish(
+      HomeQuickSettings(
+        order: loaded,
+        enabled: {
+          for (final id in enabled)
+            if (known.contains(id)) id,
+        },
+      ),
+    );
+    await _persist();
+  }
 
   /// 把 v1 配置翻译成 v2 的默认值：
   /// * 顺序沿用用户排过的，「AI 助手」插到最前面（它是这次换上的主角）；
