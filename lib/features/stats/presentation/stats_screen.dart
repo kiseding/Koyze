@@ -149,6 +149,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               selected: _range == range,
               onPressed: () => setState(() => _range = range),
               dense: true,
+              centerLabel: true,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
             ),
           ),

@@ -102,6 +102,55 @@ void main() {
     expect(words[1].time, const Duration(milliseconds: 5180));
   });
 
+  test('parseQrc 网易 YRC 括号逐字行', () {
+    // 网易云 yrc 的真实形态：行首是 [起始毫秒,时长]，字级标签写在**字前面**，
+    // 并且比 QRC 多一个第三段（(start,dur,extra)）。收藏里的歌大量来自网易，
+    // 之前只认「文字在前」的 (start,dur) 形式，整份 yrc 会退化成没有逐字的行。
+    const raw = r'''
+[206570,1850](206570,160,0)爱(206730,210,0)你(206940,210,0)孤(207150,270,0)身
+[208420,1570](208420,150,0)爱(208570,210,0)你(208780,230,0)不(209010,240,0)跪
+''';
+    expect(LyricParser.hasWordTiming(raw), isTrue);
+
+    final lyrics = LyricParser.parseQrc(raw);
+    expect(lyrics.lines.length, 2);
+
+    final first = lyrics.lines.first;
+    expect(first.text, '爱你孤身');
+    expect(first.time, const Duration(milliseconds: 206570));
+    final words = first.words!;
+    expect(words.map((w) => w.text).join(), '爱你孤身');
+    expect(words.first.time, const Duration(milliseconds: 206570));
+    expect(words.first.duration, const Duration(milliseconds: 160));
+    expect(words[1].time, const Duration(milliseconds: 206730));
+    expect(words.last.time, const Duration(milliseconds: 207150));
+  });
+
+  test('YRC 行里带空格的英文按标签切分，不吞掉标点', () {
+    const raw =
+        '[212010,1900](212010,220,0)不(212230,200,0)肯(212430,510,0)哭(212940,420,0)一(213360,190,0)场 '
+        '(213550,60,0)((213550,60,0)You (213610,80,0)Are';
+    final line = LyricParser.parseQrc(raw).lines.single;
+    expect(line.text, '不肯哭一场 (You Are');
+    expect(line.words!.map((w) => w.text).join(), '不肯哭一场 (You Are');
+    // 每个词都带自己的时间，且严格递增。
+    final times = line.words!.map((w) => w.time.inMilliseconds).toList();
+    for (var i = 1; i < times.length; i++) {
+      expect(times[i], greaterThanOrEqualTo(times[i - 1]));
+    }
+  });
+
+  test('锚定在行首的 YRC 不会被当成普通 LRC', () {
+    const raw = '[0,0](0,0,0) 作词 : 唐恬\n[206570,1850](206570,160,0)爱';
+    // hasWordTiming 必须为真：否则上层会走 parseLrc 分支，逐字信息全丢。
+    expect(LyricParser.hasWordTiming(raw), isTrue);
+    expect(
+      RegExp(r'^\s*\[\d+\s*,\s*\d+\]\s*\(\d+,\d+', multiLine: true)
+          .hasMatch(raw),
+      isTrue,
+    );
+  });
+
   test('parseQrc clock word tags', () {
     const raw = r'''
 [00:12.34]<00:12.34>逐<00:12.50>字<00:12.70>歌

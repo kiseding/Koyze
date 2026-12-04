@@ -44,6 +44,7 @@ import '../../../core/widgets/koyze_sheet.dart';
 import '../../../l10n/app_strings.dart';
 import '../../sync/data/sync_identity_store.dart';
 import '../../nas/domain/nas_url.dart';
+import '../../car_mode/domain/car_connection.dart';
 import '../../car_mode/presentation/car_mode_provider.dart';
 import '../../car_mode/presentation/car_mode_sheet.dart';
 import '../../custom_source/presentation/custom_source_provider.dart';
@@ -693,12 +694,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onTap: () => _showSleepTimerMenu(context, ref),
             trailing: _sleepTimerTrailing(context, ref, s),
           ),
-          SettingsEntry(
-            title: s.carMode,
-            subtitle: carModeStatusText(ref.watch(carConnectionProvider), s),
-            keywords: const ['车机', 'car', 'hicar', '车载', '投屏', '驾驶'],
-            onTap: () => showCarModeSheet(context, ref),
-          ),
+          // 只有设备具备 Car Kit 能力（鸿蒙 + 支持的机型）时才给这个入口；
+          // 其它平台永远停在 unsupported，留着只会显示「此设备不支持」。
+          if (ref.watch(carConnectionProvider) != CarConnection.unsupported)
+            SettingsEntry(
+              title: s.carMode,
+              subtitle: carModeStatusText(ref.watch(carConnectionProvider), s),
+              keywords: const ['车机', 'car', 'hicar', '车载', '投屏', '驾驶'],
+              onTap: () => showCarModeSheet(context, ref),
+            ),
           if (androidFloatingPlayerSupported)
             SettingsEntry(
               title: s.floatingPlayer,

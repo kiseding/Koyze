@@ -1018,7 +1018,14 @@ class MusicSourceService {
       r'^\[\d{2}:\d{2}\.\d{2,3}\]\s*<\d{2}:\d{2}\.\d{2,3}',
       multiLine: true,
     ).hasMatch(payload.main);
-    final lyrics = isRangeWordTimed || isClockWordTimed || !hasLrcLineTime
+    // 网易 YRC：`[start,dur](s,d,0)字`，括号字标签在字前面。这类也走逐字解析器，
+    // 否则会被当成普通 LRC，`hasWordTiming` 的判定与实际解析器不一致。
+    final isYrcWordTimed = RegExp(
+      r'^\s*\[\d+\s*,\s*\d+\]\s*\(\d+,\d+',
+      multiLine: true,
+    ).hasMatch(payload.main);
+    final lyrics =
+        isRangeWordTimed || isClockWordTimed || isYrcWordTimed || !hasLrcLineTime
         ? LyricParser.parseQrc(payload.main)
         : LyricParser.parseLrc(payload.main);
     if (!payload.hasExtras) return lyrics;

@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 
 import '../../../features/player/domain/music_item.dart';
 import '../../../features/song_info/domain/song_comment.dart';
+import '../../../features/lyric/domain/lyric.dart';
 import 'music_platform.dart';
 import 'platform_api_config.dart';
 import 'platform_api_http.dart';
@@ -278,6 +279,52 @@ class ConfiguredPlatform extends MusicPlatform {
       }
     }
     return DateTime.tryParse(value) ?? DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
+  /// 带翻译的歌词。
+  ///
+  /// 不能只靠 [getLyric]：那里为了兼容「整段文本就是歌词」的接口，会把主歌词和
+  /// 翻译拼成一段文本返回，翻译行没有自己的时间戳，解析时会被整段丢掉。这里
+  /// 按配置分别读 `lyric` 与 `translation` 两个字段，交给上层按时间戳对齐。
+  ///
+  /// 主歌词优先取 `response.fields.lyric` 的候选路径（`yrc.lyric || lrc.lyric`
+  /// 这类写法），所以平台只要在配置里声明逐字歌词字段，这里就能拿到逐字数据，
+  /// 不需要为某个平台写特判。
+  @override
+  Future<LyricPayload?> getLyricPayload(MusicItem music) async {
+    try {
+      final sent = await _send('lyric', _songValues(music));
+      if (sent == null) return null;
+      final mapping = sent.responseMap;
+      final call = sent.call;
+      final data = sent.response.data;
+
+      final String main;
+      final String translation;
+      if (mapping == null) {
+        main = _textOf(data, call);
+        translation = '';
+      } else if (mapping.lyricLines != null) {
+        main = _lrcFromLines(data, mapping.lyricLines!);
+        translation = '';
+      } else {
+        final payload = _decodePayload(data, call);
+        main = _textOf(_mappedPayload(payload, mapping, 'lyric'), call);
+        translation = _textOf(
+          _mappedPayload(payload, mapping, 'translation'),
+          call,
+        );
+      }
+      if (main.isEmpty && translation.isEmpty) return null;
+      clearFailure();
+      return LyricPayload(
+        main: main,
+        translation: translation.isEmpty ? null : translation,
+      );
+    } catch (error) {
+      noteFailure('lyric', error);
+      return null;
+    }
   }
 
   @override

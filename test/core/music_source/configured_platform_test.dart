@@ -506,6 +506,85 @@ void main() {
   });
 
   group('多步请求与响应解码', () {
+    test('逐字主歌词与翻译分开返回，不会拼成一段', () async {
+      // 网易 yrc + tlyric 的形态：主歌词是逐字标签，翻译是独立 LRC。
+      // 之前 getLyric 把两者用换行拼起来，翻译行没有自己的时间戳，
+      // 解析时会被整段丢掉——这就是"收藏里的歌没有逐字也没有翻译"的来源。
+      final adapter = _QueueAdapter([
+        _FakeResponse(
+          jsonEncode({
+            'yrc': {'lyric': '[1000,1800](1000,200,0)爱(1200,300,0)你'},
+            'lrc': {'lyric': '[00:01.00]爱你'},
+            'tlyric': {'lyric': '[00:01.00]love you'},
+          }),
+        ),
+      ]);
+      final platform = _platformWith(
+        _queueApi([
+          _minimalSearchCall(),
+          {
+            'id': 'lyric',
+            'label': '歌词',
+            'method': 'GET',
+            'url': '/lyric',
+            'query': {'id': '{songId}', 'yv': '-1'},
+            'responseType': 'json',
+            'response': {
+              'fields': {
+                'lyric': 'yrc.lyric || lrc.lyric',
+                'translation': 'tlyric.lyric',
+              },
+            },
+          },
+        ]),
+        adapter,
+      );
+
+      final payload = await platform.getLyricPayload(_music());
+      expect(payload, isNotNull);
+      // 有逐字就用逐字，而不是退回 lrc。
+      expect(payload!.main, startsWith('[1000,1800]'));
+      expect(payload.main, contains('(1000,200,0)'));
+      expect(payload.translation, '[00:01.00]love you');
+      // yv 参数要真的发出去，否则服务端根本不返回 yrc。
+      expect(adapter.requests.last.uri.queryParameters['yv'], '-1');
+    });
+
+    test('没有逐字字段时退回 lrc 纯文本', () async {
+      final adapter = _QueueAdapter([
+        _FakeResponse(
+          jsonEncode({
+            'lrc': {'lyric': '[00:01.00]爱你'},
+            'tlyric': {'lyric': ''},
+          }),
+        ),
+      ]);
+      final platform = _platformWith(
+        _queueApi([
+          _minimalSearchCall(),
+          {
+            'id': 'lyric',
+            'label': '歌词',
+            'method': 'GET',
+            'url': '/lyric',
+            'query': {'id': '{songId}'},
+            'responseType': 'json',
+            'response': {
+              'fields': {
+                'lyric': 'yrc.lyric || lrc.lyric',
+                'translation': 'tlyric.lyric',
+              },
+            },
+          },
+        ]),
+        adapter,
+      );
+
+      final payload = await platform.getLyricPayload(_music());
+      expect(payload!.main, '[00:01.00]爱你');
+      expect(payload.translation, isNull);
+    });
+
     test('两步搜索：先取 token，再拿 token 查详情', () async {
       final adapter = _QueueAdapter([
         _FakeResponse('{"data":{"token":"tk-1"}}'),

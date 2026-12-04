@@ -142,7 +142,9 @@ class _LyricDisplayScreenState extends ConsumerState<LyricDisplayScreen> {
             alignment: Alignment.centerRight,
             child: TextButton(
               onPressed: () {
-                ref.read(lyricOffsetProvider.notifier).setOffset(0);
+                ref
+                    .read(lyricOffsetProvider.notifier)
+                    .setOffset(LyricOffsetNotifier.defaultOffsetMs);
                 ref.read(lyricScaleProvider.notifier).setScale(1);
                 ref.read(lyricAlignProvider.notifier).setAlign(0.38);
                 ref

@@ -105,6 +105,7 @@ class KoyzeChoicePill extends StatelessWidget {
     this.icon,
     this.dense = false,
     this.padding,
+    this.centerLabel = false,
   });
 
   final String label;
@@ -113,6 +114,14 @@ class KoyzeChoicePill extends StatelessWidget {
   final IconData? icon;
   final bool dense;
   final EdgeInsetsGeometry? padding;
+
+  /// 文字是否在胶囊里居中。
+  ///
+  /// 默认靠左：带图标的胶囊（均衡器、Subsonic）图标在左、文字紧跟其后，
+  /// 左对齐读起来更整齐。只有「等宽一排、纯文字」的场景（听歌统计的
+  /// 周/月/年/全部）需要居中，否则四个标签的字数不同，左对齐会看起来
+  /// 像参差不齐的按钮而不是一组分段选择。
+  final bool centerLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +163,10 @@ class KoyzeChoicePill extends StatelessWidget {
                     vertical: dense ? 7 : 9,
                   ),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize:
+                    centerLabel ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisAlignment:
+                    centerLabel ? MainAxisAlignment.center : MainAxisAlignment.start,
                 children: [
                   if (icon != null) ...[
                     Icon(icon, size: dense ? 16 : 18, color: foreground),
@@ -164,6 +176,7 @@ class KoyzeChoicePill extends StatelessWidget {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    textAlign: centerLabel ? TextAlign.center : TextAlign.start,
                     style: TextStyle(
                       color: foreground,
                       fontSize: dense ? 11.5 : 13,

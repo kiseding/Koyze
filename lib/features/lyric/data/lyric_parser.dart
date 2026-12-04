@@ -8,7 +8,7 @@ class _ParsedLine {
 }
 
 class LyricParser {
-  /// 是否包含逐字时间标签（LRCX 或 QRC 风格）。
+  /// 是否包含逐字时间标签（LRCX / QRC / YRC 风格）。
   static bool hasWordTiming(String raw) {
     if (raw.isEmpty) return false;
     // LRCX: <0,180>字 或 <12,34,0>
@@ -17,9 +17,16 @@ class LyricParser {
     if (RegExp(r'<\d{2}:\d{2}\.\d{2,3}(?:,\d+)?>').hasMatch(raw)) return true;
     // 逐字格式每行至少两个这样的时间标签。普通 LRC 里偶尔出现一对括号
     // 数字（吉他谱、译注），不能因此把整份歌词切到逐字解析器。
-    if (RegExp(r'\[\d+,\d+\][^\n]*(?:\(\d+,\d+\)[^\n]*){2}').hasMatch(raw)) {
+    // 覆盖两种括号写法：QRC 的 `(start,dur)`，以及网易 YRC 的
+    // `(start,dur,extra)`（每行形如 `[start,dur](s,d,0)字(s,d,0)字`）。
+    if (RegExp(
+      r'\[\d+,\d+\][^\n]*(?:\(\d+,\d+(?:,\d+)?\)[^\n]*){2}',
+    ).hasMatch(raw)) {
       return true;
     }
+    // 三段式 `(start,dur,extra)` 是 YRC 独有的写法，出现一次就足以判定；
+    // 普通 LRC 的译注不会是「三个逗号分隔的纯数字」。
+    if (RegExp(r'\(\d+,\d+,\d+\)').hasMatch(raw)) return true;
     return false;
   }
 
@@ -163,6 +170,8 @@ class LyricParser {
         .replaceAll(RegExp(r'\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]'), '')
         .replaceAll(RegExp(r'\[\d+\]'), '')
         .replaceAll(RegExp(r'\[\d+\s*,\s*\d+\]'), '')
+        // 括号字级标签：QRC 是 `(start,dur)`，网易 YRC 多一段 `(start,dur,extra)`。
+        .replaceAll(RegExp(r'\(\d+\s*,\s*\d+\s*,\s*\d+\)'), '')
         .replaceAll(RegExp(r'\(\d+\s*,\s*\d+\)'), '')
         .replaceAll(RegExp(r'<-?\d+,-?\d+(?:,-?\d+)?>'), '')
         .replaceAll(RegExp(r'<\d{2}:\d{2}\.\d{2,3}(?:,\d+)?>'), '')
@@ -170,6 +179,10 @@ class LyricParser {
   }
 
   /// 删除常见的歌词贡献者/版权署名，但保留正常歌词与对唱标签。
+  ///
+  /// 这份名单按「真实歌词文件里出现过的角色」维护：逐字歌词（尤其汽水 KRC、
+  /// 网易 YRC）几乎都带一整套制作名单，而且每行都有字级时间，不滤掉就会
+  /// 出现「制作人 : 钱雷」被逐字高亮的怪画面。
   static bool _isCreditLine(String body) {
     final text = body.trim();
     if (text.isEmpty) return false;
@@ -179,12 +192,28 @@ class LyricParser {
     ).hasMatch(text)) {
       return false;
     }
-    return RegExp(
-      r'^(?:作词人?|作曲人?|词|曲|编曲|制作|监制|混音|母带|演唱|演奏|和声|歌词|版权|提供|上传|整理|翻译|译词|原唱|词曲)'
-      r'(?:\s*[:：-]\s*|\s+)[^，。；;]{1,40}$',
-      caseSensitive: false,
-    ).hasMatch(text);
+    if (_creditPrefixPattern.hasMatch(text)) return true;
+    // 「录音作品及MV版权：…」「××版权管理方：…」这类前缀很长、不好穷举，
+    // 统一按「行首 16 字内出现 版权 + 冒号」判定。
+    if (RegExp(r'^.{0,16}版权\s*[:：]').hasMatch(text)) return true;
+    return false;
   }
+
+  /// 长前缀排在前面，避免 `词` 抢在 `词版权管理方` 之前匹配掉前半截。
+  static final RegExp _creditPrefixPattern = RegExp(
+    '^(?:'
+    '${const <String>[
+      '作词人', '作词', '作曲人', '作曲', '词曲', '编曲', '制作人', '制作',
+      '出品人', '出品监制', '联合出品', '出品', '监制', '混音', '母带',
+      '演唱', '演奏', '和声', '吉他', '贝斯', '键盘', '弦乐',
+      '人声录音室', '人声录音', '人声编辑', '人声', '录音',
+      '词版权管理方', '曲版权管理方', '版权管理方', '版权',
+      '提供', '上传', '整理', '翻译', '译词', '原唱',
+      '统筹', '企划', '策划', '发行', '词', '曲',
+    ].join('|')}'
+    r')(?:\s*[:：-]\s*|\s+)[^，。；;]{1,40}$',
+    caseSensitive: false,
+  );
 
   static _ParsedLine? _parseLrcLine(
     String line, {
@@ -557,7 +586,9 @@ class LyricParser {
           return LyricLine(time: time, text: text, words: words);
         }
       }
-      final plain = textPart.replaceAll(RegExp(r'\(\d+,\d+\)'), '').trim();
+      final plain = textPart
+          .replaceAll(RegExp(r'\(\d+,\d+(?:,\d+)?\)'), '')
+          .trim();
       if (plain.isEmpty) return null;
       return LyricLine(time: time, text: plain);
     }
@@ -627,24 +658,71 @@ class LyricParser {
     return words.isEmpty ? null : words;
   }
 
-  /// 解析 QRC / MRC 字级标签：`text(start,dur)text2(start2,dur2)`。
-  /// start 是相对歌曲开头的绝对毫秒。
+  /// 解析 QRC / MRC / YRC 字级标签。
+  ///
+  /// 两种书写顺序都要支持，而且同一份歌词里可能混着：
+  ///
+  /// * QRC / MRC：`文字(start,dur)` —— 时间标签跟在**字后面**；
+  /// * 网易 YRC：`(start,dur,extra)文字` —— 时间标签在**字前面**，还多一段。
+  ///
+  /// start 都是相对歌曲开头的绝对毫秒。之前只认前者，收藏里大量来自网易的歌
+  /// 整份 yrc 都解析不出逐字，退化成没有高亮的一行行文本。
   static List<LyricWord>? _parseQrcWordTags(String body) {
-    final reg = RegExp(r'([^()]*?)\((\d+),(\d+)\)');
+    final reg = RegExp(r'\((\d+),(\d+)(?:,\d+)?\)');
     final matches = reg.allMatches(body).toList();
     if (matches.isEmpty) return null;
 
+    // 首个标签紧贴行首（前面只有空白）就是「标签在字前」的 YRC 写法。
+    final tagFirst = body.substring(0, matches.first.start).trim().isEmpty;
+
     final words = <LyricWord>[];
-    for (final m in matches) {
-      final text = m.group(1) ?? '';
+    int timeOf(RegExpMatch m) => int.parse(m.group(1)!);
+    int durOf(RegExpMatch m) => int.parse(m.group(2)!);
+
+    if (tagFirst) {
+      for (var i = 0; i < matches.length; i++) {
+        final match = matches[i];
+        final textStart = match.end;
+        final textEnd = i + 1 < matches.length
+            ? matches[i + 1].start
+            : body.length;
+        if (textEnd <= textStart) continue;
+        final text = body.substring(textStart, textEnd);
+        final startMs = timeOf(match);
+        final durMs = durOf(match);
+        words.add(
+          LyricWord(
+            time: Duration(milliseconds: startMs),
+            text: text,
+            duration: durMs > 0 ? Duration(milliseconds: durMs) : null,
+          ),
+        );
+      }
+      return words.isEmpty ? null : words;
+    }
+
+    var cursor = 0;
+    for (final match in matches) {
+      final text = body.substring(cursor, match.start);
+      cursor = match.end;
       if (text.isEmpty) continue;
-      final startMs = int.parse(m.group(2)!);
-      final durMs = int.parse(m.group(3)!);
+      final startMs = timeOf(match);
+      final durMs = durOf(match);
       words.add(
         LyricWord(
           time: Duration(milliseconds: startMs),
           text: text,
           duration: durMs > 0 ? Duration(milliseconds: durMs) : null,
+        ),
+      );
+    }
+    final tail = body.substring(cursor);
+    if (tail.isNotEmpty && words.isNotEmpty) {
+      final last = words.last;
+      words.add(
+        LyricWord(
+          time: last.time + (last.duration ?? Duration.zero),
+          text: tail,
         ),
       );
     }

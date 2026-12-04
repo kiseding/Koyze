@@ -1096,11 +1096,20 @@ int normalizePrecacheCount(int count) {
 /// 外挂字幕、live 版、不同版本前奏长度都会让歌词整体早/晚半秒，而歌词源
 /// 由平台决定、用户改不了。给一个 ±2s 的滑杆是唯一可行的解法。
 class LyricOffsetNotifier extends _PersistedSettingNotifier<int> {
-  LyricOffsetNotifier({StorageLoader? storage}) : super(0, storage: storage) {
+  LyricOffsetNotifier({StorageLoader? storage})
+    : super(defaultOffsetMs, storage: storage) {
     startLoad();
   }
 
   static const String storageKey = 'lyric_offset_ms';
+
+  /// 默认提前 100ms。
+  ///
+  /// 平台歌词的时间戳普遍比实际人声早一点点（尤其是带前奏的版本），
+  /// 完全对齐 0 时听起来"字幕抢先唱"。给一个 −100ms 的初值比让用户
+  /// 自己去拖滑杆更容易一上来就对上。
+  static const int defaultOffsetMs = -100;
+
   static const int minOffsetMs = -2000;
   static const int maxOffsetMs = 2000;
 
