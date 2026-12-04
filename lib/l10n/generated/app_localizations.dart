@@ -1496,6 +1496,12 @@ abstract class AppLocalizations {
   /// **'Try another keyword, or switch sources.'**
   String get searchEmptyHint;
 
+  /// No description provided for @searchPlaylistEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Try another keyword, or pick a source that searches playlists.'**
+  String get searchPlaylistEmptyHint;
+
   /// No description provided for @searchErrorTitle.
   ///
   /// In en, this message translates to:

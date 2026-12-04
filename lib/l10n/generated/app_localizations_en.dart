@@ -748,6 +748,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchEmptyHint => 'Try another keyword, or switch sources.';
 
   @override
+  String get searchPlaylistEmptyHint =>
+      'Try another keyword, or pick a source that searches playlists.';
+
+  @override
   String get searchErrorTitle => 'Search unavailable';
 
   @override

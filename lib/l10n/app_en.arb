@@ -264,6 +264,7 @@
   "searchSuggestions": "Suggestions",
   "noResults": "No results",
   "searchEmptyHint": "Try another keyword, or switch sources.",
+  "searchPlaylistEmptyHint": "Try another keyword, or pick a source that searches playlists.",
   "searchErrorTitle": "Search unavailable",
   "searchAllSources": "Search all sources",
   "onlineMusic": "Online",

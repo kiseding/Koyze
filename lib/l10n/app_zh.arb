@@ -264,6 +264,7 @@
   "searchSuggestions": "搜索建议",
   "noResults": "无结果",
   "searchEmptyHint": "换个关键词，或切换到其他平台再试",
+  "searchPlaylistEmptyHint": "换个关键词，或切换到声明了歌单检索的来源再试",
   "searchErrorTitle": "搜索暂时不可用",
   "searchAllSources": "搜索全部平台",
   "onlineMusic": "网络音乐",

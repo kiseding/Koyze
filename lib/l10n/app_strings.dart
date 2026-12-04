@@ -403,6 +403,7 @@ class S {
   String get settingsSearchEmpty => _l10n.settingsSearchEmpty;
   String get noResults => _l10n.noResults;
   String get searchEmptyHint => _l10n.searchEmptyHint;
+  String get searchPlaylistEmptyHint => _l10n.searchPlaylistEmptyHint;
   String get searchErrorTitle => _l10n.searchErrorTitle;
   String get searchAllSources => _l10n.searchAllSources;
   String get onlineMusic => _l10n.onlineMusic;

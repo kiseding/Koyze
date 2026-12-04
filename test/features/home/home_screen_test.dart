@@ -14,7 +14,7 @@ import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/playlist/presentation/playlist_provider.dart';
 import 'package:koyze/features/search/presentation/artist_detail_provider.dart';
 import 'package:koyze/features/search/presentation/artist_detail_screen.dart';
-import 'package:koyze/features/search/presentation/search_controls.dart';
+import 'package:koyze/features/search/presentation/search_chrome.dart';
 import 'package:koyze/features/search/presentation/search_provider.dart';
 import 'package:koyze/features/search/presentation/search_screen.dart';
 import 'package:koyze/router/app_router.dart';
@@ -229,7 +229,7 @@ void main() {
     expect(tester.getRect(_searchEntry), source);
   });
 
-  testWidgets('键盘打开时也能左缘跟手返回，短滑回弹且音源仍可横向滚动', (tester) async {
+  testWidgets('键盘打开时也能左缘跟手返回，短滑回弹，音源下拉仍可点开', (tester) async {
     await _mountHomeSearch(
       tester,
       platform: TargetPlatform.android,
@@ -255,17 +255,16 @@ void main() {
     expect(tester.getRect(_cardWindow), fullScreen);
     expect(tester.testTextInput.isVisible, isTrue);
 
-    final chips = find.byType(SearchSourceChips);
-    final scroll = find.descendant(
-      of: chips,
-      matching: find.byType(Scrollable),
-    );
-    await tester.drag(chips, const Offset(-160, 0));
+    // 音源收进了标题栏的下拉里，键盘弹出时它仍在可视区内、仍然点得开。
+    final sourceSelect = find.byType(SearchSourceSelectButton);
+    expect(sourceSelect, findsOneWidget);
+    expect(tester.getRect(sourceSelect).bottom, lessThan(held.height));
+    await tester.tap(sourceSelect);
     await tester.pumpAndSettle();
-    expect(
-      tester.state<ScrollableState>(scroll).position.pixels,
-      greaterThan(0),
-    );
+    expect(find.byType(SearchSourceSelectButton), findsOneWidget);
+    // 点空白处收起菜单，后面的左缘手势才不会被浮层吃掉。
+    await tester.tapAt(Offset(6, held.height - 8));
+    await tester.pumpAndSettle();
     expect(tester.getRect(_cardWindow), fullScreen);
 
     final long = await _dragFromLeft(tester, 7);

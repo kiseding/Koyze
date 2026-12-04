@@ -725,6 +725,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchEmptyHint => '换个关键词，或切换到其他平台再试';
 
   @override
+  String get searchPlaylistEmptyHint => '换个关键词，或切换到声明了歌单检索的来源再试';
+
+  @override
   String get searchErrorTitle => '搜索暂时不可用';
 
   @override

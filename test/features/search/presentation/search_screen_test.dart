@@ -6,9 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
+import 'package:koyze/features/player/presentation/player_provider.dart';
 import 'package:koyze/features/playlist/presentation/playlist_provider.dart';
 import 'package:koyze/core/music_source/platform/search_suggestion.dart';
+import 'package:koyze/features/search/presentation/search_chrome.dart';
 import 'package:koyze/features/search/presentation/search_controls.dart';
+import 'package:koyze/features/search/presentation/search_playlist_provider.dart';
 import 'package:koyze/features/search/presentation/search_provider.dart';
 import 'package:koyze/features/search/presentation/search_screen.dart';
 
@@ -115,9 +118,7 @@ void main() {
     expect(find.text('全网'), findsOneWidget);
   });
 
-  testWidgets('search field sits in the title bar next to the back button', (
-    tester,
-  ) async {
+  testWidgets('音源下拉占标题栏，输入行落在标题栏下、提交键在行外', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -151,16 +152,32 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(TextField), findsOneWidget);
+
+    // 音源下拉吃掉了原来输入框的标题位：和返回键同一行、贴右缘 20。
+    final select = find.byType(SearchSourceSelectButton);
+    expect(select, findsOneWidget);
     expect(
-      find.ancestor(of: find.byType(TextField), matching: find.byType(AppBar)),
+      find.ancestor(of: select, matching: find.byType(AppBar)),
       findsOneWidget,
     );
     final backButton = find.byType(BackButton);
     expect(backButton, findsOneWidget);
-    final fieldBounds = tester.getRect(find.byType(SearchFieldBar));
+    final pillBounds = tester.getRect(select);
     final appBarBounds = tester.getRect(find.byType(AppBar));
-    expect(fieldBounds.left - tester.getRect(backButton).right, 4);
-    expect(appBarBounds.right - fieldBounds.right, 20);
+    expect(pillBounds.left - tester.getRect(backButton).right, 4);
+    expect(appBarBounds.right - pillBounds.right, 20);
+
+    // 输入行改到标题栏下方，左缘与页面内容对齐。
+    final fieldBounds = tester.getRect(find.byType(SearchFieldBar));
+    expect(fieldBounds.left, 20);
+    expect(fieldBounds.top, greaterThan(tester.getRect(backButton).bottom));
+
+    // 提交键在输入行右侧、行外，空输入时也占位。
+    final goButton = find.byType(SearchGoButton);
+    expect(goButton, findsOneWidget);
+    final goBounds = tester.getRect(goButton);
+    expect(goBounds.left, greaterThan(fieldBounds.right));
+    expect(goBounds.center.dy, closeTo(fieldBounds.center.dy, 1));
   });
 
   testWidgets('search error exposes retry action', (tester) async {
@@ -395,8 +412,8 @@ void main() {
   });
 
   // 「新增的平台」指的是从文件或链接导入的平台：它们只有运行期配置，没有
-  // 编译期名单，所以搜索页的来源胶囊必须跟注册表走，能选中也能按它搜索。
-  testWidgets('导入的平台在搜索页有胶囊，选中后按该平台搜索', (tester) async {
+  // 编译期名单，所以搜索页的音源下拉必须跟注册表走，能选中也能按它搜索。
+  testWidgets('导入的平台出现在音源下拉里，选中后按该平台搜索', (tester) async {
     ImportedPlatformRegistry.clearForTesting();
     addTearDown(ImportedPlatformRegistry.clearForTesting);
     ImportedPlatformRegistry.upsert(
@@ -442,6 +459,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // 导入的平台收在下拉里，选中前不出现在标题栏上。
+    await tester.tap(find.byType(SearchSourceSelectButton));
+    await tester.pumpAndSettle();
     expect(find.text('咪咕'), findsOneWidget);
 
     await tester.tap(find.text('咪咕'));
@@ -451,5 +471,266 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(searchedSources, ['migu']);
+  });
+
+  // 提交键搬到输入行外面之后，它自己也得能把关键词发出去。
+  testWidgets('点行外的提交键发起搜索', (tester) async {
+    final searches = <String>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchStateProvider.overrideWith(
+            () => SearchNotifier((query, sourceId, page) async {
+              searches.add(query);
+              return const [];
+            }, () => 'tx'),
+          ),
+          hotSearchProvider.overrideWith((ref) async => const []),
+          searchHistoryProvider.overrideWith(SearchHistoryNotifier.new),
+          allSearchSourcesProvider.overrideWith(
+            (ref) => [SearchSourceItem(id: 'tx', name: 'QQ')],
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SearchScreen())),
+      ),
+    );
+
+    // 空输入时按钮只是把焦点交回输入行，不发请求。
+    await tester.tap(find.byType(SearchGoButton));
+    await tester.pumpAndSettle();
+    expect(searches, isEmpty);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).focusNode?.hasFocus,
+      isTrue,
+    );
+
+    await tester.enterText(find.byType(TextField), '晴天');
+    await tester.pump();
+    await tester.tap(find.byType(SearchGoButton));
+    await tester.pumpAndSettle();
+    expect(searches, ['晴天']);
+  });
+
+  // 头部现在是「输入行 + 四格标签」，窄屏上最容易挤爆的就是标签行。
+  testWidgets('窄屏下头部不溢出', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+
+    final song = MusicItem(
+      id: 's1',
+      name: '晴天',
+      singer: '周杰伦',
+      album: '叶惠美',
+      duration: const Duration(seconds: 269),
+      source: 'tx',
+      platform: 'tx',
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchStateProvider.overrideWith(
+            () => SearchNotifier(
+              (query, sourceId, page) async => [song],
+              () => 'tx',
+            ),
+          ),
+          hotSearchProvider.overrideWith((ref) async => const []),
+          searchHistoryProvider.overrideWith(SearchHistoryNotifier.new),
+          currentMusicProvider.overrideWithValue(null),
+          allSearchSourcesProvider.overrideWith(
+            (ref) => [
+              SearchSourceItem(id: 'all', name: '全网'),
+              SearchSourceItem(id: 'tx', name: 'QQ'),
+            ],
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SearchScreen())),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '晴天');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(SearchResultTabs), findsOneWidget);
+  });
+
+  test('时长按 m:ss 显示，超过一小时才带小时', () {
+    expect(formatTrackDuration(const Duration(seconds: 269)), '4:29');
+    expect(formatTrackDuration(const Duration(seconds: 65)), '1:05');
+    expect(formatTrackDuration(const Duration(seconds: 3725)), '1:02:05');
+  });
+
+  // 分类标签把同一批结果按类型收拢：歌曲按序号排，歌手 / 专辑从结果里
+  // 归组得出，而不是再向后端要一份「歌手检索」接口。
+  testWidgets('结果按分类分段，序号与时长就位', (tester) async {
+    // 序号 / 时长是竖屏单列那一版的信息列，先按手机尺寸排版。
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.padding = const FakeViewPadding(top: 59);
+    tester.view.viewPadding = const FakeViewPadding(top: 59);
+    addTearDown(tester.view.reset);
+
+    final songs = [
+      MusicItem(
+        id: 's1',
+        name: '晴天',
+        singer: '周杰伦',
+        album: '叶惠美',
+        duration: const Duration(seconds: 269),
+        source: 'tx',
+        platform: 'tx',
+      ),
+      MusicItem(
+        id: 's2',
+        name: '七里香',
+        singer: '周杰伦',
+        album: '七里香',
+        duration: const Duration(seconds: 299),
+        source: 'tx',
+        platform: 'tx',
+      ),
+      MusicItem(
+        id: 's3',
+        name: '起风了',
+        singer: '买辣椒也用券',
+        duration: const Duration(seconds: 325),
+        source: 'tx',
+        platform: 'tx',
+      ),
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchStateProvider.overrideWith(
+            () => SearchNotifier(
+              (query, sourceId, page) async => songs,
+              () => 'tx',
+            ),
+          ),
+          hotSearchProvider.overrideWith((ref) async => const []),
+          searchHistoryProvider.overrideWith(SearchHistoryNotifier.new),
+          // 结果行要标出正在播放的那一首，这里不启动播放器。
+          currentMusicProvider.overrideWithValue(null),
+          allSearchSourcesProvider.overrideWith(
+            (ref) => [SearchSourceItem(id: 'tx', name: 'QQ')],
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SearchScreen())),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '周杰伦');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    // 序号与时长
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('4:29'), findsOneWidget);
+
+    // 三个分类都在，歌单那一格因为来源没声明 songListSearch 而缺席。
+    expect(find.text('Songs'), findsOneWidget);
+    expect(find.text('Artists'), findsOneWidget);
+    expect(find.text('Albums'), findsOneWidget);
+    expect(find.text('Playlists'), findsNothing);
+
+    await tester.tap(find.text('Artists'));
+    await tester.pumpAndSettle();
+    // 两位歌手：周杰伦 2 首、买辣椒也用券 1 首。
+    expect(find.text('2 songs'), findsOneWidget);
+    expect(find.text('1 songs'), findsOneWidget);
+
+    await tester.tap(find.text('Albums'));
+    await tester.pumpAndSettle();
+    // 无专辑的那首歌不进专辑分类。
+    expect(find.text('叶惠美'), findsOneWidget);
+    expect(find.text('七里香'), findsOneWidget);
+    expect(find.text('起风了'), findsNothing);
+  });
+
+  // 歌单检索是另一条接口：只有在来源声明了 songListSearch 时才有这一格，
+  // 而且切过去之前不该发请求。
+  testWidgets('声明了歌单检索的来源才有歌单分类，切过去才请求', (tester) async {
+    ImportedPlatformRegistry.clearForTesting();
+    addTearDown(ImportedPlatformRegistry.clearForTesting);
+    ImportedPlatformRegistry.upsert(
+      ImportedPlatform(
+        api: parsePlatformApiMap({
+          'platform': 'migu',
+          'name': '咪咕音乐',
+          'shortName': '咪咕',
+          'baseUrl': 'https://api.example.com',
+          'calls': [
+            {
+              'id': 'search',
+              'label': '搜索',
+              'method': 'GET',
+              'url': 'https://api.example.com/search',
+              'query': {'q': '{keyword}'},
+              'response': {
+                'listPath': 'data.songs',
+                'fields': {'id': 'id', 'name': 'name'},
+              },
+            },
+            {
+              'id': 'songListSearch',
+              'label': '歌单搜索',
+              'method': 'GET',
+              'url': 'https://api.example.com/playlists',
+              'query': {'q': '{keyword}'},
+              'response': {
+                'listPath': 'data.playlists',
+                'fields': {'id': 'id', 'name': 'name'},
+              },
+            },
+          ],
+        }),
+        importedAt: DateTime(2026, 1, 1),
+      ),
+    );
+
+    final playlist = MusicItem(
+      id: 'p1',
+      name: '周杰伦精选',
+      singer: '网友歌单',
+      source: 'migu',
+      platform: 'migu',
+      isPlayable: false,
+    );
+    final requested = <String>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchStateProvider.overrideWith(
+            () => SearchNotifier(
+              (query, sourceId, page) async => const [],
+              () => 'migu',
+            ),
+          ),
+          searchPlaylistProvider.overrideWith(
+            () => SearchPlaylistNotifier((query, sourceId, page) async {
+              requested.add(query);
+              return [playlist];
+            }),
+          ),
+          selectedSourceIdProvider.overrideWith((ref) => 'migu'),
+          hotSearchProvider.overrideWith((ref) async => const []),
+          searchHistoryProvider.overrideWith(SearchHistoryNotifier.new),
+          currentMusicProvider.overrideWithValue(null),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SearchScreen())),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '周杰伦');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Playlists'), findsOneWidget);
+    expect(requested, isEmpty, reason: '停在歌曲页时不该为看不见的列表发请求');
+
+    await tester.tap(find.text('Playlists'));
+    await tester.pumpAndSettle();
+    expect(requested, ['周杰伦']);
+    expect(find.text('周杰伦精选'), findsOneWidget);
   });
 }

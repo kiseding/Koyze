@@ -14,7 +14,9 @@ import '../../player/presentation/player_provider.dart';
 import '../../playlist/presentation/playlist_provider.dart';
 import '../../playlist/presentation/playlist_picker.dart';
 import '../../download/presentation/download_provider.dart';
+import 'search_chrome.dart';
 import 'search_controls.dart';
+import 'search_playlist_provider.dart';
 import 'search_provider.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/favorite_button.dart';
@@ -27,9 +29,13 @@ import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/route_entrance_gate.dart';
 
 const double _searchContentInset = 20;
-const double _searchHeaderTop = 12;
-const double _searchHeaderBottom = 10;
+const double _searchHeaderTop = 4;
+const double _searchHeaderBottom = 8;
+const double _searchTabsGap = 8;
 const double _compactActionWidth = 96;
+
+/// 结果分类。顺序即标签顺序；歌单这一格只在当前音源声明了歌单检索时出现。
+enum _SearchTab { songs, artists, albums, playlists }
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key, this.fromHomeSearchBar = false});
@@ -47,6 +53,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   final ScrollController _scrollController = ScrollController();
   bool _initialFocusHandled = false;
   Timer? _searchDebounce;
+
+  /// 当前结果分类。切源或换关键词都不重置：用户想找的是歌手，换平台后
+  /// 多半还是想找歌手。
+  _SearchTab _tab = _SearchTab.songs;
 
   @override
   void initState() {
@@ -92,11 +102,38 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     // 实时查询切换结果时，出场和进场列表会短暂共用 controller。
     if (_scrollController.positions.length != 1) return;
     final position = _scrollController.position;
-    if (position.pixels >= position.maxScrollExtent - 100) _loadMore();
+    if (position.pixels < position.maxScrollExtent - 100) return;
+    // 歌单是另一条请求，翻的是它自己的页。
+    if (_tab == _SearchTab.playlists &&
+        ref.read(searchSourceSupportsPlaylistsProvider)) {
+      ref.read(searchPlaylistProvider.notifier).loadMore();
+      return;
+    }
+    _loadMore();
   }
 
   void _loadMore() {
     ref.read(searchStateProvider.notifier).loadMore();
+  }
+
+  /// 切到歌单那一格时才发第一次请求：停在其他分类上不该为一个看不见的
+  /// 列表付一次网络往返。
+  void _ensurePlaylists() {
+    final state = ref.read(searchStateProvider);
+    if (state.query.isEmpty) return;
+    final sourceId = state.sourceId.isEmpty
+        ? ref.read(selectedSourceIdProvider)
+        : state.sourceId;
+    unawaited(
+      ref.read(searchPlaylistProvider.notifier).search(state.query, sourceId),
+    );
+  }
+
+  void _selectTab(_SearchTab next) {
+    if (next == _tab) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _tab = next);
+    if (next == _SearchTab.playlists) _ensurePlaylists();
   }
 
   void _onSearch(String query, {bool recordHistory = true}) {
@@ -106,6 +143,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     if (normalized.isEmpty) {
       ref.read(searchQueryProvider.notifier).state = '';
       ref.read(searchStateProvider.notifier).reset();
+      ref.read(searchPlaylistProvider.notifier).reset();
       return;
     }
     ref.read(searchQueryProvider.notifier).state = normalized;
@@ -113,6 +151,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     if (recordHistory) {
       ref.read(searchHistoryProvider.notifier).add(normalized);
     }
+    // 停在歌单页时换关键词，结果要跟着走。
+    if (_tab == _SearchTab.playlists) _ensurePlaylists();
   }
 
   void _onQueryChanged(String query) {
@@ -140,12 +180,31 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final selectedSourceId = ref.watch(selectedSourceIdProvider);
     final allSources = ref.watch(allSearchSourcesProvider);
     final searchHistory = ref.watch(searchHistoryProvider);
+    final supportsPlaylists = ref.watch(
+      searchSourceSupportsPlaylistsProvider,
+    );
+    final playlistState = ref.watch(searchPlaylistProvider);
 
-    final wide = MediaQuery.sizeOf(context).aspectRatio > 1.15;
-    // 输入框占标题栏中间那块空位；返回键、玻璃背景和平台胶囊维持原样。
-    final searchField = _buildSearchField();
-    final header = _buildHeader(context, allSources, selectedSourceId, wide);
-    final showSuggestions = widget.fromHomeSearchBar &&
+    final size = MediaQuery.sizeOf(context);
+    // 横屏可用高度只有三百多，输入行和分类标签各压一档，别让头部吃掉半屏。
+    final tight = size.height < 520;
+    final fieldHeight = tight ? 42.0 : SearchFieldBar.defaultHeight;
+    final tabsHeight = tight ? 28.0 : 32.0;
+
+    final controls = _buildControls(
+      searchState: searchState,
+      playlistState: playlistState,
+      supportsPlaylists: supportsPlaylists,
+      fieldHeight: fieldHeight,
+      tabsHeight: tabsHeight,
+    );
+    // 换到不支持歌单的来源后那一格会消失，此时按歌曲渲染，别让标签栏
+    // 和正文各说各话。
+    final activeTab = _tab == _SearchTab.playlists && !supportsPlaylists
+        ? _SearchTab.songs
+        : _tab;
+    final showSuggestions =
+        widget.fromHomeSearchBar &&
         ref.watch(importedSourceIdsProvider).contains(selectedSourceId);
     final suggestions = showSuggestions
         ? _buildSuggestions(ref.watch(searchSuggestionsProvider))
@@ -160,21 +219,34 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           )
         : null;
 
+    // 头部高度必须是确定的：正文的上内边距就取这个值，差一点就是首行
+    // 压在标签上、或者白空一截。
     final controlsHeight =
-        _searchHeaderTop + SearchSourceChips.height + _searchHeaderBottom;
+        _searchHeaderTop +
+        fieldHeight +
+        _searchTabsGap +
+        tabsHeight +
+        _searchHeaderBottom;
     final page = Scaffold(
       extendBodyBehindAppBar: true,
       appBar: KoyzePageAppBar(
         title: S.of(context).searchAction,
+        // 音源下拉占掉原来输入框的位置：它是这一页的全局前提，放在
+        // 输入框上方显得像一次性的筛选条件。
         customTitle: Padding(
           padding: const EdgeInsets.only(right: _searchContentInset),
-          child: searchField,
+          child: SearchSourceSelectButton(
+            sources: allSources,
+            selectedId: selectedSourceId,
+            onSelected: _onSourceSelected,
+            height: tight ? 36 : 40,
+          ),
         ),
         bottom: PreferredSize(
           preferredSize: Size.fromHeight(controlsHeight),
           child: Stack(
             children: [
-              SafeArea(top: false, bottom: false, child: header),
+              SafeArea(top: false, bottom: false, child: controls),
               if (progress != null)
                 Positioned(left: 0, right: 0, bottom: 0, child: progress),
             ],
@@ -188,6 +260,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             searchState,
             searchHistory,
             topInset: koyzeAppBarExtent(context),
+            tab: activeTab,
             suggestions: suggestions,
           ),
         ),
@@ -297,9 +370,37 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  /// 标题栏里的输入行。返回键由 [KoyzePageAppBar] 保留，搜索框占原来空着的
-  /// 标题位置；首页入口仍等卡片展开到位后再抢焦点。
-  Widget _buildSearchField() {
+  /// 换源：清掉上一家的联想词和歌单结果，把当前关键词在新来源上重跑一遍。
+  void _onSourceSelected(String id) {
+    _searchDebounce?.cancel();
+    ref.read(searchSuggestionsProvider.notifier).reset();
+    ref.read(selectedSourceIdProvider.notifier).state = id;
+    unawaited(ref.read(lastSearchSourceProvider.notifier).remember(id));
+    ref.read(searchPlaylistProvider.notifier).reset();
+    if (_searchController.text.isNotEmpty) {
+      _onSearch(_searchController.text);
+      if (widget.fromHomeSearchBar &&
+          ref.read(importedSourceIdsProvider).contains(id)) {
+        unawaited(
+          ref
+              .read(searchSuggestionsProvider.notifier)
+              .suggest(_searchController.text),
+        );
+      }
+    }
+  }
+
+  /// 标题栏下方的控制区：输入行 + 行外提交键，再下面是结果分类。
+  ///
+  /// 输入行不再占标题栏：那一格给了音源下拉。提交键搬到行外，输入区
+  /// 只剩文字和一个清除键，长歌名才有地方显示。
+  Widget _buildControls({
+    required SearchState searchState,
+    required SearchPlaylistState playlistState,
+    required bool supportsPlaylists,
+    required double fieldHeight,
+    required double tabsHeight,
+  }) {
     final field = SearchFieldBar(
       controller: _searchController,
       focusNode: _searchFocus,
@@ -307,6 +408,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       autofocus: !widget.fromHomeSearchBar,
       clearTooltip: S.of(context).clearSearch,
       submitTooltip: S.of(context).searchAction,
+      height: fieldHeight,
+      inlineSubmit: false,
       onChanged: widget.fromHomeSearchBar ? _onQueryChanged : null,
       onClear: () {
         _searchController.clear();
@@ -314,45 +417,59 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       },
       onSubmit: widget.fromHomeSearchBar ? _submitQuery : _onSearch,
     );
-    if (!widget.fromHomeSearchBar) return field;
-    return RouteEntranceGate(
-      builder: (context, settled) {
-        _focusAfterEntrance(settled);
-        return field;
+
+    // 空输入时按钮不清空、也不变灰到看不见：点它只是把焦点交回输入行。
+    final submit = ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _searchController,
+      builder: (context, value, _) {
+        final ready = value.text.trim().isNotEmpty;
+        return SearchGoButton(
+          size: fieldHeight,
+          enabled: ready,
+          tooltip: S.of(context).searchAction,
+          onTap: ready
+              ? () => _submitQuery(_searchController.text)
+              : _searchFocus.requestFocus,
+        );
       },
     );
-  }
 
-  /// 标题栏下方的音源切换胶囊。
-  Widget _buildHeader(
-    BuildContext context,
-    List<SearchSourceItem> sources,
-    String selectedSourceId,
-    bool wide,
-  ) {
-    final chips = SearchSourceChips(
-      sources: sources,
-      selectedId: selectedSourceId,
-      padding: widget.fromHomeSearchBar || wide
-          ? EdgeInsets.zero
-          : const EdgeInsets.symmetric(horizontal: _searchContentInset),
-      onSelected: (id) {
-        _searchDebounce?.cancel();
-        ref.read(searchSuggestionsProvider.notifier).reset();
-        ref.read(selectedSourceIdProvider.notifier).state = id;
-        unawaited(ref.read(lastSearchSourceProvider.notifier).remember(id));
-        if (_searchController.text.isNotEmpty) {
-          _onSearch(_searchController.text);
-          if (widget.fromHomeSearchBar &&
-              ref.read(importedSourceIdsProvider).contains(id)) {
-            unawaited(
-              ref
-                  .read(searchSuggestionsProvider.notifier)
-                  .suggest(_searchController.text),
-            );
-          }
-        }
-      },
+    final artists = _groupArtists(searchState.items);
+    final albums = _groupAlbums(searchState.items);
+    final playlists = playlistState.query == searchState.query &&
+            playlistState.sourceId == searchState.sourceId
+        ? playlistState.items
+        : const <MusicItem>[];
+
+    final visibleTabs = <_SearchTab>[
+      _SearchTab.songs,
+      _SearchTab.artists,
+      _SearchTab.albums,
+      if (supportsPlaylists) _SearchTab.playlists,
+    ];
+    // 切到不支持歌单的来源时，选中的那格会消失：回落到歌曲而不是把
+    // 标签栏留在一个空白位置。
+    final active = visibleTabs.indexOf(_tab);
+    final activeIndex = active < 0 ? 0 : active;
+    final tabs = SearchResultTabs(
+      height: tabsHeight,
+      index: activeIndex,
+      tabs: [
+        for (final tab in visibleTabs)
+          SearchTabSpec(
+            label: _tabLabel(tab),
+            count: switch (tab) {
+              _SearchTab.songs =>
+                searchState.items.length + searchState.localMatches.length,
+              _SearchTab.artists => artists.length,
+              _SearchTab.albums => albums.length,
+              // 歌单还没请求过时不显示角标——「歌单 0」会是错的。
+              _SearchTab.playlists =>
+                playlistState.loaded ? playlists.length : null,
+            },
+          ),
+      ],
+      onSelected: (index) => _selectTab(visibleTabs[index]),
     );
 
     final controls = Padding(
@@ -360,15 +477,38 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         top: _searchHeaderTop,
         bottom: _searchHeaderBottom,
       ),
-      child: wide
-          ? Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: chips,
-            )
-          : chips,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: _searchContentInset,
+            ),
+            child: Row(
+              children: [
+                Expanded(child: field),
+                const SizedBox(width: 10),
+                submit,
+              ],
+            ),
+          ),
+          const SizedBox(height: _searchTabsGap),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: tabs,
+          ),
+        ],
+      ),
     );
-    // 首页入口的控件随卡片窗口一起展开，不再单独位移。
-    if (widget.fromHomeSearchBar) return controls;
+    // 首页入口：卡片展开到位后再抢焦点，控件本身随卡片窗口一起展开。
+    if (widget.fromHomeSearchBar) {
+      return RouteEntranceGate(
+        builder: (context, settled) {
+          _focusAfterEntrance(settled);
+          return controls;
+        },
+      );
+    }
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: motionDuration(context, const Duration(milliseconds: 320)),
@@ -382,6 +522,45 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       ),
       child: controls,
     );
+  }
+
+  String _tabLabel(_SearchTab tab) => switch (tab) {
+    _SearchTab.songs => S.of(context).songs,
+    _SearchTab.artists => S.of(context).artists,
+    _SearchTab.albums => S.of(context).albums,
+    _SearchTab.playlists => S.of(context).playlists,
+  };
+
+  /// 从歌曲结果里现攒歌手分组。
+  ///
+  /// 平台配置只声明了搜索接口，没有「歌手检索」这一条；与其为此新增一种
+  /// 要各平台自己去实现的接口，不如把已经拿到的结果按歌手收拢——用户搜
+  /// 一个词后想看的就是这些人的歌。多歌手的行按第一位归组，和点歌手名
+  /// 进详情页的行为一致。
+  List<_ArtistGroup> _groupArtists(List<MusicItem> songs) {
+    final groups = <String, _ArtistGroup>{};
+    for (final song in songs) {
+      if (!song.isPlayable) continue;
+      final names = splitArtistNames(song.singer);
+      final name = names.isEmpty ? song.singer.trim() : names.first;
+      if (name.isEmpty) continue;
+      groups.putIfAbsent(name, () => _ArtistGroup(name)).songs.add(song);
+    }
+    return groups.values.toList();
+  }
+
+  List<_AlbumGroup> _groupAlbums(List<MusicItem> songs) {
+    final groups = <String, _AlbumGroup>{};
+    for (final song in songs) {
+      if (!song.isPlayable) continue;
+      final name = song.album.trim();
+      if (name.isEmpty) continue;
+      groups
+          .putIfAbsent(name.toLowerCase(), () => _AlbumGroup(name))
+          .songs
+          .add(song);
+    }
+    return groups.values.toList();
   }
 
   Widget _buildSectionHeader(
@@ -413,6 +592,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     SearchState searchState,
     List<String> searchHistory, {
     required double topInset,
+    required _SearchTab tab,
     Widget? suggestions,
   }) {
     // 状态切换（历史/加载/结果/错误）走 Fade Through：旧内容淡出、新内容淡入。
@@ -440,7 +620,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         searchState,
         searchHistory,
         topInset,
-        suggestions,
+        tab: tab,
+        suggestions: suggestions,
       ),
     );
   }
@@ -448,9 +629,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Widget _buildContentByState(
     SearchState searchState,
     List<String> searchHistory,
-    double topInset,
+    double topInset, {
+    required _SearchTab tab,
     Widget? suggestions,
-  ) {
+  }) {
     Widget belowControls(Widget child) {
       final padding = EdgeInsets.only(top: topInset);
       if (suggestions == null) return Padding(padding: padding, child: child);
@@ -497,13 +679,35 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
       );
     }
-    if (searchState.items.isEmpty && searchState.localMatches.isEmpty) {
-      return KeyedSubtree(
-        key: const ValueKey('search-empty'),
-        child: belowControls(_buildEmptyResults(searchState)),
-      );
-    }
-    return _buildResultList(searchState, topInset, suggestions);
+    final artists = _groupArtists(searchState.items);
+    final albums = _groupAlbums(searchState.items);
+    // 单曲为空不等于整页为空：歌单是另一条请求，歌手 / 专辑也另有归组，
+    // 「无结果」只能由各自那一格自己判断。
+    final noSongs =
+        searchState.items.isEmpty && searchState.localMatches.isEmpty;
+    Widget emptyFor(String tag) => KeyedSubtree(
+      key: ValueKey('search-empty-$tag'),
+      child: belowControls(_buildEmptyResults(searchState)),
+    );
+    return switch (tab) {
+      _SearchTab.songs =>
+        noSongs
+            ? emptyFor('songs')
+            : _buildResultList(searchState, topInset, suggestions),
+      _SearchTab.artists =>
+        artists.isEmpty
+            ? emptyFor('artists')
+            : _buildArtistList(artists, topInset, suggestions),
+      _SearchTab.albums =>
+        albums.isEmpty
+            ? emptyFor('albums')
+            : _buildAlbumList(albums, topInset, suggestions),
+      _SearchTab.playlists => _buildPlaylistTab(
+        searchState,
+        topInset,
+        suggestions,
+      ),
+    };
   }
 
   Widget _buildResultList(
@@ -551,6 +755,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             itemBuilder: (context, index) => _buildLocalSearchResult(
               localMatches[index],
               localMatches,
+              index: index,
               divider: index < localMatches.length - 1,
             ),
           ),
@@ -570,6 +775,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             results[index],
             results,
             favoriteSongs,
+            index: index,
             divider: index < results.length - 1,
             query: query,
           ),
@@ -602,6 +808,258 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 12)),
       ],
+    );
+  }
+
+  /// 歌手分类：头像是该歌手第一首歌的封面，圆形裁切和专辑的方形分开。
+  Widget _buildArtistList(
+    List<_ArtistGroup> groups,
+    double topInset,
+    Widget? suggestions,
+  ) {
+    final query = ref.read(searchStateProvider).query;
+    return CustomScrollView(
+      key: const ValueKey('results-artists'),
+      controller: _scrollController,
+      physics: const ClampingScrollPhysics(),
+      slivers: [
+        if (topInset > 0) SliverToBoxAdapter(child: SizedBox(height: topInset)),
+        if (suggestions != null) SliverToBoxAdapter(child: suggestions),
+        SliverList.builder(
+          itemCount: groups.length,
+          itemBuilder: (context, index) {
+            final group = groups[index];
+            return _ResultRowShell(
+              showDivider: index < groups.length - 1,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: _searchContentInset,
+                ),
+                minVerticalPadding: 8,
+                onTap: () => _openArtistPage(group),
+                leading: ClipOval(
+                  child: _ArtworkTile(
+                    artwork: group.artwork,
+                    size: 44,
+                    fallbackIcon: Icons.person_rounded,
+                  ),
+                ),
+                title: _HighlightedText(
+                  text: group.name,
+                  query: query,
+                  style: TextStyle(
+                    color: AppColors.onScaffold(context),
+                    fontSize: 14.5,
+                    height: 1.25,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: -0.1,
+                  ),
+                ),
+                subtitle: Text(
+                  S.of(context).songCountValue(group.songs.length),
+                  style: TextStyle(
+                    color: AppColors.secondaryText(context),
+                    fontSize: 12,
+                    height: 1.3,
+                  ),
+                ),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: AppColors.mutedText(context),
+                ),
+              ),
+            );
+          },
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      ],
+    );
+  }
+
+  /// 专辑分类：方形封面 + 「歌手 · N 首」。点进去是该专辑的曲目表。
+  Widget _buildAlbumList(
+    List<_AlbumGroup> groups,
+    double topInset,
+    Widget? suggestions,
+  ) {
+    final query = ref.read(searchStateProvider).query;
+    return CustomScrollView(
+      key: const ValueKey('results-albums'),
+      controller: _scrollController,
+      physics: const ClampingScrollPhysics(),
+      slivers: [
+        if (topInset > 0) SliverToBoxAdapter(child: SizedBox(height: topInset)),
+        if (suggestions != null) SliverToBoxAdapter(child: suggestions),
+        SliverList.builder(
+          itemCount: groups.length,
+          itemBuilder: (context, index) {
+            final group = groups[index];
+            return _ResultRowShell(
+              showDivider: index < groups.length - 1,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: _searchContentInset,
+                ),
+                minVerticalPadding: 8,
+                onTap: () => _openAlbumPage(group),
+                leading: _ArtworkTile(
+                  artwork: group.artwork,
+                  size: 44,
+                  fallbackIcon: Icons.album_rounded,
+                ),
+                title: _HighlightedText(
+                  text: group.name,
+                  query: query,
+                  style: TextStyle(
+                    color: AppColors.onScaffold(context),
+                    fontSize: 14.5,
+                    height: 1.25,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: -0.1,
+                  ),
+                ),
+                subtitle: Text(
+                  [
+                    if (group.artist.isNotEmpty) group.artist,
+                    S.of(context).songCountValue(group.songs.length),
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.secondaryText(context),
+                    fontSize: 12,
+                    height: 1.3,
+                  ),
+                ),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: AppColors.mutedText(context),
+                ),
+              ),
+            );
+          },
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      ],
+    );
+  }
+
+  /// 歌单分类。第一次切到这一格才发请求，结果为空时说明白为什么空。
+  Widget _buildPlaylistTab(
+    SearchState searchState,
+    double topInset,
+    Widget? suggestions,
+  ) {
+    final state = ref.watch(searchPlaylistProvider);
+    // 关键词或来源换过之后，上一轮的歌单结果不能留在这一格。
+    final items =
+        state.query == searchState.query && state.sourceId == searchState.sourceId
+        ? state.items
+        : const <MusicItem>[];
+    if (state.isLoading && items.isEmpty) {
+      return KeyedSubtree(
+        key: const ValueKey('search-playlists-loading'),
+        child: Padding(
+          padding: EdgeInsets.only(top: topInset),
+          child: const _SearchSkeleton(rows: 5),
+        ),
+      );
+    }
+    if (items.isEmpty) {
+      return KeyedSubtree(
+        key: const ValueKey('search-playlists-empty'),
+        child: Padding(
+          padding: EdgeInsets.only(top: topInset),
+          child: _SearchStatePanel(
+            icon: Icons.queue_music_rounded,
+            title: S.of(context).searchEmptyTitle(searchState.query),
+            hint: S.of(context).searchPlaylistEmptyHint,
+          ),
+        ),
+      );
+    }
+    final favoriteSongs =
+        ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
+    return CustomScrollView(
+      key: const ValueKey('results-playlists'),
+      controller: _scrollController,
+      physics: const ClampingScrollPhysics(),
+      slivers: [
+        if (topInset > 0) SliverToBoxAdapter(child: SizedBox(height: topInset)),
+        if (suggestions != null) SliverToBoxAdapter(child: suggestions),
+        SliverList.builder(
+          itemCount: items.length,
+          itemBuilder: (context, index) => _buildOnlineSearchResult(
+            items[index],
+            items,
+            favoriteSongs,
+            index: index,
+            divider: index < items.length - 1,
+            query: searchState.query,
+          ),
+        ),
+        if (state.hasMore)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              child: Center(
+                child: state.isLoading
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: AppLoadingIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            AppColors.accentOf(context),
+                          ),
+                        ),
+                      )
+                    : Text(
+                        S.of(context).slideForMore,
+                        style: TextStyle(
+                          color: AppColors.mutedText(context),
+                          fontSize: 12,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      ],
+    );
+  }
+
+  void _openArtistPage(_ArtistGroup group) {
+    if (group.name.trim().isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    context.push(
+      Uri(
+        path: '/artist',
+        queryParameters: {
+          'name': group.name,
+          'platform': group.platform,
+          'source': group.source,
+        },
+      ).toString(),
+    );
+  }
+
+  void _openAlbumPage(_AlbumGroup group) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final albumId = group.albumId;
+    context.push(
+      Uri(
+        path: '/album',
+        queryParameters: {
+          'album': group.name,
+          'artist': group.artist,
+          if (albumId != null) 'albumId': albumId,
+          'platform': group.platform,
+          'source': group.source,
+        },
+      ).toString(),
     );
   }
 
@@ -754,6 +1212,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Widget _buildLocalSearchResult(
     MusicItem local,
     List<MusicItem> localMatches, {
+    int index = 0,
     bool divider = false,
     bool compact = false,
     String query = '',
@@ -785,6 +1244,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         onMore: () => _showSongMenu(local, localMatches),
       );
     }
+    final playing = _isNowPlaying(local);
     return _ResultRowShell(
       showDivider: divider,
       child: ListTile(
@@ -794,10 +1254,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         minVerticalPadding: 7,
         onTap: play,
         onLongPress: () => _showSongMenu(local, localMatches),
-        leading: _ArtworkTile(
-          artwork: local.artwork,
-          size: 46,
-          fallbackIcon: Icons.audiotrack_rounded,
+        leading: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _ResultIndex(index: index, playing: playing),
+            _ArtworkTile(
+              artwork: local.artwork,
+              size: 46,
+              fallbackIcon: Icons.audiotrack_rounded,
+            ),
+          ],
         ),
         title: _HighlightedText(
           text: local.name,
@@ -826,6 +1292,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
         ),
+        trailing: _DurationLabel(duration: local.duration),
       ),
     );
   }
@@ -834,6 +1301,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     MusicItem item,
     List<MusicItem> results,
     List<MusicItem> favoriteSongs, {
+    int index = 0,
     bool divider = false,
     bool compact = false,
     String query = '',
@@ -887,6 +1355,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         onMore: menu,
       );
     }
+    final playing = _isNowPlaying(item);
     return _ResultRowShell(
       showDivider: divider,
       child: ListTile(
@@ -896,12 +1365,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         minVerticalPadding: 7,
         onTap: open,
         onLongPress: menu,
-        leading: _ArtworkTile(
-          artwork: item.artwork,
-          size: 46,
-          fallbackIcon: isSonglist
-              ? Icons.queue_music_rounded
-              : Icons.music_note_rounded,
+        leading: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _ResultIndex(index: index, playing: playing),
+            _ArtworkTile(
+              artwork: item.artwork,
+              size: 46,
+              fallbackIcon: isSonglist
+                  ? Icons.queue_music_rounded
+                  : Icons.music_note_rounded,
+            ),
+          ],
         ),
         title: _HighlightedText(
           text: item.name,
@@ -942,14 +1417,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ),
         trailing: isSonglist
-            ? Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: AppColors.mutedText(context),
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _DurationLabel(duration: item.duration),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppColors.mutedText(context),
+                  ),
+                ],
               )
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  _DurationLabel(duration: item.duration),
                   FavoriteButton(
                     song: item,
                     isFavorite: isFavoriteMusic(item, favoriteSongs),
@@ -971,6 +1453,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
       ),
     );
+  }
+
+  /// 结果行要不要显示「正在播放」。
+  ///
+  /// 播放器的当前曲目来自 audio_service 的 handler，它在启动引导完成前
+  /// 是一个未初始化的 `late` 全局量。搜索结果页可能在这些场景里被构建
+  /// （冷启动极早期、只验证列表排版的组件测试），此时没有可标的行，
+  /// 不该让整页崩在 build 里。
+  bool _isNowPlaying(MusicItem item) {
+    try {
+      return ref.watch(currentMusicProvider)?.identityKey == item.identityKey;
+    } catch (_) {
+      return false;
+    }
   }
 
   void _openArtist(String rawArtists, MusicItem song, {String? sourceId}) {
@@ -1160,6 +1656,132 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       ),
     );
   }
+}
+
+/// 结果行的序号列。
+///
+/// 正在播放的那一行把数字换成均衡器小图标：序号会随翻页和换关键词变化，
+/// 播放位置不会——用一件不变的东西标出「就是这首」，比再叠一层高亮省地方。
+class _ResultIndex extends StatelessWidget {
+  const _ResultIndex({required this.index, required this.playing});
+
+  final int index;
+  final bool playing;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 26,
+      child: Center(
+        child: playing
+            ? Icon(
+                Icons.graphic_eq_rounded,
+                size: 14,
+                color: AppColors.accentOf(context),
+              )
+            : Text(
+                '${index + 1}',
+                style: TextStyle(
+                  color: AppColors.mutedText(context).withValues(alpha: 0.85),
+                  fontSize: 11,
+                  height: 1.0,
+                  fontWeight: FontWeight.w500,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+/// 时长列。未知时长（本地扫描前的文件、部分歌单）整格不占位。
+class _DurationLabel extends StatelessWidget {
+  const _DurationLabel({required this.duration});
+
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    if (duration <= Duration.zero) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(right: 2),
+      child: Text(
+        formatTrackDuration(duration),
+        style: TextStyle(
+          color: AppColors.mutedText(context),
+          fontSize: 11.5,
+          height: 1.0,
+          fontWeight: FontWeight.w500,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+}
+
+/// `m:ss`，超过一小时才走 `h:mm:ss`。搜索结果里出现小时的只有长播客。
+String formatTrackDuration(Duration duration) {
+  final total = duration.inSeconds;
+  final hours = total ~/ 3600;
+  final minutes = (total % 3600) ~/ 60;
+  final seconds = total % 60;
+  final mm = minutes.toString().padLeft(hours > 0 ? 2 : 1, '0');
+  final ss = seconds.toString().padLeft(2, '0');
+  return hours > 0 ? '$hours:$mm:$ss' : '$mm:$ss';
+}
+
+/// 歌手分类里的一格：名字 + 归到这个名字下的歌。
+class _ArtistGroup {
+  _ArtistGroup(this.name);
+
+  final String name;
+  final List<MusicItem> songs = [];
+
+  String? get artwork {
+    for (final song in songs) {
+      final art = song.artwork;
+      if (art != null && art.isNotEmpty) return art;
+    }
+    return null;
+  }
+
+  String get platform => songs.isEmpty ? '' : songs.first.platform;
+
+  String get source => songs.isEmpty ? '' : songs.first.source;
+}
+
+/// 专辑分类里的一格。同名专辑按第一个出现的条目取封面、歌手与 id。
+class _AlbumGroup {
+  _AlbumGroup(this.name);
+
+  final String name;
+  final List<MusicItem> songs = [];
+
+  String? get artwork {
+    for (final song in songs) {
+      final art = song.artwork;
+      if (art != null && art.isNotEmpty) return art;
+    }
+    return null;
+  }
+
+  String get artist {
+    if (songs.isEmpty) return '';
+    final names = splitArtistNames(songs.first.singer);
+    return names.isEmpty ? songs.first.singer : names.first;
+  }
+
+  String? get albumId {
+    for (final song in songs) {
+      final id = song.albumId;
+      if (id != null && id.isNotEmpty) return id;
+    }
+    return null;
+  }
+
+  String get platform => songs.isEmpty ? '' : songs.first.platform;
+
+  String get source => songs.isEmpty ? '' : songs.first.source;
 }
 
 /// 结果分组标题：小图标 + 名称 + 数量。
