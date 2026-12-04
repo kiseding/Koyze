@@ -10,6 +10,7 @@ import '../../../../core/theme/glass_config.dart';
 import '../../../../core/widgets/artwork_image.dart';
 import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/pressable.dart';
+import '../../../../core/widgets/song_artwork.dart';
 import '../../../../router/app_router.dart';
 import '../../../../core/widgets/play_pulse_button.dart';
 import '../player_provider.dart';
@@ -209,22 +210,20 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                                 },
                                 child: KeyedSubtree(
                                   key: ValueKey(currentMusic?.id),
-                                  child:
-                                      currentMusic?.artwork != null &&
-                                          currentMusic!.artwork!.isNotEmpty
-                                      ? ArtworkImage(
-                                          currentMusic.artwork!,
+                                  child: currentMusic == null
+                                      ? Icon(
+                                          Icons.music_note,
+                                          color: subColor,
+                                          size: 27,
+                                        )
+                                      : SongArtwork(
+                                          currentMusic,
                                           fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) => Icon(
+                                          placeholder: Icon(
                                             Icons.music_note,
                                             color: subColor,
                                             size: 27,
                                           ),
-                                        )
-                                      : Icon(
-                                          Icons.music_note,
-                                          color: subColor,
-                                          size: 27,
                                         ),
                                 ),
                               ),

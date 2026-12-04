@@ -271,7 +271,7 @@ class ArtworkImage extends StatelessWidget {
               height: height,
               child:
                   placeholder ??
-                  _ArtworkPlaceholder(extent: constraints.maxWidth),
+                  ArtworkPlaceholder(extent: constraints.maxWidth),
             );
           },
         );
@@ -295,8 +295,9 @@ bool artworkIsCached(ImageProvider provider) {
   return key != null && PaintingBinding.instance.imageCache.containsKey(key!);
 }
 
-class _ArtworkPlaceholder extends StatelessWidget {
-  const _ArtworkPlaceholder({required this.extent});
+/// 没有封面时画的中性底色 + 音符。
+class ArtworkPlaceholder extends StatelessWidget {
+  const ArtworkPlaceholder({super.key, required this.extent});
 
   final double extent;
 

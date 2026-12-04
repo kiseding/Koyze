@@ -16,6 +16,7 @@ import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/frosted_tab_header.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/song_artwork.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../player/domain/music_item.dart';
@@ -704,6 +705,43 @@ Color _leaderboardCardFill(BuildContext context) => Color.alphaBlend(
   AppColors.scaffold(context),
 );
 
+/// 榜单卡封面。
+///
+/// 优先用榜首歌曲的封面——榜单目录接口自带封面的平台只有少数，多数平台
+/// （酷我静态目录尤其）根本没这个字段，只能从榜首那首歌上取。榜首歌曲
+/// 自己也可能没封面（榜单接口只给 id / albumid），交给 [SongArtwork] 按
+/// 平台配置补一次；补不到再退回榜单自带的封面，最后才是占位图。
+Widget _leaderboardCover(
+  BuildContext context, {
+  required MusicItem? song,
+  required String? coverUrl,
+  required String platform,
+  required String name,
+  required int cacheWidth,
+  required double iconSize,
+}) {
+  final placeholder = _LeaderboardPlaceholder(
+    platform: platform,
+    name: name,
+    iconSize: iconSize,
+  );
+  final urlCover = coverUrl == null || coverUrl.isEmpty
+      ? null
+      : ArtworkImage(
+          coverUrl,
+          cacheWidth: cacheWidth,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => placeholder,
+        );
+  if (song == null) return urlCover ?? placeholder;
+  return SongArtwork(
+    song,
+    cacheWidth: cacheWidth,
+    fit: BoxFit.cover,
+    placeholder: urlCover ?? placeholder,
+  );
+}
+
 /// 竖屏的一行榜单：封面 + 榜名 + 数量 + 前三首 + 播放键（方案 A 单列）。
 ///
 /// 做成 ConsumerWidget 而不是在 SliverList.builder 的 itemBuilder 里
@@ -725,10 +763,6 @@ class _LeaderboardChartTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final platform = category.platform ?? 'other';
     final songs = ref.watch(leaderboardSongsProvider(category.id)).valueOrNull;
-    // 与其他平台保持一致：优先用榜首歌曲的封面，没有时再退回榜单自带封面。
-    final cover =
-        (songs != null && songs.isNotEmpty ? songs.first.artwork : null) ??
-        category.coverUrl;
     final topSongs = songs == null
         ? const <MusicItem>[]
         : songs.take(3).toList(growable: false);
@@ -766,22 +800,15 @@ class _LeaderboardChartTile extends ConsumerWidget {
                 child: SizedBox(
                   width: 48,
                   height: 48,
-                  child: cover != null && cover.isNotEmpty
-                      ? ArtworkImage(
-                          cover,
-                          cacheWidth: 144,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => _LeaderboardPlaceholder(
-                            platform: platform,
-                            name: category.name,
-                            iconSize: 20,
-                          ),
-                        )
-                      : _LeaderboardPlaceholder(
-                          platform: platform,
-                          name: category.name,
-                          iconSize: 20,
-                        ),
+                  child: _leaderboardCover(
+                    context,
+                    song: songs == null || songs.isEmpty ? null : songs.first,
+                    coverUrl: category.coverUrl,
+                    platform: platform,
+                    name: category.name,
+                    cacheWidth: 144,
+                    iconSize: 20,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -853,10 +880,6 @@ class _LeaderboardChartCell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final platform = category.platform ?? 'other';
     final songs = ref.watch(leaderboardSongsProvider(category.id)).valueOrNull;
-    // 与其他平台保持一致：优先用榜首歌曲的封面，没有时再退回榜单自带封面。
-    final cover =
-        (songs != null && songs.isNotEmpty ? songs.first.artwork : null) ??
-        category.coverUrl;
     // 与竖屏卡一致：只有榜名和前三首，不留平台 / 数量这类副标题。
     final topSongs = songs == null
         ? const <MusicItem>[]
@@ -885,22 +908,15 @@ class _LeaderboardChartCell extends ConsumerWidget {
               child: SizedBox(
                 width: 36,
                 height: 36,
-                child: cover != null && cover.isNotEmpty
-                    ? ArtworkImage(
-                        cover,
-                        cacheWidth: 108,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _LeaderboardPlaceholder(
-                          platform: platform,
-                          name: category.name,
-                          iconSize: 16,
-                        ),
-                      )
-                    : _LeaderboardPlaceholder(
-                        platform: platform,
-                        name: category.name,
-                        iconSize: 16,
-                      ),
+                child: _leaderboardCover(
+                  context,
+                  song: songs == null || songs.isEmpty ? null : songs.first,
+                  coverUrl: category.coverUrl,
+                  platform: platform,
+                  name: category.name,
+                  cacheWidth: 108,
+                  iconSize: 16,
+                ),
               ),
             ),
             const SizedBox(width: 9),
@@ -1617,22 +1633,16 @@ class _LeaderboardSongRow extends ConsumerWidget {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: song.artwork != null && song.artwork!.isNotEmpty
-                          ? ArtworkImage(
-                              song.artwork!,
-                              cacheWidth: 96,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Icon(
-                                Icons.music_note,
-                                color: AppColors.mutedText(context),
-                                size: 20,
-                              ),
-                            )
-                          : Icon(
-                              Icons.music_note,
-                              color: AppColors.mutedText(context),
-                              size: 20,
-                            ),
+                      child: SongArtwork(
+                        song,
+                        cacheWidth: 96,
+                        fit: BoxFit.cover,
+                        placeholder: Icon(
+                          Icons.music_note,
+                          color: AppColors.mutedText(context),
+                          size: 20,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),

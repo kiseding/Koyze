@@ -15,7 +15,7 @@ import '../../../core/platform/save_file_target.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_notification.dart';
-import '../../../core/widgets/artwork_image.dart';
+import '../../../core/widgets/song_artwork.dart';
 import '../../../core/widgets/auto_text_input.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/adaptive_song_list.dart';
@@ -828,21 +828,15 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                           child: SizedBox(
                             width: 48,
                             height: 48,
-                            child:
-                                song.artwork != null && song.artwork!.isNotEmpty
-                                ? ArtworkImage(
-                                    song.artwork!,
-                                    fit: BoxFit.cover,
-                                    cacheWidth: 96,
-                                    errorBuilder: (_, __, ___) => Icon(
-                                      Icons.music_note,
-                                      color: AppColors.mutedText(context),
-                                    ),
-                                  )
-                                : Icon(
-                                    Icons.music_note,
-                                    color: AppColors.mutedText(context),
-                                  ),
+                            child: SongArtwork(
+                              song,
+                              cacheWidth: 96,
+                              fit: BoxFit.cover,
+                              placeholder: Icon(
+                                Icons.music_note,
+                                color: AppColors.mutedText(context),
+                              ),
+                            ),
                           ),
                         ),
                   title: Text(
