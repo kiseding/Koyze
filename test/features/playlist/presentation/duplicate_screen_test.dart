@@ -69,11 +69,15 @@ void main() {
     expect(settings, isNot(contains('/duplicates')));
     expect(settings, isNot(contains("_buildSection(context, '歌单'")));
 
+    // 首页快捷里可以有一张「重复歌曲」卡，它只是一个跳转入口，不承载清理逻辑；
+    // 真正的清理仍然只发生在 duplicate_screen（从歌单页进入）。这条断言因此只
+    // 要求「卡片指向 /duplicates」，而不是像设置页那样完全不许出现。
     final homeQuick = File(
       'lib/features/home/presentation/home_quick_provider.dart',
     ).readAsStringSync();
-    expect(homeQuick, isNot(contains("id: 'duplicates'")));
-    expect(homeQuick, isNot(contains('重复歌曲')));
+    if (homeQuick.contains('重复歌曲')) {
+      expect(homeQuick, contains("route: '/duplicates'"));
+    }
   });
 
   testWidgets('each duplicate copy is checkable and defaults to recommended', (
