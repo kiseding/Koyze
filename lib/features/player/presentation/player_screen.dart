@@ -561,18 +561,41 @@ const _portraitPlayerContentInset = 32.0;
 // The favorite button's touch target extends past the visible heart.
 const _portraitFavoriteTrailingSpace = 12.0;
 const _portraitLyricTopGap = 11.0;
-const _portraitLyricBottomGap = 5.0;
 const _portraitSpectrumHeight = 34.0;
 const _compactSpectrumHeight = 30.0;
+// 封面上下留一点边，别顶死在可用区上下缘。
+const _portraitArtworkVerticalPadding = 8.0;
+// 详情区纵向疏密的两个参考屏高：矮屏收紧、高屏舒展。
+const _portraitTightScreenHeight = 640.0;
+const _portraitComfortScreenHeight = 900.0;
 
-double _portraitArtworkWidth(double availableWidth) =>
-    (availableWidth - 2 * _portraitPlayerContentInset).clamp(
-      0.0,
-      double.infinity,
-    );
+/// 竖屏封面边长。封面必须是正方形：宽预算（内容区去掉左右留白）与
+/// 高预算（可用高度去掉上下留白）取小，宽高都取这个边长。
+///
+/// 以前是「宽取满、高按预算截断」，矮屏上会把封面压成 375×116 的扁长方形。
+double _portraitArtworkSide(
+  double availableWidth,
+  double availableHeight, {
+  double horizontalInset = _portraitPlayerContentInset,
+}) {
+  final widthBudget = (availableWidth - 2 * horizontalInset).clamp(
+    0.0,
+    double.infinity,
+  );
+  final heightBudget = (availableHeight - _portraitArtworkVerticalPadding)
+      .clamp(0.0, double.infinity);
+  return math.min(widthBudget, heightBudget);
+}
 
-double _portraitArtworkHeight(double width, double availableHeight) =>
-    (availableHeight - 8).clamp(0.0, width);
+/// 竖屏详情区的纵向疏密系数：0 = 最紧（矮屏），1 = 最松（高屏）。
+double _portraitDensityFor(double screenHeight) {
+  return ((screenHeight - _portraitTightScreenHeight) /
+          (_portraitComfortScreenHeight - _portraitTightScreenHeight))
+      .clamp(0.0, 1.0);
+}
+
+double _densityLerp(double tight, double loose, double density) =>
+    tight + (loose - tight) * density;
 
 const kFullPlayerArtworkSwitchDuration = Duration(milliseconds: 860);
 const kFullPlayerTrackSwitchDuration = Duration(milliseconds: 880);
@@ -629,14 +652,16 @@ Rect _fullArtworkRect(
       infoHeight -
       controlsHeight;
   final contentWidth = screenW - media.padding.horizontal;
-  final width = _portraitArtworkWidth(contentWidth);
-  final height = _portraitArtworkHeight(width, available);
-  final top = safeTop + appBarHeight + topGap + ((available - height) / 2);
+  // 封面是正方形：宽高都取「宽预算 / 高预算」里的小者，和真实布局
+  // [_buildArtwork] 用的是同一个函数，morph 覆盖层才不会和正文错位。
+  final side = _portraitArtworkSide(contentWidth, available);
+  final left = media.padding.left + _portraitPlayerContentInset;
+  final top = safeTop + appBarHeight + topGap + ((available - side) / 2);
   return Rect.fromLTWH(
-    media.padding.left + _portraitPlayerContentInset,
+    left,
     top.clamp(safeTop + appBarHeight, screenH),
-    width,
-    height,
+    side,
+    side,
   );
 }
 
@@ -1350,11 +1375,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           // overlay（飞行封面/播放按钮）只在"打开已完成"时让位正文；
           // 一旦进入关闭/手势驱动则全程可见（封面/按钮随进度完整归位）。
           final closing = animating || playerRouteDismissLocked;
-          // 仅关闭时：前 5%（progress 1.00→0.95）除封面/歌词外全部淡到全透明。
-          // 打开（progress 上升）不做这个淡出。
+          // 仅关闭时：chrome（标题栏、歌名、歌词、进度、按钮、磨砂背景）
+          // 从 progress 1 起就快速淡出，到封面还没明显缩小之前已经全透明，
+          // 只剩飞行封面继续收进迷你栏。
+          //
+          // 以前只有最后 5%（1.00→0.95）才淡，封面已经缩成小方块时其它
+          // 元素还全亮着，看起来就是「封面在动、其它元素没跟着变透明」。
+          // 歌词页收拢另有「整页 shrink 到歌词行」的动效，保留原来的
+          // 「最后一刻再砍层」，让歌词内容在收拢过程中一直可见。
           final dismissing = closing && progress < 1;
+          final chromeFadeStart = lyricCollapsing ? 0.95 : 0.85;
           final chromeFade = dismissing
-              ? ((progress - 0.95) / 0.05).clamp(0.0, 1.0)
+              ? ((progress - chromeFadeStart) / (1 - chromeFadeStart)).clamp(
+                  0.0,
+                  1.0,
+                )
               : 1.0;
           // 关闭时控件/磨砂/背景走 chromeFade；打开按进度淡入正文。
           //
@@ -1396,6 +1431,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             spectrumForBody,
             spectrumSupported,
             resolvingPlayback,
+            // 页码决定标题（正在播放/歌词）和返回箭头方向。漏了它，
+            // 缓存正文在切到歌词页后仍是封面页那一份，标题和箭头不动。
+            _currentPage,
           );
           final body = bodySignature == _cachedBodySignature
               ? _cachedBody!
@@ -1421,19 +1459,25 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               (progress > 0 || closing);
           // 抓图那一帧必须让 layer 真的画出来（opacity 为 0 会跳过绘制）；
           // chrome 已淡到 0 的收拢尾段例外，那时按全透明放行点击。
-          final liveOpacity = _snapshotCaptureFailed
-              ? 1.0
-              : chromeFade <= 0
-              ? 0.0
-              : !_snapshotReady
-              // 没有有效位图时实时正文就是唯一内容源，必须完整可见；
-              // 透明 barrier 已经接管命中测试，但不能因此把正文压成 1%。
-              ? 1.0
-              : useSnapshot
-              ? chromeFade * _hiddenLiveOpacity
-              : progress >= 1
-              ? chromeFade
-              : chromeFade * contentOpacity;
+          final double liveOpacity;
+          if (_snapshotCaptureFailed) {
+            // 没有位图：打开时实时正文就是唯一画面，必须完整可见；关闭时
+            // 和其它路径一样随 chromeFade 淡出——否则封面缩小时标题/歌词/
+            // 按钮/背景一直亮着，就是「封面在动、其它元素没跟着变透明」。
+            liveOpacity = closing ? chromeFade : 1.0;
+          } else if (chromeFade <= 0) {
+            liveOpacity = 0.0;
+          } else if (!_snapshotReady) {
+            // 没有有效位图时实时正文就是唯一内容源，必须完整可见；
+            // 透明 barrier 已经接管命中测试，但不能因此把正文压成 1%。
+            liveOpacity = 1.0;
+          } else if (useSnapshot) {
+            liveOpacity = chromeFade * _hiddenLiveOpacity;
+          } else if (progress >= 1) {
+            liveOpacity = chromeFade;
+          } else {
+            liveOpacity = chromeFade * contentOpacity;
+          }
           final snapshotOpacity = closing ? chromeFade : contentOpacity;
           return Stack(
             key: _morphStackKey,
@@ -1736,6 +1780,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                       playMode: playMode,
                                       duration: duration,
                                       chromeFade: chromeFade,
+                                      density: _portraitDensityFor(screenH),
                                     ),
                                     const SizedBox(height: 12),
                                   ],
@@ -1972,6 +2017,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     required double chromeFade,
     bool compact = false,
     bool horizontalVolume = false,
+    double density = 1,
   }) {
     final spectrum = ref.watch(playerSpectrumProvider);
     final spectrumEnabled =
@@ -1988,6 +2034,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               !compact ||
               !constraints.maxHeight.isFinite ||
               constraints.maxHeight >= 300;
+          // 矮屏把歌名行上留白、歌词下间距一起收紧，高屏舒展。
+          final infoTopPad = compact ? 8.0 : _densityLerp(14, 24, density);
           return Column(
             mainAxisAlignment: compact
                 ? MainAxisAlignment.center
@@ -2000,6 +2048,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   currentMusic,
                   compact: compact,
                   horizontalVolume: horizontalVolume,
+                  topPadding: infoTopPad,
                 ),
               ),
               // 未播歌词和频谱共用一块空间，不移动当前歌词或控件。
@@ -2022,7 +2071,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       : null,
                 ),
               ),
-              if (!compact) const SizedBox(height: _portraitLyricBottomGap),
+              if (!compact) SizedBox(height: _densityLerp(2, 5, density)),
               _StaggeredFade(
                 progress: _staggerProgress,
                 delay: 0.45,
@@ -2051,6 +2100,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   isPlaying,
                   playMode,
                   compact: compact,
+                  density: density,
                 ),
               ),
               _buildSourceQualityBar(currentMusic),
@@ -2065,18 +2115,25 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // 竖屏与歌名行同宽；横屏留出边距，封面约为可铺区域的 90%。
     return LayoutBuilder(
       builder: (context, constraints) {
-        final widthBudget = constraints.maxWidth - (fill ? 20 : 64);
-        final heightBudget = constraints.maxHeight - (fill ? 20 : 8);
-        final fitted = (widthBudget < heightBudget ? widthBudget : heightBudget)
-            .clamp(0.0, double.infinity);
-        final width = fill
-            ? fitted * 0.9
-            : _portraitArtworkWidth(constraints.maxWidth);
-        // Height-constrained portrait layouts crop the image rather than
-        // shrinking its width away from the title and favorite button.
-        final height = fill
-            ? width
-            : _portraitArtworkHeight(width, constraints.maxHeight);
+        final double side;
+        if (fill) {
+          // 横屏封面列：在可铺区域里取正方形，约 90%。
+          final widthBudget = constraints.maxWidth - 20;
+          final heightBudget = constraints.maxHeight - 20;
+          final fitted =
+              (widthBudget < heightBudget ? widthBudget : heightBudget).clamp(
+                0.0,
+                double.infinity,
+              );
+          side = fitted * 0.9;
+        } else {
+          // 竖屏封面必须是正方形：宽预算和高预算取小，宽高相等。
+          // 以前「宽取满、高按剩余高度截断」，矮屏上会被压成扁长方形。
+          side = _portraitArtworkSide(
+            constraints.maxWidth,
+            constraints.maxHeight,
+          );
+        }
         // 横屏沿用原有的完整正文动画；竖屏由独立飞行封面负责路由过渡。
         return ValueListenableBuilder<double>(
           valueListenable: playerRouteProgress,
@@ -2090,8 +2147,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   semanticLabel: S.of(context).openLyrics,
                   onTap: _openLyricsPage,
                   child: Container(
-                    width: width,
-                    height: height,
+                    width: side,
+                    height: side,
                     margin: EdgeInsets.symmetric(
                       horizontal: fill ? 8 : _portraitPlayerContentInset,
                     ),
@@ -2139,11 +2196,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     MusicItem music, {
     bool compact = false,
     bool horizontalVolume = false,
+    double? topPadding,
   }) {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         compact ? 16 : _portraitPlayerContentInset,
-        compact ? 8 : 24,
+        compact ? 8 : (topPadding ?? 24),
         compact
             ? 16
             : _portraitPlayerContentInset - _portraitFavoriteTrailingSpace,
@@ -2531,11 +2589,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     bool isPlaying,
     PlayMode playMode, {
     bool compact = false,
+    double density = 1,
   }) {
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 8 : 32,
-        vertical: compact ? 4 : 16,
+        vertical: compact ? 4 : _densityLerp(6, 16, density),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
