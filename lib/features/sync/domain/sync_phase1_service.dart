@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart';
 import 'dart:convert';
 
 import '../../../core/logging/app_log.dart';
@@ -271,18 +272,46 @@ final class SyncPhase1Service {
             ? '上传收藏：第 ${index + 1}/${batches.length} 批，已处理 $completedEvents/${eligible.length} 条，当前批 $favoriteCount 首'
             : '上传变更：第 ${index + 1}/${batches.length} 批',
       );
-      final result = await api.pushSyncEvents(
-        deviceId: account.deviceId,
-        events: [for (final event in batch) event.toJson()],
-      );
-      final accepted =
-          (result['acceptedEventIds'] as List?)
-              ?.map((value) => value.toString())
-              .toSet() ??
-          const <String>{};
-      await outbox.removeProcessed(accepted);
-      uploaded.addAll(batch.where((event) => accepted.contains(event.eventId)));
-      completedEvents += accepted.length;
+      // 服务端整体拒绝（400 sync_event_payload_invalid）时会指出是哪一条事件
+      // 不合法。那条无论重试多少次都过不去，留着只会让整轮同步永久失败、把
+      // 同批及后续正常事件一起卡死。这里把它从批次与队列里摘掉后重发本批，
+      // 直到这批能过或只剩被拒事件为止。其它错误照常抛出，交给上层重试。
+      var remaining = batch;
+      while (remaining.isNotEmpty) {
+        final Map<String, dynamic> result;
+        try {
+          result = await api.pushSyncEvents(
+            deviceId: account.deviceId,
+            events: [for (final event in remaining) event.toJson()],
+          );
+        } on DioException catch (error) {
+          final rejected = _rejectingEvent(error);
+          if (rejected == null) rethrow;
+          await outbox.removeProcessed({rejected.eventId});
+          AppLog.instance.record(
+            'cloud.sync',
+            '跳过被服务端拒绝的事件 ${rejected.eventType} '
+            '(${rejected.entityId})：${error.response?.data}',
+            level: AppLogLevel.warning,
+          );
+          remaining = [
+            for (final event in remaining)
+              if (event.eventId != rejected.eventId) event,
+          ];
+          continue;
+        }
+        final accepted =
+            (result['acceptedEventIds'] as List?)
+                ?.map((value) => value.toString())
+                .toSet() ??
+            const <String>{};
+        await outbox.removeProcessed(accepted);
+        uploaded.addAll(
+          remaining.where((event) => accepted.contains(event.eventId)),
+        );
+        completedEvents += accepted.length;
+        break;
+      }
     }
     // Do not advance the pull cursor from a push response. Pull must start at
     // the previous cursor so remote-device events are not skipped; only a
@@ -334,6 +363,29 @@ final class SyncPhase1Service {
         }),
       )
       .length;
+
+  /// 从服务端的拒绝响应里解析出「哪一条事件不合法」。
+  ///
+  /// worker 在 `sync_event_payload_invalid` 时会把 `eventType` / `eventId` /
+  /// `entityId` 一并返回；拿到就可以精准隔离那条事件。其它 400（请求级
+  /// 问题）或没带 eventId 的响应返回 null，交给调用方按普通错误处理。
+  ({String eventId, String eventType, String entityId})? _rejectingEvent(
+    DioException error,
+  ) {
+    final response = error.response;
+    if (response?.statusCode != 400) return null;
+    final data = response?.data;
+    if (data is! Map || data['error'] != 'sync_event_payload_invalid') {
+      return null;
+    }
+    final eventId = data['eventId']?.toString() ?? '';
+    if (eventId.isEmpty) return null;
+    return (
+      eventId: eventId,
+      eventType: data['eventType']?.toString() ?? '',
+      entityId: data['entityId']?.toString() ?? '',
+    );
+  }
 
   Future<SyncReport?> sync() async {
     if (!api.isLoggedIn) return null;

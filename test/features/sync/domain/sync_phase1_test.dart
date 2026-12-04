@@ -240,6 +240,42 @@ void main() {
   );
 
   test(
+    'server-rejected event is quarantined and the rest of its batch still uploads',
+    () async {
+      final api = _RejectingCloudApi(rejectEntityId: 'bad_setting');
+      final outbox = SyncOutboxRepository(
+        preferences: SharedPreferences.getInstance,
+      );
+      final service = SyncPhase1Service(api: api, outbox: outbox);
+
+      // 一条会被服务端判为 payload 非法的事件，夹在两条正常事件中间。
+      await service.enqueue(
+        eventType: 'favorite.add',
+        entityId: 'tx:tx:song_1',
+        payload: const {'playlistId': 'favorites'},
+      );
+      await service.enqueue(
+        eventType: 'setting.set',
+        entityId: 'bad_setting',
+        payload: const {'value': 'x'},
+      );
+      await service.enqueue(
+        eventType: 'favorite.add',
+        entityId: 'tx:tx:song_2',
+        payload: const {'playlistId': 'favorites'},
+      );
+
+      final report = await service.pushLocalEventsOnly();
+
+      // 坏事件被摘掉，两条正常事件照常落库，队列清空。
+      expect(api.pushedEntityIds, containsAll(['tx:tx:song_1', 'tx:tx:song_2']));
+      expect(api.pushedEntityIds, isNot(contains('bad_setting')));
+      expect(report?.counts, {'收藏': 2});
+      expect(await outbox.load(), isEmpty);
+    },
+  );
+
+  test(
     'first login with cloud favorites replaces local favorites and skips upload',
     () async {
       final local = _song('local-1', 'Local Song');
@@ -576,6 +612,60 @@ final class _PushOnlyCloudApi extends CloudApiClient {
     pullCalls++;
     return const {'events': [], 'hasMore': false, 'cursor': 0};
   }
+}
+
+/// 模拟服务端对某条 entityId 的事件返回 400 sync_event_payload_invalid，
+/// 其余事件正常接收。用来验证客户端会隔离坏事件、重发同批剩余正常事件。
+final class _RejectingCloudApi extends CloudApiClient {
+  _RejectingCloudApi({required this.rejectEntityId});
+
+  final String rejectEntityId;
+  final pushedEntityIds = <String>[];
+
+  @override
+  bool get isLoggedIn => true;
+
+  @override
+  String? get accountId => 'acct_1';
+
+  @override
+  String? get username => 'user';
+
+  @override
+  Future<Map<String, dynamic>> pushSyncEvents({
+    required String deviceId,
+    required List<Map<String, dynamic>> events,
+  }) async {
+    for (final event in events) {
+      final entityId = event['entityId']?.toString() ?? '';
+      if (entityId == rejectEntityId) {
+        throw DioException(
+          requestOptions: RequestOptions(path: '/api/sync/push'),
+          response: Response(
+            requestOptions: RequestOptions(path: '/api/sync/push'),
+            statusCode: 400,
+            data: {
+              'error': 'sync_event_payload_invalid',
+              'eventType': event['eventType'],
+              'eventId': event['eventId'],
+              'entityId': entityId,
+            },
+          ),
+        );
+      }
+    }
+    pushedEntityIds.addAll(events.map((event) => event['entityId'].toString()));
+    return {
+      'acceptedEventIds': [for (final event in events) event['eventId']],
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> fetchSyncAccountStatus() async => const {};
+
+  @override
+  Future<Map<String, dynamic>> pullSyncEvents({required int cursor}) async =>
+      const {'events': [], 'hasMore': false, 'cursor': 0};
 }
 
 // 自定义源同步回归：启用状态是设备本地偏好，同步不改变它。

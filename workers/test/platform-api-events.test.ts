@@ -35,7 +35,13 @@ describe('platform api event payloads', () => {
     expect(validSyncEventPayload('custom_source.upsert', { source: { id: 's' } })).toBe(true);
     expect(validSyncEventPayload('custom_source.upsert', {})).toBe(false);
     expect(validSyncEventPayload('setting.set', { value: 'on' })).toBe(true);
-    // setting.set 的单值上限仍是 4096。
-    expect(validSyncEventPayload('setting.set', { value: 'x'.repeat(4097) })).toBe(false);
+  });
+
+  it('allows large structured settings but still caps the value size', () => {
+    // 榜单布局导入多家平台后会到 6~9 KB，旧的 4096 上限会把整批 push 打回 400，
+    // 造成同步永久卡死。64 KiB 内必须放行。
+    expect(validSyncEventPayload('setting.set', { value: 'x'.repeat(9000) })).toBe(true);
+    expect(validSyncEventPayload('setting.set', { value: 'x'.repeat(64 * 1024) })).toBe(true);
+    expect(validSyncEventPayload('setting.set', { value: 'x'.repeat(64 * 1024 + 1) })).toBe(false);
   });
 });

@@ -42,10 +42,15 @@ String _dioDiagnostics(Object error) {
   final requestId = data is Map
       ? data['requestId']?.toString()
       : response?.headers.value('x-request-id');
+  // 服务端拒绝某条事件时会带上它的类型与 id，拼进日志才不用靠猜定位。
+  final rejectedEvent = data is Map && data['error'] == 'sync_event_payload_invalid'
+      ? 'eventType=${data['eventType']} entityId=${data['entityId']} eventId=${data['eventId']}'
+      : null;
   final parts = <String>[
     'HTTP ${response?.statusCode ?? '-'}',
     'path=${error.requestOptions.path}',
     if (serverError != null && serverError.isNotEmpty) 'error=$serverError',
+    if (rejectedEvent != null) rejectedEvent,
     if (requestId != null && requestId.isNotEmpty) 'requestId=$requestId',
     if (response == null) 'type=${error.type.name}',
   ];

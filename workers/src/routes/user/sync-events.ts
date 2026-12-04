@@ -15,6 +15,12 @@ function validId(value: unknown, max = 128): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= max;
 }
 
+// 单个设置值的上限。原来是 4096，但结构化设置（榜单布局 leaderboard_layout_v1
+// 会随导入平台的榜单数量线性增长，导入几家后能到 6~9 KB）一超限，整批 push
+// 就被 400 拒绝，且客户端每轮重试都失败——同步彻底卡死。D1 单行上限 2 MB、
+// KV 单值上限 25 MB，64 KiB 对单个设置值仍然很宽裕，又足以容纳任何合理布局。
+const MAX_SETTING_VALUE_CHARS = 64 * 1024;
+
 export function validSyncEventPayload(
   type: string,
   payload: Record<string, unknown>,
@@ -31,7 +37,7 @@ export function validSyncEventPayload(
     case 'rating.set':
       return Number.isInteger(Number(payload.rating)) && Number(payload.rating) >= 0 && Number(payload.rating) <= 5;
     case 'setting.set':
-      return typeof payload.value === 'string' && payload.value.length <= 4096;
+      return typeof payload.value === 'string' && payload.value.length <= MAX_SETTING_VALUE_CHARS;
     case 'custom_source.upsert':
       return !!payload.source && typeof payload.source === 'object' && !Array.isArray(payload.source);
     case 'platform_api.upsert':
