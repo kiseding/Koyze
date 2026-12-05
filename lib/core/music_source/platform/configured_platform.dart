@@ -15,6 +15,7 @@ import 'platform_api_http.dart';
 import 'platform_api_json.dart';
 import 'platform_artwork.dart';
 import 'platform_playlist_import.dart';
+import 'qrc_decoder.dart';
 
 /// 一次（可能多步的）调用结果：链头、链尾与实际响应。
 ///
@@ -309,10 +310,15 @@ class ConfiguredPlatform extends MusicPlatform {
         translation = '';
       } else {
         final payload = _decodePayload(data, call);
-        main = _textOf(_mappedPayload(payload, mapping, 'lyric'), call);
+        main = _textOf(
+          _mappedPayload(payload, mapping, 'lyric'),
+          call,
+          decode: mapping.decodeFor('lyric'),
+        );
         translation = _textOf(
           _mappedPayload(payload, mapping, 'translation'),
           call,
+          decode: mapping.decodeFor('translation'),
         );
       }
       if (main.isEmpty && translation.isEmpty) return null;
@@ -342,10 +348,15 @@ class ConfiguredPlatform extends MusicPlatform {
         text = _lrcFromLines(data, mapping.lyricLines!);
       } else {
         final payload = _decodePayload(data, call);
-        final lyric = _textOf(_mappedPayload(payload, mapping, 'lyric'), call);
+        final lyric = _textOf(
+          _mappedPayload(payload, mapping, 'lyric'),
+          call,
+          decode: mapping.decodeFor('lyric'),
+        );
         final translation = _textOf(
           _mappedPayload(payload, mapping, 'translation'),
           call,
+          decode: mapping.decodeFor('translation'),
         );
         text = [
           if (lyric.isNotEmpty) lyric,
@@ -929,12 +940,25 @@ class ConfiguredPlatform extends MusicPlatform {
     return value;
   }
 
-  /// 文本响应按配置解码（目前只有 Base64）。
-  static String _textOf(Object? data, PlatformApiCall call) {
+  /// 文本响应按配置解码。
+  ///
+  /// [decode] 是该字段自己的解码方式（`response.decode`），没有时用接口级
+  /// 的 `decode`。同一份歌词响应里主歌词常常是密文、翻译是 Base64，所以
+  /// 两者必须分开决定。
+  static String _textOf(
+    Object? data,
+    PlatformApiCall call, {
+    PlatformApiTextDecode? decode,
+  }) {
     var text = data is String ? data.trim() : '';
     if (text.isEmpty) return '';
-    if (call.textDecode == PlatformApiTextDecode.base64) {
-      text = decodePlatformApiBase64(text)?.trim() ?? '';
+    switch (decode ?? call.textDecode) {
+      case PlatformApiTextDecode.none:
+        break;
+      case PlatformApiTextDecode.base64:
+        text = decodePlatformApiBase64(text)?.trim() ?? '';
+      case PlatformApiTextDecode.qrc:
+        text = applyQrcTextDecode(text).trim();
     }
     return text;
   }

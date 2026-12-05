@@ -2716,10 +2716,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           // 面板四边都离屏了，圆角必须四个角都给：只倒上角会让底部两条
           // 直边悬在页面之上，看起来像被切掉了一截。
           builder: (context, scrollController) => GlassSurface(
-            style: AppGlassStyle.regular,
+            // 和其它底部弹窗同一套材质：sheet 档的模糊半径（25）才是「弹层」
+            // 该有的浓度。这里原来用的是 regular（8，卡片/图标级别），压在
+            // 已经虚化过的封面上几乎看不出变化，读起来就是「弹窗没做虚化」。
+            style: AppGlassStyle.sheet,
             borderRadius: BorderRadius.circular(koyzeSheetRadius),
             // 播放器内的队列面板同样压在封面上，保留实时模糊。
             blurBehind: true,
+            emphasized: true,
+            // 弹层是独立路由，不能复用下层播放器的采样键：grouped 采样拿到
+            // 的是播放器那一层拍的背景，面板位置和它对不上，模糊就会整个
+            // 失效。这里让面板自己采一次。
+            shareBackdrop: false,
+            boxShadow: const <BoxShadow>[],
             child: Material(
               color: Colors.transparent,
               child: _PlaybackQueueSheet(

@@ -1,7 +1,7 @@
 name: koyze
 description: Koyze - 一个免费的音乐查找助手
 publish_to: 'none'
-version: 7.0.3+567
+version: 7.0.4+568
 
 homepage: https://github.com/kiseding/koyze
 repository: https://github.com/kiseding/koyze
@@ -64,6 +64,9 @@ dependencies:
   encrypt: ^5.0.3
   pointycastle: ^3.9.1
   charset: ^2.0.1
+  # 纯 Dart 的 zlib 解压：平台配置里 decode: qrc 要把逐字歌词密文解压成文本，
+  # 这条链路在 Web 上也要能跑，所以不能直接用 dart:io 的 ZLibDecoder。
+  archive: ^4.7.1
   # iOS home widget and live activity
   home_widget: ^0.6.0
   flutter_app_group_directory: ^1.1.0

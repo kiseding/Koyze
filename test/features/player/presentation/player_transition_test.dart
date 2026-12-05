@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -186,5 +188,20 @@ void main() {
 
     edgeDragActive = false;
     expect(tester.takeException(), isNull);
+  });
+
+  test('播放队列面板用弹层档模糊，并单独采样背景', () {
+    final source = File(
+      'lib/features/player/presentation/player_screen.dart',
+    ).readAsStringSync();
+    final start = source.indexOf('void _showPlaylist(BuildContext context)');
+    expect(start, greaterThan(0));
+    final end = source.indexOf('void _', start + 10);
+    final block = source.substring(start, end < 0 ? source.length : end);
+
+    expect(block, contains('style: AppGlassStyle.sheet'));
+    expect(block, contains('blurBehind: true'));
+    expect(block, contains('shareBackdrop: false'));
+    expect(block, isNot(contains('style: AppGlassStyle.regular')));
   });
 }

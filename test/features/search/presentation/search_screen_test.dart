@@ -33,6 +33,26 @@ void main() {
     expect(source, contains('physics: const ClampingScrollPhysics()'));
   });
 
+  test('副标题不再是可点击的第二个跳转入口', () {
+    final source = File(
+      'lib/features/search/presentation/search_screen.dart',
+    ).readAsStringSync();
+
+    expect(source, isNot(contains('onArtistTap')));
+    expect(source, isNot(contains('_openArtist(')));
+  });
+
+  test('正文画到屏幕下缘，安全区高度只作为尾部留白', () {
+    final source = File(
+      'lib/features/search/presentation/search_screen.dart',
+    ).readAsStringSync();
+
+    expect(source, contains('bottom: false'));
+    expect(source, contains('12 + _bottomInset'));
+    expect(source, contains('bottom: _bottomInset'));
+    expect(source, contains('16 + _bottomInset'));
+  });
+
   testWidgets(
     'live QQ search shows actual suggestions and submits a selection',
     (tester) async {

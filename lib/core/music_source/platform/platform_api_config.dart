@@ -78,10 +78,14 @@ enum PlatformApiResponseType {
 
 /// 文本响应在解析前要不要先解码。
 ///
-/// 有些接口把 LRC 放进 Base64 字段里（网易的部分镜像、自建曲库都会这么干）。
-/// 只做 Base64 这一种：它没有密钥、没有算法选择，解码结果是确定的；再往上
-/// 就该归平台代码了。
-enum PlatformApiTextDecode { none, base64 }
+/// 有些接口把歌词放进编码/加密过的字段里：
+///
+/// * [base64]：最常见的「Base64 包一层 LRC」，解码结果是确定的；
+/// * [qrc]：逐字歌词以十六进制密文下发（非标准 3DES + zlib + `QrcInfos`
+///   外壳），由运行时按格式解开，解不开就原样返回。
+///
+/// 两者都不带参数、不做算法选择，所以适合写进配置；再往上就该归平台代码了。
+enum PlatformApiTextDecode { none, base64, qrc }
 
 /// 签名算法。只收标准摘要，不收"某家自己发明的拼接规则"。
 enum PlatformApiSignAlgorithm {
@@ -197,6 +201,7 @@ class PlatformApiResponseMap {
     this.artworkTemplate,
     this.lyricLines,
     this.failure,
+    this.decodes = const {},
     this.notes = const [],
   });
 
@@ -224,6 +229,17 @@ class PlatformApiResponseMap {
   /// 和「成功但没数据」分开——否则调用方只会看到一个空列表。
   final PlatformApiFailure? failure;
 
+  /// 单个字段的解码方式，覆盖接口级的 `decode`。
+  ///
+  /// 同一份响应里主歌词是密文、翻译是 Base64 很常见（逐字歌词接口就是），
+  /// 所以解码要能按字段分别声明：`"decode": {"lyric": "qrc",
+  /// "translation": "base64"}`。没写的字段沿用接口级 `decode`。
+  final Map<String, PlatformApiTextDecode> decodes;
+
+  /// 字段 [key] 该用哪种解码；没有单独声明时返回 null，由调用方回落到
+  /// 接口级 `decode`。
+  PlatformApiTextDecode? decodeFor(String key) => decodes[key];
+
   /// 解析时必须注意的特殊处理。
   final List<String> notes;
 
@@ -234,6 +250,8 @@ class PlatformApiResponseMap {
     if (artworkTemplate != null) 'artworkTemplate': artworkTemplate,
     if (lyricLines != null) 'lyricLines': lyricLines!.toJson(),
     if (failure != null) 'failure': failure!.toJson(),
+    if (decodes.isNotEmpty)
+      'decode': {for (final e in decodes.entries) e.key: e.value.name},
     if (notes.isNotEmpty) 'notes': notes,
   };
 }

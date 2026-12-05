@@ -285,7 +285,7 @@ void main() {
       source: 'tx',
       platform: 'tx',
     );
-    await _mountHomeSearch(
+    final router = await _mountHomeSearch(
       tester,
       load: (query, source, page) async {
         searches.add((query, source));
@@ -301,7 +301,15 @@ void main() {
     expect(find.text('My Song'), findsOneWidget);
     expect(tester.testTextInput.isVisible, isTrue);
 
-    await tester.tap(find.text('My Artist'));
+    // 副标题已不再是可点击入口（见 search_screen_test 的源码护栏）。
+    // 其它详情入口会先收起键盘；这里手工模拟同一状态，再验证返回后搜索态保留。
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    unawaited(
+      router.push(
+        '/artist?name=My%20Artist&platform=tx&source=tx',
+      ),
+    );
     await tester.pumpAndSettle();
     final artist = find.byType(ArtistDetailScreen);
     expect(artist, findsOneWidget);

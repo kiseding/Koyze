@@ -254,7 +254,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
       ),
       body: SafeArea(
+        // 底部不裁：正文一直画到屏幕下缘，最后一格下方由各滚动视图自己
+        // 补 [_bottomInset]。用 SafeArea 截断会在底栏位置留下一条什么都
+        // 画不到的空白带，上下滑到底时都看得见。
         top: false,
+        bottom: false,
         child: Builder(
           builder: (context) => _buildMainContent(
             searchState,
@@ -588,6 +592,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
+  /// 系统手势区（home indicator）的高度。
+  ///
+  /// 正文画到屏幕下缘，这一截只作为滚动内容的尾部留白，避免最后一格被
+  /// 手势条压住；它不再从身体区域里被整段裁掉。
+  double get _bottomInset => MediaQuery.paddingOf(context).bottom;
+
   Widget _buildMainContent(
     SearchState searchState,
     List<String> searchHistory, {
@@ -634,7 +644,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     Widget? suggestions,
   }) {
     Widget belowControls(Widget child) {
-      final padding = EdgeInsets.only(top: topInset);
+      final padding = EdgeInsets.only(top: topInset, bottom: _bottomInset);
       if (suggestions == null) return Padding(padding: padding, child: child);
       // 矮屏弹出键盘时，联想词和提示一起滚动，避免联想词把结果区撑溢出。
       return ListView(
@@ -806,7 +816,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             ),
           ),
-        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        SliverToBoxAdapter(child: SizedBox(height: 12 + _bottomInset)),
       ],
     );
   }
@@ -872,7 +882,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             );
           },
         ),
-        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        SliverToBoxAdapter(child: SizedBox(height: 12 + _bottomInset)),
       ],
     );
   }
@@ -941,7 +951,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             );
           },
         ),
-        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        SliverToBoxAdapter(child: SizedBox(height: 12 + _bottomInset)),
       ],
     );
   }
@@ -962,7 +972,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return KeyedSubtree(
         key: const ValueKey('search-playlists-loading'),
         child: Padding(
-          padding: EdgeInsets.only(top: topInset),
+          padding: EdgeInsets.only(top: topInset, bottom: _bottomInset),
           child: const _SearchSkeleton(rows: 5),
         ),
       );
@@ -971,7 +981,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return KeyedSubtree(
         key: const ValueKey('search-playlists-empty'),
         child: Padding(
-          padding: EdgeInsets.only(top: topInset),
+          padding: EdgeInsets.only(top: topInset, bottom: _bottomInset),
           child: _SearchStatePanel(
             icon: Icons.queue_music_rounded,
             title: S.of(context).searchEmptyTitle(searchState.query),
@@ -1026,7 +1036,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             ),
           ),
-        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        SliverToBoxAdapter(child: SizedBox(height: 12 + _bottomInset)),
       ],
     );
   }
@@ -1177,7 +1187,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ),
                 ),
               ),
-            const SliverToBoxAdapter(child: SizedBox(height: 12)),
+            SliverToBoxAdapter(child: SizedBox(height: 12 + _bottomInset)),
           ],
         );
       },
@@ -1240,7 +1250,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         isFavorite: false,
         showFavorite: false,
         onTap: play,
-        onArtistTap: () => _openArtist(local.singer, local, sourceId: 'local'),
         onMore: () => _showSongMenu(local, localMatches),
       );
     }
@@ -1276,19 +1285,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             letterSpacing: -0.1,
           ),
         ),
-        subtitle: InkWell(
-          onTap: () => _openArtist(local.singer, local, sourceId: 'local'),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Text(
-              local.singer,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: AppColors.secondaryText(context),
-                fontSize: 12,
-                height: 1.3,
-              ),
+        // 歌手名只是行内信息，不再是第二个跳转入口：结果行的点击已经
+        // 是「播放这首」，副标题再抢一次点击只会让人误触。
+        subtitle: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Text(
+            local.singer,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: AppColors.secondaryText(context),
+              fontSize: 12,
+              height: 1.3,
             ),
           ),
         ),
@@ -1351,7 +1359,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         isFavorite: isFavoriteMusic(item, favoriteSongs),
         showFavorite: !isSonglist,
         onTap: open,
-        onArtistTap: () => _openArtist(item.singer, item),
         onMore: menu,
       );
     }
@@ -1400,19 +1407,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   height: 1.3,
                 ),
               )
-            : InkWell(
-                onTap: () => _openArtist(item.singer, item),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text(
-                    '${item.singer}${item.album.isNotEmpty ? ' · ${item.album}' : ''}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppColors.secondaryText(context),
-                      fontSize: 12,
-                      height: 1.3,
-                    ),
+            : Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text(
+                  '${item.singer}${item.album.isNotEmpty ? ' · ${item.album}' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.secondaryText(context),
+                    fontSize: 12,
+                    height: 1.3,
                   ),
                 ),
               ),
@@ -1469,22 +1473,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
   }
 
-  void _openArtist(String rawArtists, MusicItem song, {String? sourceId}) {
-    final artists = splitArtistNames(rawArtists);
-    if (artists.isEmpty) return;
-    if (widget.fromHomeSearchBar) _searchFocus.unfocus();
-    context.push(
-      Uri(
-        path: '/artist',
-        queryParameters: {
-          'name': artists.first,
-          'platform': song.platform,
-          'source': sourceId ?? ref.read(searchStateProvider).sourceId,
-        },
-      ).toString(),
-    );
-  }
-
   Widget _buildHistory(
     List<String> searchHistory,
     double topInset,
@@ -1497,7 +1485,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       //
       // 横向内边距挪进下面那一层 Padding：`topInset` 是标题栏的高度，
       // 必须整段让出来（含左右），否则首行会横穿到栏左缘的返回键下面。
-      padding: EdgeInsets.fromLTRB(0, topInset + 4, 0, 16),
+      padding: EdgeInsets.fromLTRB(0, topInset + 4, 0, 16 + _bottomInset),
       children: [
         ?suggestions,
         Padding(
@@ -2055,7 +2043,6 @@ class _CompactResultTile extends StatelessWidget {
     required this.isFavorite,
     required this.showFavorite,
     required this.onTap,
-    required this.onArtistTap,
     required this.onMore,
   });
 
@@ -2065,7 +2052,6 @@ class _CompactResultTile extends StatelessWidget {
   final bool isFavorite;
   final bool showFavorite;
   final VoidCallback onTap;
-  final VoidCallback onArtistTap;
   final VoidCallback? onMore;
 
   @override
@@ -2115,25 +2101,11 @@ class _CompactResultTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  if (!isSonglist)
-                    InkWell(
-                      onTap: onArtistTap,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.secondaryText(context),
-                            fontSize: 11,
-                            height: 1.2,
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    Text(
+                  // 副标题不再单独做跳转：整行点击就是播放，行内再套一层
+                  // 可点区域会把点击分成两个含义。
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text(
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -2143,6 +2115,7 @@ class _CompactResultTile extends StatelessWidget {
                         height: 1.2,
                       ),
                     ),
+                  ),
                 ],
               ),
             ),

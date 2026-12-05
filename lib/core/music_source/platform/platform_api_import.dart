@@ -851,13 +851,7 @@ PlatformApiCall _parseCall(
 
   final decodeRaw =
       _optionalString(raw, 'decode')?.trim().toLowerCase() ?? 'none';
-  final textDecode = switch (decodeRaw) {
-    'none' || '' => PlatformApiTextDecode.none,
-    'base64' => PlatformApiTextDecode.base64,
-    _ => throw PlatformApiImportException(
-      '接口「$path」的 decode「$decodeRaw」不支持，只能是 base64。',
-    ),
-  };
+  final textDecode = _parseTextDecode(decodeRaw, '$path · decode');
   if (raw['signPath'] != null) {
     throw PlatformApiImportException('接口「$path」不支持 signPath，请使用通用 sign 配置。');
   }
@@ -925,12 +919,12 @@ PlatformApiCall _parseCall(
   // decode 作用在「一个文本值」上：整体文本响应，或映射出来的单个字段。
   // JSON 响应里只有用 response.fields.lyric 指明了唯一文本字段时才允许
   // base64；列表接口与逐行数组没有唯一的文本位置，仍然拒绝。
-  if (textDecode == PlatformApiTextDecode.base64 &&
+  if (textDecode != PlatformApiTextDecode.none &&
       responseType == PlatformApiResponseType.json &&
       response?.fields['lyric'] == null) {
     throw PlatformApiImportException(
-      '接口「$path」是 JSON 响应，decode: base64 需要把歌词文本路径写在 '
-      'response.fields.lyric 里（例如 {"fields": {"lyric": "content"}}）。',
+      '接口「$path」是 JSON 响应，decode: ${textDecode.name} 需要把歌词文本路径'
+      '写在 response.fields.lyric 里（例如 {"fields": {"lyric": "content"}}）。',
     );
   }
 
@@ -954,6 +948,17 @@ PlatformApiCall _parseCall(
     notes: _stringList(raw['notes'], '$path.notes'),
   );
 }
+
+/// 解码方式：`none` / `base64` / `qrc`。
+PlatformApiTextDecode _parseTextDecode(String raw, String field) =>
+    switch (raw.trim().toLowerCase()) {
+      'none' || '' => PlatformApiTextDecode.none,
+      'base64' => PlatformApiTextDecode.base64,
+      'qrc' => PlatformApiTextDecode.qrc,
+      _ => throw PlatformApiImportException(
+        '$field 不支持，只能是 base64 或 qrc。',
+      ),
+    };
 
 PlatformApiSign? _parseSign(Object? raw, String field) {
   if (raw == null) return null;
@@ -1143,8 +1148,44 @@ PlatformApiResponseMap _parseResponseMap(Object raw, String callId) {
     artworkTemplate: artworkTemplate.isEmpty ? null : artworkTemplate,
     lyricLines: _parseLyricLines(map['lyricLines'], callId),
     failure: _parseFailure(map['failure'], callId),
+    decodes: _parseFieldDecodes(map['decode'], fields, callId),
     notes: _stringList(map['notes'], '接口「$callId」的 response.notes'),
   );
+}
+
+/// 按字段声明的解码：`{"lyric": "qrc", "translation": "base64"}`。
+Map<String, PlatformApiTextDecode> _parseFieldDecodes(
+  Object? raw,
+  Map<String, String> fields,
+  String callId,
+) {
+  if (raw == null) return const {};
+  if (raw is! Map) {
+    throw PlatformApiImportException(
+      '接口「$callId」的 response.decode 必须是对象，例如 {"lyric": "qrc"}。',
+    );
+  }
+  final result = <String, PlatformApiTextDecode>{};
+  for (final entry in raw.entries) {
+    final key = '${entry.key}';
+    if (!fields.containsKey(key)) {
+      throw PlatformApiImportException(
+        '接口「$callId」的 response.decode 里的「$key」不在 response.fields 中。',
+      );
+    }
+    final value = entry.value;
+    if (value is! String) {
+      throw PlatformApiImportException(
+        '接口「$callId」的 response.decode「$key」必须是字符串。',
+      );
+    }
+    final decode = _parseTextDecode(
+      value,
+      '接口「$callId」的 response.decode「$key」',
+    );
+    if (decode != PlatformApiTextDecode.none) result[key] = decode;
+  }
+  return result;
 }
 
 /// 业务失败判定。
