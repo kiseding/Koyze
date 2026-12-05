@@ -3676,6 +3676,36 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get platformApiConfirmTitle => 'Confirm platform import';
+
+  @override
+  String platformApiConfirmBody(int count) {
+    return 'About to import $count platforms. Make sure your source scripts support them. Unchecked platforms will be skipped.';
+  }
+
+  @override
+  String get platformApiConfirmAll => 'Select all';
+
+  @override
+  String get platformApiConfirmNone => 'Select none';
+
+  @override
+  String platformApiConfirmSelected(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String platformApiConfirmAction(int count) {
+    return 'Import $count';
+  }
+
+  @override
+  String get platformApiConfirmReplaces => 'Replaces the current config';
+
+  @override
+  String get platformApiConfirmEmpty => 'Select at least one platform.';
+
+  @override
   String platformApiImportReplaced(Object name) {
     return 'Replaced $name\'s requests';
   }

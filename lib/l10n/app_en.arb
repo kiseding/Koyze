@@ -1937,6 +1937,14 @@
     }
   },
   "platformApiImportUpdated": "Updated {name}",
+  "platformApiConfirmTitle": "Confirm platform import",
+  "platformApiConfirmBody": "About to import {count} platforms. Make sure your source scripts support them. Unchecked platforms will be skipped.",
+  "platformApiConfirmAll": "Select all",
+  "platformApiConfirmNone": "Select none",
+  "platformApiConfirmSelected": "{count} selected",
+  "platformApiConfirmAction": "Import {count}",
+  "platformApiConfirmReplaces": "Replaces the current config",
+  "platformApiConfirmEmpty": "Select at least one platform.",
   "platformApiImportReplaced": "Replaced {name}'s requests",
   "platformApiReplace": "Swap API",
   "platformApiReplaceAction": "Replace",
@@ -1962,6 +1970,27 @@
     "placeholders": {
       "name": {
         "type": "String"
+      }
+    }
+  },
+  "@platformApiConfirmBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@platformApiConfirmSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@platformApiConfirmAction": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },

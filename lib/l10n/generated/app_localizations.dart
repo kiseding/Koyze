@@ -6644,6 +6644,54 @@ abstract class AppLocalizations {
   /// **'Updated {name}'**
   String platformApiImportUpdated(String name);
 
+  /// No description provided for @platformApiConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm platform import'**
+  String get platformApiConfirmTitle;
+
+  /// No description provided for @platformApiConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'About to import {count} platforms. Make sure your source scripts support them. Unchecked platforms will be skipped.'**
+  String platformApiConfirmBody(int count);
+
+  /// No description provided for @platformApiConfirmAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get platformApiConfirmAll;
+
+  /// No description provided for @platformApiConfirmNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Select none'**
+  String get platformApiConfirmNone;
+
+  /// No description provided for @platformApiConfirmSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String platformApiConfirmSelected(int count);
+
+  /// No description provided for @platformApiConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Import {count}'**
+  String platformApiConfirmAction(int count);
+
+  /// No description provided for @platformApiConfirmReplaces.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaces the current config'**
+  String get platformApiConfirmReplaces;
+
+  /// No description provided for @platformApiConfirmEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least one platform.'**
+  String get platformApiConfirmEmpty;
+
   /// No description provided for @platformApiImportReplaced.
   ///
   /// In en, this message translates to:

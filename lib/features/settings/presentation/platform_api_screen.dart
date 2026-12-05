@@ -74,12 +74,204 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     );
   }
 
+  /// 解析 + 校验，失败时弹提示并返回 null。
+  ///
+  /// 与落盘拆成两步，是为了让「链接导入」在解析失败（比如换 API 时贴了别家
+  /// 的配置）时能把输入框留在原地——用户不用重新打开弹窗、重新粘一遍链接。
+  List<PlatformApi>? _parseForImport(String json, String? expectedPlatformId) {
+    final s = S.of(context);
+    try {
+      final parsed = parsePlatformApisForImport(json);
+      requireMatchingPlatform(parsed, expectedPlatformId);
+      return parsed;
+    } catch (error) {
+      showAppNotification(
+        s.platformApiImportFailed(_reasonOf(error)),
+        type: AppNotificationType.error,
+      );
+      return null;
+    }
+  }
+
+  /// 一份配置可以只带一个平台，也可以带一包平台。
+  ///
+  /// 落盘前一律先过 [_confirmPlatforms]：把这份配置里的平台列出来给用户勾选，
+  /// 不勾选的平台不导入。单平台配置（以及「换 API」）也走这一步——它同样
+  /// 需要用户看清即将装进来的是哪个平台。
+  Future<PlatformApiInstallBundle?> _installWithConfirm(
+    String json, {
+    required String source,
+    String origin = '',
+    String? expectedPlatformId,
+  }) async {
+    final parsed = _parseForImport(json, expectedPlatformId);
+    if (parsed == null) return null;
+    return _commitImport(
+      json,
+      parsed,
+      source: source,
+      origin: origin,
+      expectedPlatformId: expectedPlatformId,
+    );
+  }
+
+  /// 勾选 + 落盘。解析已经由 [_parseForImport] 做过。
+  Future<PlatformApiInstallBundle?> _commitImport(
+    String json,
+    List<PlatformApi> parsed, {
+    required String source,
+    String origin = '',
+    String? expectedPlatformId,
+  }) async {
+    // 「换 API」只有目标平台一个，不弹勾选——入口本身已经把范围说到那一
+    // 个平台了，再让用户勾一次只是重复确认。
+    final Set<String>? selected;
+    if (expectedPlatformId != null) {
+      selected = {parsed.single.platformId};
+    } else {
+      if (!mounted) return null;
+      selected = await _confirmPlatforms(parsed);
+      if (selected == null || selected.isEmpty) return null;
+    }
+    if (!mounted) return null;
+    return _install(
+      json,
+      source: source,
+      origin: origin,
+      expectedPlatformId: expectedPlatformId,
+      platformIds: selected,
+    );
+  }
+
+  /// 导入前的居中确认弹窗：逐平台勾选，默认全选。
+  ///
+  /// 返回 null 表示用户取消；否则返回勾选的平台 id 集合。平台已经在
+  /// 导入表里时额外标注「将替换现有配置」，避免用户以为会多装一份。
+  Future<Set<String>?> _confirmPlatforms(List<PlatformApi> apis) {
+    final s = S.of(context);
+    final known = {for (final item in ImportedPlatformRegistry.platforms) item.id};
+    final picked = <String>{for (final api in apis) api.platformId};
+    late StateSetter setDialogState;
+
+    return showKoyzeDialog<Set<String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setState) {
+          setDialogState = setState;
+          final count = picked.length;
+          return KoyzeDialog(
+            backgroundColor: AppColors.dialogBg(dialogContext),
+            title: Text(
+              s.platformApiConfirmTitle,
+              style: TextStyle(color: AppColors.onScaffold(dialogContext)),
+            ),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420, maxHeight: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.platformApiConfirmBody(apis.length),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: AppColors.mutedText(dialogContext),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: count == apis.length
+                            ? null
+                            : () => setDialogState(
+                                () => picked.addAll(apis.map((e) => e.platformId)),
+                              ),
+                        child: Text(s.platformApiConfirmAll),
+                      ),
+                      TextButton(
+                        onPressed: count == 0
+                            ? null
+                            : () => setDialogState(picked.clear),
+                        child: Text(s.platformApiConfirmNone),
+                      ),
+                      const Spacer(),
+                      Text(
+                        s.platformApiConfirmSelected(count),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.mutedText(dialogContext),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final api in apis)
+                            _ImportPlatformTile(
+                              api: api,
+                              checked: picked.contains(api.platformId),
+                              replaces: known.contains(api.platformId),
+                              onChanged: (value) => setDialogState(() {
+                                if (value) {
+                                  picked.add(api.platformId);
+                                } else {
+                                  picked.remove(api.platformId);
+                                }
+                              }),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (count == 0) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      s.platformApiConfirmEmpty,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(dialogContext).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(
+                  s.cancel,
+                  style: TextStyle(color: AppColors.mutedText(dialogContext)),
+                ),
+              ),
+              TextButton(
+                onPressed: count == 0
+                    ? null
+                    : () => Navigator.pop(dialogContext, Set.of(picked)),
+                child: Text(
+                  s.platformApiConfirmAction(count),
+                  style: TextStyle(color: AppColors.accentOf(dialogContext)),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   /// 一份配置可以只带一个平台，也可以带一包平台。
   Future<PlatformApiInstallBundle> _install(
     String json, {
     required String source,
     String origin = '',
     String? expectedPlatformId,
+    Set<String>? platformIds,
   }) {
     return installPlatformApisJson(
       json,
@@ -87,6 +279,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
       source: source,
       origin: origin,
       expectedPlatformId: expectedPlatformId,
+      platformIds: platformIds,
     );
   }
 
@@ -332,13 +525,13 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
       if (result == null || result.files.isEmpty) return;
       final file = result.files.single;
       final json = await _readJsonFile(file);
-      final outcome = await _install(
+      final outcome = await _installWithConfirm(
         json,
         source: 'file',
         origin: file.name,
         expectedPlatformId: expectedPlatformId,
       );
-      if (!mounted) return;
+      if (!mounted || outcome == null) return;
       _afterInstall(outcome);
     } catch (error) {
       if (!mounted) return;
@@ -407,16 +600,26 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
                     .read(platformApiImportSourceProvider)
                     .fetch(url);
                 if (!dialogContext.mounted || !mounted) return;
-                final outcome = await _install(
+                // 先解析校验，再关输入框：配置不对（比如换 API 时贴了别家
+                // 的平台）时输入框留在原地，用户改一下就能重试。
+                final parsed = _parseForImport(json, expectedPlatformId);
+                if (!dialogContext.mounted) return;
+                if (parsed == null) {
+                  setDialogState(() => loading = false);
+                  return;
+                }
+                // 校验通过才关链接输入框、再弹确认窗：两层弹窗叠在一起，用
+                // 户既看不清勾选列表，取消之后也分不清回到了哪里。
+                focus.unfocus();
+                Navigator.pop(dialogContext);
+                final outcome = await _commitImport(
                   json,
+                  parsed,
                   source: 'link',
                   origin: uri.host,
                   expectedPlatformId: expectedPlatformId,
                 );
-                if (!dialogContext.mounted || !mounted) return;
-                if (ModalRoute.of(dialogContext)?.isCurrent != true) return;
-                focus.unfocus();
-                Navigator.pop(dialogContext);
+                if (!mounted || outcome == null) return;
                 _afterInstall(outcome);
               } catch (error) {
                 if (!dialogContext.mounted) return;
@@ -643,6 +846,75 @@ String _chainSummary(PlatformApiCall call) {
     step = step.then;
   }
   return steps.join('  →  ');
+}
+
+/// 导入确认弹窗里的一个平台：勾选框 + 名称 + 接口数量。
+///
+/// 名称优先用短名（搜索来源里显示的那个），副标题补全名和接口数——用户
+/// 要确认的正是「这个平台装进去之后搜索来源里会叫什么」。
+class _ImportPlatformTile extends StatelessWidget {
+  const _ImportPlatformTile({
+    required this.api,
+    required this.checked,
+    required this.replaces,
+    required this.onChanged,
+  });
+
+  final PlatformApi api;
+  final bool checked;
+  final bool replaces;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final title = api.shortName.isEmpty ? api.name : api.shortName;
+    final subtitle = [
+      if (title != api.name) api.name,
+      s.platformApiCallsCount(api.calls.length),
+    ].join(' · ');
+    return CheckboxListTile(
+      value: checked,
+      onChanged: (value) => onChanged(value ?? false),
+      dense: true,
+      controlAffinity: ListTileControlAffinity.leading,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+      title: Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: checked
+              ? AppColors.onScaffold(context)
+              : AppColors.mutedText(context),
+        ),
+      ),
+      subtitle: Row(
+        children: [
+          Flexible(
+            child: Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppColors.mutedText(context),
+              ),
+            ),
+          ),
+          if (replaces) ...[
+            const SizedBox(width: 6),
+            Text(
+              s.platformApiConfirmReplaces,
+              style: const TextStyle(fontSize: 11, color: AppColors.warning),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class _PlatformChips extends StatelessWidget {

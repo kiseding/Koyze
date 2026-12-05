@@ -258,5 +258,40 @@ void main() {
       );
       expect(persisted.map((item) => item.id), ids);
     });
+
+    test('勾选后只导入被勾选的平台', () async {
+      final bundle = await installPlatformApisJson(
+        _bundleJson([_platform('alpha'), _platform('beta')]),
+        importedStore: importedStore,
+        source: 'file',
+        platformIds: {'beta'},
+      );
+
+      expect(bundle.count, 1);
+      expect(bundle.platformIds, ['beta']);
+      expect(
+        ImportedPlatformRegistry.platforms.map((item) => item.id),
+        ['beta'],
+      );
+    });
+
+    test('一个都不勾选时直接拒绝，不落盘', () async {
+      await expectLater(
+        installPlatformApisJson(
+          _bundleJson([_platform('alpha'), _platform('beta')]),
+          importedStore: importedStore,
+          source: 'file',
+          platformIds: const <String>{},
+        ),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('没有勾选'),
+          ),
+        ),
+      );
+      expect(ImportedPlatformRegistry.platforms, isEmpty);
+    });
   });
 }

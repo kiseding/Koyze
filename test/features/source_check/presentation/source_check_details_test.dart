@@ -144,13 +144,14 @@ void main() {
     await tester.tap(find.text('?'));
     await tester.pumpAndSettle();
 
-    // 标题与总体结论（卡片上也有同一句摘要，这里只看弹窗内）
-    final dialog = find.byType(SourceCheckDetailsDialog);
-    expect(dialog, findsOneWidget);
+    // 标题与总体结论（卡片上也有同一句摘要，这里只看弹层内）
+    final sheet = find.byType(SourceCheckDetailsPanel);
+    expect(sheet, findsOneWidget);
     expect(find.text('检测详情'), findsOneWidget);
+    // 音源名做副标题，跟着大标题走。
     expect(find.text('测试音源'), findsOneWidget);
     expect(
-      find.descendant(of: dialog, matching: find.textContaining('1/2 个平台可用')),
+      find.descendant(of: sheet, matching: find.textContaining('1/2 个平台可用')),
       findsOneWidget,
     );
 

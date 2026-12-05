@@ -744,6 +744,7 @@ Rect _fullLyricPlayButtonRect(
 
 class _RouteArtworkMorphOverlay extends StatelessWidget {
   const _RouteArtworkMorphOverlay({
+    super.key,
     required this.rect,
     required this.progress,
     required this.closing,
@@ -932,16 +933,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
     _seeking = false;
     playerRouteProgress.addListener(_syncStaggerProgress);
+    // 已展开时才挂载（例如从迷你栏二次进入）也直接给终态。
+    _syncStaggerProgress();
     // 首帧（很可能是 Hero 测量的 offstage 帧）拿不到 layer，下面会重试到
     // 真正绘出来为止；抓不到就退回实时正文，不会把页面留白。
     WidgetsBinding.instance.addPostFrameCallback((_) => _requestSnapshot());
   }
 
-  /// 交错淡入平时跟路由进度走；抓到快照之前固定在“完全展开”终态，
-  /// 否则快照里 app bar / 控件是透明的，展开时会凭空冒出来。
+  /// 交错淡入的进度：打开阶段固定终态，只有关闭时跟着收拢进度走。
+  ///
+  /// 以前抓到快照后无条件跟随路由进度。抓图总要晚一两帧，那时正文已经
+  /// 全亮铺开了，把 [_staggerProgress] 从 1 改成 0.1 会让标题、歌名、控件
+  /// 瞬间消失再重新淡入一次——叠加位图接管，观感就是「打开动画播了两遍」。
   void _syncStaggerProgress() {
-    if (!_snapshotReady || !mounted) return;
-    _staggerProgress.value = playerRouteProgress.value.clamp(0.0, 1.0);
+    if (!mounted) return;
+    final progress = playerRouteProgress.value.clamp(0.0, 1.0);
+    final closing =
+        progress < 1 &&
+        (playerRouteDismissLocked ||
+            _draggingDown ||
+            _collapsing ||
+            _settleController.isAnimating ||
+            edgeDragActive);
+    _staggerProgress.value = closing ? progress : 1.0;
   }
 
   void _requestSnapshot() {
@@ -1070,9 +1084,35 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         _settleController.isAnimating ||
         edgeDragActive;
     if (unstable) return;
-    _artworkRect = _rectOf(_artworkKey);
+    // 封面矩形只在「封面页当前可见」时记录。
+    //
+    // 封面挂在 PageView 的第一页上：切到歌词页之后，这一页被 PageView
+    // 平移到屏幕左侧（x ≈ -屏宽），它的 global 坐标跟着变负。若此刻记账，
+    // 关闭时飞行封面就以那个负 left 为终点——松手一拖，封面直接飞到屏幕
+    // 左边之外。首次下滑最容易撞上：打开时如果是歌词入口，或中途滑过页，
+    // 记录往往就发生在封面页已经偏出的那一帧。
+    if (_currentPage == 0) {
+      final rect = _rectOf(_artworkKey);
+      if (_isSaneArtworkRect(rect)) _artworkRect = rect;
+    }
     _controlsPlayRect = _rectOf(_controlsPlayKey);
     _lyricPlayRect = _rectOf(_lyricPlayKey);
+  }
+
+  /// 记录到的封面矩形是否可信：必须在屏内、且是正方形。
+  ///
+  /// PageView 的过渡帧、分屏 resize 中途都可能给出偏移过的坐标。宁可退回
+  /// [_fullArtworkRect] 的估算值（它和真实布局用同一个 [_portraitArtworkSide]），
+  /// 也不能拿一个屏幕外的矩形当转场终点。
+  bool _isSaneArtworkRect(Rect? rect) {
+    if (rect == null || rect.isEmpty) return false;
+    if ((rect.width - rect.height).abs() > 1.0) return false;
+    final size = MediaQuery.sizeOf(context);
+    if (rect.left < -1 || rect.top < -1) return false;
+    if (rect.right > size.width + 1 || rect.bottom > size.height + 1) {
+      return false;
+    }
+    return true;
   }
 
   Rect? _rectOf(GlobalKey key) {
@@ -1324,9 +1364,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           final miniArtworkRect = usesSideNavigation
               ? _miniArtworkRect(miniRect)
               : miniBar.artworkRect;
+          // 记录值再校验一次：旋屏/分屏之后旧的屏幕坐标就失效了，此时退回
+          // 按当前尺寸估算的矩形，避免封面从屏幕外起飞或落到屏幕外。
+          final measuredArtwork = _artworkRect;
           final fullArtworkRect =
-              _artworkRect ??
-              _fullArtworkRect(context, screenW: screenW, screenH: screenH);
+              measuredArtwork != null && _isSaneArtworkRect(measuredArtwork)
+              ? measuredArtwork
+              : _fullArtworkRect(context, screenW: screenW, screenH: screenH);
           final artworkMorphRect = Rect.lerp(
             miniArtworkRect,
             fullArtworkRect,
@@ -1478,7 +1522,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           } else {
             liveOpacity = chromeFade * contentOpacity;
           }
-          final snapshotOpacity = closing ? chromeFade : contentOpacity;
+          // 位图透明度。
+          //
+          // 打开时必须是 1：位图接管的那一刻，实时正文正被压到 1%（见
+          // [_hiddenLiveOpacity]），位图若还跟着 contentOpacity（0.5 之后才
+          // 浮现）就是 0，整页——包括封面虚化背景——瞬间消失，只剩飞行封面
+          // 在放大，到半程正文再淡回来。实测观感就是「打开动画走了两遍」。
+          // 位图里本来就是终态内容，直接顶替即可；大封面因为抓图时是隐藏
+          // 状态，由外层飞行封面盖住，两者几何一致。
+          //
+          // 关闭时位图跟 chromeFade 一起淡，和其它路径保持同一套收尾。
+          final snapshotOpacity = closing ? chromeFade : 1.0;
           return Stack(
             key: _morphStackKey,
             fit: StackFit.expand,
@@ -1565,6 +1619,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 ),
               if (_currentPage == 0 || landscape)
                 _RouteArtworkMorphOverlay(
+                  // 转场里的飞行封面。测试用它量矩形：这个矩形一旦和正文
+                  // 封面不一致，打开/关闭就会「闪一下」或飞出屏幕。
+                  key: const ValueKey('full-player-flight-artwork'),
                   rect: artworkMorphRect,
                   progress: progress,
                   closing: closing,

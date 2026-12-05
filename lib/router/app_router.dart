@@ -395,32 +395,26 @@ final appRouter = GoRouter(
         ),
       ),
     ),
+    // AI 三个页面都有输入框和可滚动的聊天/列表内容。这里刻意不用
+    // fullWidthSwipe：整页手势会把「按住一拖」判成右滑返回，输入框里
+    // 选字或轻点一下都能把页面关掉。回到和其它二级页一致的左缘手势。
     GoRoute(
       path: '/ai-assistant',
       parentNavigatorKey: rootNavigatorKey,
-      pageBuilder: (context, state) => expandablePage(
-        state.pageKey,
-        const AiAssistantScreen(),
-        fullWidthSwipe: true,
-      ),
+      pageBuilder: (context, state) =>
+          expandablePage(state.pageKey, const AiAssistantScreen()),
     ),
     GoRoute(
       path: '/ai-schedules',
       parentNavigatorKey: rootNavigatorKey,
-      pageBuilder: (context, state) => expandablePage(
-        state.pageKey,
-        const AiSchedulesScreen(),
-        fullWidthSwipe: true,
-      ),
+      pageBuilder: (context, state) =>
+          expandablePage(state.pageKey, const AiSchedulesScreen()),
     ),
     GoRoute(
       path: '/ai-settings',
       parentNavigatorKey: rootNavigatorKey,
-      pageBuilder: (context, state) => expandablePage(
-        state.pageKey,
-        const AiSettingsScreen(),
-        fullWidthSwipe: true,
-      ),
+      pageBuilder: (context, state) =>
+          expandablePage(state.pageKey, const AiSettingsScreen()),
     ),
     GoRoute(
       path: '/equalizer',

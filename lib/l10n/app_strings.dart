@@ -1308,6 +1308,19 @@ class S {
   String get platformApiImportBundleHint => en
       ? 'One file can bundle several platforms; they are imported together.'
       : '一份配置可以带多个平台，会一次全部导入。';
+
+  // 导入前的确认弹窗：逐平台勾选，默认全选。
+  String get platformApiConfirmTitle => _l10n.platformApiConfirmTitle;
+  String platformApiConfirmBody(int count) =>
+      _l10n.platformApiConfirmBody(count);
+  String get platformApiConfirmAll => _l10n.platformApiConfirmAll;
+  String get platformApiConfirmNone => _l10n.platformApiConfirmNone;
+  String platformApiConfirmSelected(int count) =>
+      _l10n.platformApiConfirmSelected(count);
+  String platformApiConfirmAction(int count) =>
+      _l10n.platformApiConfirmAction(count);
+  String get platformApiConfirmReplaces => _l10n.platformApiConfirmReplaces;
+  String get platformApiConfirmEmpty => _l10n.platformApiConfirmEmpty;
   String get platformApiReplace => _l10n.platformApiReplace;
   String get platformApiReplaceAction => _l10n.platformApiReplaceAction;
   String platformApiReplaceTitle(String name) =>

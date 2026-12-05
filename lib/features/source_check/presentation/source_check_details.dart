@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/koyze_modal.dart';
+import '../../../core/widgets/koyze_sheet.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/source_check_report.dart';
 
@@ -21,20 +21,44 @@ String formatSourceCheckTime(DateTime time) {
 ///
 /// 卡片上只有一句「2/4 个平台可用」，用户想知道到底哪一档慢了、报了什么错时，
 /// 从右侧的问号点进来。内容全部来自 [SourceCheckReport]，不发新请求。
+///
+/// 和「快捷功能设置」同一套弹层：底部升起、`KoyzeSheetTitle` 大标题 + 圆形
+/// 关闭键、内容超长时面板内滚动。检测明细本来就是一份可扫读的清单，用居中
+/// 对话框会把长列表压进一个小盒子，平台一多就得在盒子里再滚一次。
 Future<void> showSourceCheckDetails(
   BuildContext context, {
   required String sourceName,
   required SourceCheckReport report,
 }) {
-  return showKoyzeDialog<void>(
+  final maxHeight = koyzeSheetMaxHeight(context);
+  return showKoyzeSheet<void>(
     context: context,
-    builder: (context) =>
-        SourceCheckDetailsDialog(sourceName: sourceName, report: report),
+    isScrollControlled: true,
+    builder: (sheetContext) => ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          KoyzeSheetTitle(
+            title: S.of(sheetContext).sourceCheckDetails,
+            subtitle: sourceName,
+            onClose: () => Navigator.pop(sheetContext),
+            closeTooltip: S.of(sheetContext).close,
+          ),
+          Flexible(
+            child: SourceCheckDetailsPanel(
+              sourceName: sourceName,
+              report: report,
+            ),
+          ),
+        ],
+      ),
+    ),
   );
 }
 
-class SourceCheckDetailsDialog extends ConsumerWidget {
-  const SourceCheckDetailsDialog({
+class SourceCheckDetailsPanel extends ConsumerWidget {
+  const SourceCheckDetailsPanel({
     super.key,
     required this.sourceName,
     required this.report,
@@ -51,36 +75,31 @@ class SourceCheckDetailsDialog extends ConsumerWidget {
     // 平台名来自平台自己的配置：检测报告里只存 id，名字在这里查。
     String nameOf(String id) => ImportedPlatformRegistry.displayName(id) ?? id;
 
-    return KoyzeDialog(
-      icon: const Icon(Icons.fact_check_outlined),
-      title: Text(s.sourceCheckDetails),
-      content: Column(
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 2, 22, 22),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            sourceName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.onScaffold(context),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  s.sourceCheckSummary(
+                    report.okPlatformCount,
+                    platforms.length,
+                    formatSourceCheckTime(report.testedAt),
+                  ),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.onScaffold(context),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 2),
-          Text(
-            s.sourceCheckSummary(
-              report.okPlatformCount,
-              platforms.length,
-              formatSourceCheckTime(report.testedAt),
-            ),
-            style: TextStyle(
-              fontSize: 12,
-              color: AppColors.secondaryText(context),
-            ),
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Text(
             s.sourceCheckDetailsIntro,
             style: TextStyle(
@@ -89,15 +108,13 @@ class SourceCheckDetailsDialog extends ConsumerWidget {
               color: AppColors.mutedText(context),
             ),
           ),
-          if (platforms.isNotEmpty) const SizedBox(height: 12),
+          if (platforms.isNotEmpty) const SizedBox(height: 14),
           for (final platform in platforms)
             _platformCard(context, platform, nameOf),
           if (skipped.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(
-              s.sourceCheckSkipped(
-                skipped.map(nameOf).join(s.en ? ', ' : '、'),
-              ),
+              s.sourceCheckSkipped(skipped.map(nameOf).join(s.en ? ', ' : '、')),
               style: TextStyle(
                 fontSize: 11.5,
                 height: 1.45,
@@ -107,12 +124,6 @@ class SourceCheckDetailsDialog extends ConsumerWidget {
           ],
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(s.close),
-        ),
-      ],
     );
   }
 
@@ -262,7 +273,7 @@ class _VerdictPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
-    final tone = SourceCheckDetailsDialog._toneOf(verdict);
+    final tone = SourceCheckDetailsPanel._toneOf(verdict);
     final label = switch (verdict) {
       SourceCheckVerdict.ok => s.sourceCheckVerdictOk,
       SourceCheckVerdict.softFail => s.sourceCheckVerdictSoft,

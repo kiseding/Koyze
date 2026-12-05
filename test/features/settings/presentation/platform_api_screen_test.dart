@@ -71,11 +71,11 @@ void main() {
             ImportedPlatformStore(storage: () async => storage),
           ),
         ],
-        child: MaterialApp(
-          locale: const Locale('zh'),
+        child: const MaterialApp(
+          locale: Locale('zh'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const PlatformApiScreen(),
+          home: PlatformApiScreen(),
         ),
       ),
     );
@@ -133,11 +133,11 @@ void main() {
           ),
           platformApiImportSourceProvider.overrideWithValue(source),
         ],
-        child: MaterialApp(
-          locale: const Locale('zh'),
+        child: const MaterialApp(
+          locale: Locale('zh'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const PlatformApiScreen(),
+          home: PlatformApiScreen(),
         ),
       ),
     );
@@ -153,6 +153,11 @@ void main() {
       'https://example.com/kg.json',
     );
     await tester.tap(find.text('导入'));
+    await tester.pumpAndSettle();
+
+    // 落盘前先过确认弹窗：连只有一份配置也要让用户看清装进来的是谁。
+    expect(find.text('确认导入平台'), findsOneWidget);
+    await tester.tap(find.text('导入 1 个'));
     await tester.pumpAndSettle();
 
     expect(source.fetched, ['https://example.com/kg.json']);
@@ -228,11 +233,11 @@ void main() {
           ),
           platformApiImportSourceProvider.overrideWithValue(source),
         ],
-        child: MaterialApp(
-          locale: const Locale('zh'),
+        child: const MaterialApp(
+          locale: Locale('zh'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const PlatformApiScreen(),
+          home: PlatformApiScreen(),
         ),
       ),
     );
@@ -319,11 +324,11 @@ void main() {
           ),
           platformApiImportSourceProvider.overrideWithValue(source),
         ],
-        child: MaterialApp(
-          locale: const Locale('zh'),
+        child: const MaterialApp(
+          locale: Locale('zh'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const PlatformApiScreen(),
+          home: PlatformApiScreen(),
         ),
       ),
     );
@@ -382,4 +387,218 @@ void main() {
     expect(appBar.titleSpacing, 0);
     expect(find.text('平台接口'), findsOneWidget);
   });
+
+  testWidgets('导入多个平台时先弹确认弹窗，取消勾选的不导入', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
+    final source = _StubImportSource(
+      jsonEncode({
+        'platforms': [
+          _platformJson('migu', '咪咕音乐', '咪咕'),
+          _platformJson('ne', '网易云音乐', '网易'),
+          _platformJson('kuwo', '酷我音乐', '酷我'),
+        ],
+      }),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          importedPlatformStoreProvider.overrideWithValue(
+            ImportedPlatformStore(storage: () async => storage),
+          ),
+          platformApiImportSourceProvider.overrideWithValue(source),
+        ],
+        child: const MaterialApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PlatformApiScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('从链接导入'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextField),
+      'https://example.com/bundle.json',
+    );
+    await tester.tap(find.widgetWithText(TextButton, '导入'));
+    await tester.pumpAndSettle();
+
+    // 确认弹窗逐平台列出，默认全选。标题用短名（搜索来源里显示的那个），
+    // 全名落在副标题里。
+    expect(find.text('确认导入平台'), findsOneWidget);
+    expect(
+      find.text('即将导入以下 3 个平台，请确认你的音源脚本支持对应平台。取消勾选的平台不会导入。'),
+      findsOneWidget,
+    );
+    expect(find.text('已选 3 个'), findsOneWidget);
+    expect(find.text('导入 3 个'), findsOneWidget);
+    expect(find.widgetWithText(CheckboxListTile, '咪咕'), findsOneWidget);
+    expect(find.widgetWithText(CheckboxListTile, '网易'), findsOneWidget);
+    expect(find.widgetWithText(CheckboxListTile, '酷我'), findsOneWidget);
+    // 还没落盘。
+    expect(ImportedPlatformRegistry.platforms, isEmpty);
+
+    // 取消「网易」这一项，确认按钮跟着变成 2 个。
+    await tester.tap(find.widgetWithText(CheckboxListTile, '网易'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 2 个'), findsOneWidget);
+
+    await tester.tap(find.text('导入 2 个'));
+    await tester.pumpAndSettle();
+
+    expect(ImportedPlatformRegistry.contains('migu'), isTrue);
+    expect(ImportedPlatformRegistry.contains('kuwo'), isTrue);
+    expect(ImportedPlatformRegistry.contains('ne'), isFalse);
+  });
+
+  testWidgets('一个平台都不勾选时不能确认', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
+    final source = _StubImportSource(
+      jsonEncode({
+        'platforms': [
+          _platformJson('migu', '咪咕音乐', '咪咕'),
+          _platformJson('ne', '网易云音乐', '网易'),
+        ],
+      }),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          importedPlatformStoreProvider.overrideWithValue(
+            ImportedPlatformStore(storage: () async => storage),
+          ),
+          platformApiImportSourceProvider.overrideWithValue(source),
+        ],
+        child: const MaterialApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PlatformApiScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('从链接导入'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextField),
+      'https://example.com/bundle.json',
+    );
+    await tester.tap(find.widgetWithText(TextButton, '导入'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('全不选'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('已选 0 个'), findsOneWidget);
+    expect(find.text('至少勾选一个平台。'), findsOneWidget);
+    final confirm = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, '导入 0 个'),
+    );
+    expect(confirm.onPressed, isNull);
+    // 取消后什么都没落盘。
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(ImportedPlatformRegistry.platforms, isEmpty);
+    expect(find.text('从链接导入'), findsNothing);
+  });
+
+  testWidgets('确认弹窗标出会替换的已有平台，取消后不写盘', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
+    ImportedPlatformRegistry.upsert(
+      ImportedPlatform(
+        api: parsePlatformApiMap(_platformJson('migu', '咪咕音乐', '咪咕')),
+        importedAt: DateTime(2026, 1, 1),
+      ),
+    );
+    addTearDown(ImportedPlatformRegistry.clearForTesting);
+    final source = _StubImportSource(
+      jsonEncode({
+        'platforms': [
+          _platformJson('migu', '咪咕音乐（新）', '咪咕'),
+          _platformJson('ne', '网易云音乐', '网易'),
+        ],
+      }),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          importedPlatformStoreProvider.overrideWithValue(
+            ImportedPlatformStore(storage: () async => storage),
+          ),
+          platformApiImportSourceProvider.overrideWithValue(source),
+        ],
+        child: const MaterialApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PlatformApiScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('从链接导入'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextField),
+      'https://example.com/bundle.json',
+    );
+    await tester.tap(find.widgetWithText(TextButton, '导入'));
+    await tester.pumpAndSettle();
+
+    // 已存在的那家额外标一行「将替换现有配置」。
+    expect(find.text('将替换现有配置'), findsOneWidget);
+
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+
+    // 取消之后既没覆盖也没新增。
+    expect(ImportedPlatformRegistry.get('migu')!.api.name, '咪咕音乐');
+    expect(ImportedPlatformRegistry.contains('ne'), isFalse);
+    expect(find.text('从链接导入'), findsNothing);
+  });
 }
+
+/// 测试用的单平台配置。
+Map<String, Object?> _platformJson(String id, String name, String shortName) => {
+  'platform': id,
+  'name': name,
+  'shortName': shortName,
+  'baseUrl': 'https://api.example.com',
+  'calls': [
+    {
+      'id': 'search',
+      'label': '搜索',
+      'method': 'GET',
+      'url': '/search',
+      'query': {'q': '{keyword}'},
+      'response': {
+        'listPath': 'data.songs',
+        'fields': {'id': 'id', 'name': 'name'},
+      },
+    },
+  ],
+};

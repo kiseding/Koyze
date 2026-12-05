@@ -27,19 +27,39 @@ class PlatformApiInstallBundle {
   PlatformApiInstallResult get last => items.last;
 }
 
+/// 解析一份配置里带的平台，但不落盘。
+///
+/// 导入前要先把它们列给用户勾选，所以「读出有哪些平台」必须和「写入」
+/// 分开：解析阶段就报格式错误，用户不必先确认一遍再看到失败。
+List<PlatformApi> parsePlatformApisForImport(String rawJson) =>
+    parsePlatformApisJson(rawJson);
+
 /// 先校验整包，再一次落盘和发布。
+///
+/// [platformIds] 非空时只导入这些平台——导入确认弹窗里被取消勾选的
+/// 平台直接跳过，剩下的照常走批量落盘。
 Future<PlatformApiInstallBundle> installPlatformApisJson(
   String rawJson, {
   required ImportedPlatformStore importedStore,
   required String source,
   String origin = '',
   String? expectedPlatformId,
+  Set<String>? platformIds,
   DateTime? now,
 }) async {
   final apis = parsePlatformApisJson(rawJson);
   _requireMatchingPlatform(apis, expectedPlatformId);
+  final selected = platformIds == null
+      ? apis
+      : [
+          for (final api in apis)
+            if (platformIds.contains(api.platformId)) api,
+        ];
+  if (selected.isEmpty) {
+    throw const PlatformApiImportException('没有勾选任何平台，取消导入。');
+  }
   final outcomes = await importedStore.importBatch(
-    apis,
+    selected,
     source: source,
     origin: origin,
     now: now,
@@ -77,3 +97,12 @@ void _requireMatchingPlatform(List<PlatformApi> apis, String? expectedId) {
     '「换 API」仅接受「$target」的单平台配置，选中的配置包含「$names」。',
   );
 }
+
+/// 供「先确认再落盘」的调用方复用同一套校验。
+///
+/// 确认弹窗在解析之后、写入之前就要拒绝不匹配的配置——不然用户勾完一圈
+/// 平台，点确认才看到「换 API 不接受这份配置」。
+void requireMatchingPlatform(
+  List<PlatformApi> apis,
+  String? expectedPlatformId,
+) => _requireMatchingPlatform(apis, expectedPlatformId);

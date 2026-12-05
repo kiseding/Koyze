@@ -190,6 +190,158 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('打开时位图接管不把整页压暗再淡入', (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // 打开到 0.4 就停住：此时实时正文已被位图接管压到 1%，位图必须是全亮的。
+    playerRouteProgress.value = 0.4;
+    await tester.pumpWidget(harness());
+    for (var i = 0; i < 20; i++) {
+      await tester.pump();
+    }
+
+    final snapshot = tester
+        .widgetList<RawImage>(
+          find.descendant(
+            of: find.byType(PlayerScreen),
+            matching: find.byType(RawImage),
+          ),
+        )
+        .where((widget) => widget.image != null);
+    if (snapshot.isEmpty) return; // 测试环境抓不到 layer 时走实时正文，跳过
+    final opacity = tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byWidget(snapshot.first),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    expect(
+      opacity,
+      1.0,
+      reason: '位图接管时必须全亮；跟着 contentOpacity 会是 0，整页闪一下再淡回来',
+    );
+
+    // 交错淡入也不该在抓图后回退：标题/歌名要一直处在终态。
+    final stagger = find.ancestor(
+      of: find.text('测试歌曲名称'),
+      matching: find.byType(Opacity),
+    );
+    final staggerOpacities = tester
+        .widgetList<Opacity>(stagger)
+        .map((widget) => widget.opacity)
+        .toList();
+    expect(
+      staggerOpacities,
+      isNot(contains(0.0)),
+      reason: '打开阶段控件不能先消失再淡入',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('关到一半时位图与 chrome 一起淡出', (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    playerRouteProgress.value = 1.0;
+    await tester.pumpWidget(harness());
+    for (var i = 0; i < 8; i++) {
+      await tester.pump();
+    }
+
+    edgeDragActive = true;
+    playerRouteProgress.value = 0.5;
+    await tester.pump();
+    await tester.pump();
+
+    final opacities = find
+        .ancestor(of: find.text('测试歌曲名称'), matching: find.byType(Opacity))
+        .evaluate()
+        .map((element) => (element.widget as Opacity).opacity)
+        .toList();
+    expect(opacities, contains(0.0), reason: '关闭中正文应已淡出');
+    edgeDragActive = false;
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('首次下滑关闭时飞行封面全程留在屏幕内', (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    playerRouteProgress.value = 1.0;
+    await tester.pumpWidget(harness());
+    await settleSnapshot(tester);
+
+    // 先从左缘起手右滑（EdgeSwipeDismiss 也在监听横向手势），
+    // 再垂直往下拖：这是「首次下滑」最容易撞上 morph 记账错位的路径。
+    edgeDragActive = true;
+    await tester.pump();
+    edgeDragActive = false;
+    await tester.pump();
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PlayerScreen)),
+    );
+    for (var i = 0; i < 10; i++) {
+      await gesture.moveBy(const Offset(0, 36));
+      await tester.pump(const Duration(milliseconds: 16));
+
+      final flight = find.byKey(
+        const ValueKey('full-player-flight-artwork'),
+      );
+      if (flight.evaluate().isEmpty) continue;
+      final box = tester.renderObject<RenderBox>(flight);
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      expect(
+        rect.left,
+        greaterThanOrEqualTo(-1),
+        reason: '关闭过程中封面不能跑到屏幕左侧之外（rect=$rect）',
+      );
+      expect(
+        rect.right,
+        lessThanOrEqualTo(420 + 1),
+        reason: '关闭过程中封面不能跑到屏幕右侧之外（rect=$rect）',
+      );
+    }
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+  });
+
+  test('飞行封面终点不用屏幕外的记录值', () {
+    // `_recordMorphTargets` 只在封面页可见时记录 `_artworkKey`；切到歌词页
+    // 后 PageView 会把封面页平移到屏幕左侧，坐标变负。源码护栏：两条规则
+    // 都必须在，否则首次下滑关闭会让封面飞出屏幕左边。
+    final source = File(
+      'lib/features/player/presentation/player_screen.dart',
+    ).readAsStringSync();
+    final start = source.indexOf('void _recordMorphTargets()');
+    expect(start, greaterThan(0));
+    final end = source.indexOf('bool _isSaneArtworkRect', start);
+    final block = source.substring(start, end);
+    expect(
+      block,
+      contains('if (_currentPage == 0)'),
+      reason: '只在封面页记录封面矩形',
+    );
+    expect(
+      block,
+      contains('_isSaneArtworkRect'),
+      reason: '记录到的矩形必须过屏内与正方形校验',
+    );
+  });
+
   test('播放队列面板用弹层档模糊，并单独采样背景', () {
     final source = File(
       'lib/features/player/presentation/player_screen.dart',

@@ -3580,6 +3580,36 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get platformApiConfirmTitle => '确认导入平台';
+
+  @override
+  String platformApiConfirmBody(int count) {
+    return '即将导入以下 $count 个平台，请确认你的音源脚本支持对应平台。取消勾选的平台不会导入。';
+  }
+
+  @override
+  String get platformApiConfirmAll => '全选';
+
+  @override
+  String get platformApiConfirmNone => '全不选';
+
+  @override
+  String platformApiConfirmSelected(int count) {
+    return '已选 $count 个';
+  }
+
+  @override
+  String platformApiConfirmAction(int count) {
+    return '导入 $count 个';
+  }
+
+  @override
+  String get platformApiConfirmReplaces => '将替换现有配置';
+
+  @override
+  String get platformApiConfirmEmpty => '至少勾选一个平台。';
+
+  @override
   String platformApiImportReplaced(Object name) {
     return '已替换「$name」的接口配置';
   }
