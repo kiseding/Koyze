@@ -47,6 +47,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final topInset = media.padding.top > media.viewPadding.top
         ? media.padding.top
         : media.viewPadding.top;
+    // 底部不裁：正文一直画到屏幕下缘，最后一格下方由滚动视图自己补这段
+    // inset。用 SafeArea 截断会在 home indicator 位置留下一条空白带，滑到底
+    // 就很明显；空态是 Center，从整个屏幕算中心正好居中，不用补偿。
+    final bottomInset = media.padding.bottom;
     final summary = store.summary(_range);
     final heatmap = store.dailyPlayCounts(_range);
     final topSongs = store.topSongs(_range);
@@ -78,10 +82,15 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         children: [
           SafeArea(
             top: false,
+            bottom: false,
             child: store.entries.isEmpty
                 ? _buildEmpty(context)
                 : ListView(
-                    padding: koyzeAppBarContentPadding(context, extra: 16),
+                    padding: koyzeAppBarContentPadding(
+                      context,
+                      extra: 16,
+                      bottom: 24 + bottomInset,
+                    ),
                     children: [
                       _buildRangeSelector(),
                       const SizedBox(height: 14),
