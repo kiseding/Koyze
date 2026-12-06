@@ -199,7 +199,7 @@ class _ScheduleCardState extends ConsumerState<_ScheduleCard> {
                       const SizedBox(height: 3),
                       Text(
                         _repeatLabel(task, s),
-                        style: TextStyle(fontSize: 10.5, color: muted),
+                        style: TextStyle(fontSize: 11.5, color: muted),
                       ),
                     ],
                   ),

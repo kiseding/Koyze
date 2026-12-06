@@ -411,7 +411,7 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
         Text(
           label,
           style: TextStyle(
-            fontSize: 10,
+            fontSize: 11.5,
             color: AppColors.mutedText(context),
             letterSpacing: 0.06,
           ),
@@ -658,7 +658,7 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
           child: Text(
             S.of(context).retry,
             style: TextStyle(
-              fontSize: 10,
+              fontSize: 11.5,
               fontWeight: FontWeight.w600,
               color: AppColors.accentOf(context),
             ),

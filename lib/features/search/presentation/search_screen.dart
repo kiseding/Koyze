@@ -22,6 +22,7 @@ import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/favorite_button.dart';
 import 'package:animations/animations.dart';
 import '../../../core/motion/motion_tokens.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/koyze_sheet.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
@@ -2348,11 +2349,11 @@ class _SkeletonRow extends StatelessWidget {
         child: Row(
           children: [
             Container(
-              width: 46,
-              height: 46,
+              width: AppSong.coverExtent,
+              height: AppSong.coverExtent,
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(AppSong.coverRadius),
               ),
             ),
             const SizedBox(width: 16),

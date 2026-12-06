@@ -295,7 +295,7 @@ class SearchResultTabs extends StatelessWidget {
                                           ? accent
                                           : AppColors.mutedText(context))
                                       .withValues(alpha: 0.72),
-                              fontSize: 10,
+                              fontSize: 11.5,
                               height: 1.0,
                               fontWeight: FontWeight.w600,
                               fontFeatures: const [

@@ -243,12 +243,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       // 这里**不要**再给整个 ListView 套 RepaintBoundary：那是把整页
                       // 内容包成一个整屏高的超大图层，滚动时必然撑爆栅格缓存，等于
                       // 每帧全页重画。分层交给下面的卡片（一卡一层）。
-                      child: _SettingsScrollList(
-                        padding: EdgeInsets.only(
-                          top: topInset,
-                          bottom: bottomInset,
-                        ),
-                        children: [...sectionCards, const SizedBox(height: 40)],
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          // 宽窗双列：900pt 的单列里每行左边十几个字、右边一个小
+                          // 箭头，中间空一大段，从上往下扫十个分区很费眼。≥780
+                          // 拆两列，窄屏保持单列。
+                          final columns = constraints.maxWidth >= 780 ? 2 : 1;
+                          return _SettingsScrollList(
+                            columns: columns,
+                            padding: EdgeInsets.only(
+                              top: topInset,
+                              bottom: bottomInset,
+                            ),
+                            children: sectionCards,
+                            footer: const SizedBox(height: 40),
+                          );
+                        },
                       ),
                     );
                   },
@@ -1781,10 +1791,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 /// 换 cacheExtent 只重建这个 ListView 自己和它的 sliver，子 widget 还是同一个
 /// 对象，`Element.updateChild` 直接跳过，不会把已经建好的行重新 build 一遍。
 class _SettingsScrollList extends StatefulWidget {
-  const _SettingsScrollList({required this.children, required this.padding});
+  const _SettingsScrollList({
+    required this.children,
+    required this.padding,
+    this.columns = 1,
+    this.footer,
+  });
 
   final List<Widget> children;
   final EdgeInsetsGeometry padding;
+
+  /// 宽屏下的列数。1 保持原来的单列懒加载；2 把分区两两拼成一行。
+  final int columns;
+
+  /// 列表末尾的整宽补白（双列时不能参与拼行，否则会占掉半格）。
+  final Widget? footer;
 
   @override
   State<_SettingsScrollList> createState() => _SettingsScrollListState();
@@ -1819,15 +1840,51 @@ class _SettingsScrollListState extends State<_SettingsScrollList> {
         _startDelay?.cancel();
       }
     }
+    final columns = widget.columns;
+    final children = widget.children;
+    final cacheExtent = _cacheExtent == 0
+        ? null
+        : ScrollCacheExtent.pixels(_cacheExtent);
+    if (columns <= 1) {
+      return NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: ListView(
+          scrollCacheExtent: cacheExtent,
+          addRepaintBoundaries: false,
+          padding: widget.padding,
+          children: [...children, if (widget.footer != null) widget.footer!],
+        ),
+      );
+    }
+    // 双列：按行懒建，行高由较高的那张卡决定，另一张顶部对齐——和瀑布流
+    // 的观感一致，但行内不会互相拉伸出空白。
+    final rowCount = (children.length / columns).ceil();
+    final footer = widget.footer;
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
-      child: ListView(
-        scrollCacheExtent: _cacheExtent == 0
-            ? null
-            : ScrollCacheExtent.pixels(_cacheExtent),
+      child: ListView.builder(
+        scrollCacheExtent: cacheExtent,
         addRepaintBoundaries: false,
         padding: widget.padding,
-        children: widget.children,
+        itemCount: rowCount + (footer == null ? 0 : 1),
+        itemBuilder: (context, index) {
+          if (index >= rowCount) return footer!;
+          final start = index * columns;
+          final end = start + columns > children.length
+              ? children.length
+              : start + columns;
+          final row = children.sublist(start, end);
+          if (row.length == 1) return row.first;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < row.length; i++) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(child: row[i]),
+              ],
+            ],
+          );
+        },
       ),
     );
   }

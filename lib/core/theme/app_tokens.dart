@@ -17,6 +17,26 @@ abstract final class AppSpace {
   static const double cardRadius = 18.0;
 }
 
+/// 歌曲行的统一度量。
+///
+/// 全 App 一共有 4 种歌曲行（歌单详情、搜索结果、歌手详情、榜单卡），
+/// 封面从 40 到 48、行高从 64 到 80 各写各的，来回切页面时扫描节奏会变。
+/// 平铺行统一到「72 行高 + 44 封面 + 10 圆角」，卡片类（榜单）只在外面
+/// 再套一层卡壳，内部仍是这套度量。
+abstract final class AppSong {
+  /// 平铺列表的行高（分页列表的 `itemExtent`）。
+  static const double rowExtent = 72;
+
+  /// 行内封面边长。
+  static const double coverExtent = 44;
+
+  /// 行内封面圆角。
+  static const double coverRadius = 10;
+
+  /// 分割线的左边缩进：页面 gutter + 封面 + 间距。
+  static const double dividerIndent = AppSpace.pageHorizontal + coverExtent + 12;
+}
+
 /// 统一文字阶梯（Type Scale）。
 ///
 /// 收拢散落全项目相差 0.5pt 的手写字号，确保标题、分区、卡片、正文与说明

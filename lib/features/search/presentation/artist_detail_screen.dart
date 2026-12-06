@@ -532,16 +532,56 @@ class _ArtistSongRow extends ConsumerWidget {
                     ),
             ),
             const SizedBox(width: 12),
+            // 歌手页的歌曲行原来只有「序号 + 歌名 + 收藏」，没有封面也没有
+            // 副标题——同一首歌在歌单页有封面、在这里却是一行裸文字，切页面
+            // 时像换了个 App。补齐 44 封面与「歌手 · 专辑」副标题，落到和
+            // 平铺行同一套度量（AppSong）。
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppSong.coverRadius),
+              child: SizedBox(
+                width: AppSong.coverExtent,
+                height: AppSong.coverExtent,
+                child: song.artwork == null || song.artwork!.isEmpty
+                    ? const _ArtworkPlaceholder()
+                    : ArtworkImage(
+                        song.artwork!,
+                        width: AppSong.coverExtent,
+                        height: AppSong.coverExtent,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            const _ArtworkPlaceholder(),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                song.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: playing ? accent : AppColors.onScaffold(context),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    song.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: playing ? accent : AppColors.onScaffold(context),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    song.album.trim().isEmpty
+                        ? song.singer
+                        : '${song.singer} · ${song.album}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.mutedText(context),
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
               ),
             ),
             if (durationLabel != null) ...[

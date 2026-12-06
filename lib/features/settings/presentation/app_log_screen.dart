@@ -660,7 +660,7 @@ class _LogRow extends StatelessWidget {
                 _formatTime(entry.timestamp),
                 style: TextStyle(
                   fontFamily: 'monospace',
-                  fontSize: 10.5,
+                  fontSize: 11.5,
                   color: AppColors.mutedText(context),
                 ),
               ),
@@ -668,7 +668,7 @@ class _LogRow extends StatelessWidget {
               Text(
                 entry.category,
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                   color: color,
                 ),
@@ -697,7 +697,7 @@ class _LogRow extends StatelessWidget {
                     maxLines: 6,
                     style: TextStyle(
                       fontFamily: 'monospace',
-                      fontSize: 10.5,
+                      fontSize: 11.5,
                       height: 1.3,
                       color: AppColors.mutedText(context),
                     ),

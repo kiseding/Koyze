@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,8 @@ import '../../../core/widgets/frosted_tab_header.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 import '../../../core/widgets/sleep_timer_sheet.dart';
+import '../../download/presentation/download_provider.dart';
+import '../../player/presentation/player_provider.dart';
 import '../../settings/presentation/settings_provider.dart';
 import 'home_hero_card.dart';
 import 'home_quick_provider.dart';
@@ -579,6 +582,12 @@ class _QuickEntryCard extends ConsumerWidget {
     );
   }
 
+  /// 下载中任务数（只有下载入口的卡用得到，其它入口返回 0）。
+  int _activeDownloadCount(WidgetRef ref) {
+    if (!entry.route.contains('download')) return 0;
+    return ref.watch(downloadCountProvider);
+  }
+
   Widget _buildCardBody(BuildContext context, WidgetRef ref, Color color) {
     // The whole tile is tappable, so the trailing arrow only stole width from
     // the label — at 2 columns it was the reason "Local music" clipped.
@@ -611,15 +620,27 @@ class _QuickEntryCard extends ConsumerWidget {
         solidBehind: true,
         child: Row(
           children: [
-            Container(
-              width: iconExtent,
-              height: iconExtent,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(iconExtent * 0.29),
-                border: Border.all(color: color.withValues(alpha: 0.20)),
-              ),
-              child: Icon(entry.icon, color: color, size: iconExtent * 0.5),
+            // 图标块 + 可选的状态角标（下载任务进行中）。
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: iconExtent,
+                  height: iconExtent,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(iconExtent * 0.29),
+                    border: Border.all(color: color.withValues(alpha: 0.20)),
+                  ),
+                  child: Icon(entry.icon, color: color, size: iconExtent * 0.5),
+                ),
+                if (_activeDownloadCount(ref) case final count when count > 0)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: _StatusDot(count: count, color: color),
+                  ),
+              ],
             ),
             SizedBox(width: dense ? 9 : 10),
             Expanded(
@@ -645,17 +666,11 @@ class _QuickEntryCard extends ConsumerWidget {
                     // One line: the caption is short enough to sit under the
                     // title without wrapping; a second line only stretched the
                     // card taller against its neighbours.
-                    Text(
-                      S.of(context).quickSubtitle(entry.id),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.16,
-                        letterSpacing: 0,
-                        color: AppColors.secondaryText(context),
-                      ),
-                    ),
+                    //
+                    // 这一行不再是常量：睡眠定时开着就报倒计时、主题卡报当前
+                    // 模式、下载卡报进行中的任务数。八张结构一模一样的卡里，
+                    // 只有这几张会「说话」，扫一眼就能看出哪个功能是活的。
+                    _QuickStatusSubtitle(entry: entry),
                   ],
                 ],
               ),
@@ -714,4 +729,125 @@ class _QuickEditPenPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _QuickEditPenPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+/// 快捷卡副标题：默认是静态说明，状态类卡片改成实时状态。
+class _QuickStatusSubtitle extends ConsumerWidget {
+  const _QuickStatusSubtitle({required this.entry});
+
+  final HomeQuickFeature entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final style = TextStyle(
+      fontSize: 11.5,
+      height: 1.16,
+      letterSpacing: 0,
+      color: AppColors.secondaryText(context),
+    );
+    Widget text(String value) => Text(
+      value,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+
+    final s = S.of(context);
+    switch (entry.action) {
+      case HomeQuickAction.sleepTimer:
+        final state = ref.watch(sleepTimerProvider);
+        if (state is! SleepTimerIdle) {
+          return _SleepCountdown(state: state, style: style);
+        }
+      case HomeQuickAction.themeToggle:
+        final mode = ref.watch(themeModeProvider);
+        return text(switch (mode) {
+          ThemeMode.dark => s.darkMode,
+          ThemeMode.light => s.lightMode,
+          ThemeMode.system => s.followSystem,
+        });
+      case null:
+        if (entry.route.contains('download')) {
+          final count = ref.watch(downloadCountProvider);
+          if (count > 0) return text('${s.downloads} · $count');
+        }
+    }
+    return text(s.quickSubtitle(entry.id));
+  }
+}
+
+/// 睡眠定时的倒计时：30 秒刷新一次就够了（文案精确到分）。
+class _SleepCountdown extends StatefulWidget {
+  const _SleepCountdown({required this.state, required this.style});
+
+  final SleepTimerState state;
+  final TextStyle style;
+
+  @override
+  State<_SleepCountdown> createState() => _SleepCountdownState();
+}
+
+class _SleepCountdownState extends State<_SleepCountdown> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      sleepTimerSubtitle(
+        widget.state,
+        locale: Localizations.localeOf(context),
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: widget.style,
+    );
+  }
+}
+
+/// 图标右上角的小角标：一个实心圆点 + 数字。
+class _StatusDot extends StatelessWidget {
+  const _StatusDot({required this.count, required this.color});
+
+  final int count;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          width: 1.2,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        count > 9 ? '9+' : '$count',
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 9.5,
+          height: 1.0,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
 }

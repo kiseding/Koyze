@@ -340,7 +340,7 @@ class _CommentTile extends StatelessWidget {
                       const SizedBox(width: 2),
                       Text(
                         '${comment.likedCount}',
-                        style: TextStyle(fontSize: 10.5, color: secondary),
+                        style: TextStyle(fontSize: 11.5, color: secondary),
                       ),
                     ],
                   ],
@@ -368,7 +368,7 @@ class _CommentTile extends StatelessWidget {
                     child: Text(
                       comment.location!,
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: 11.5,
                         color: secondary.withValues(alpha: 0.6),
                       ),
                     ),

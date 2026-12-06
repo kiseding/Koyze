@@ -78,11 +78,24 @@ void main() {
     final full = File(
       'lib/features/player/presentation/player_screen.dart',
     ).readAsStringSync();
-    final fullEnd = full.substring(full.indexOf('onHorizontalDragEnd:'));
-    expect(
-      fullEnd.indexOf('finishScrubProvider'),
-      lessThan(fullEnd.indexOf('_seeking = false')),
+
+    // 拖动只写预览值（ValueNotifier），不再 setState 重建整个播放页：
+    // 以前每帧重排封面/歌词/频谱，掉帧之后拇指是一跳一跳追着手指走的。
+    expect(full, contains('final ValueNotifier<double> _seekPreview'));
+    final updateStart = full.indexOf('void _updateSeek(double value)');
+    expect(updateStart, greaterThan(0));
+    final updateBody = full.substring(
+      updateStart,
+      full.indexOf('Future<void> _finishSeek'),
     );
+    expect(updateBody, contains('_seekPreview.value = value'));
+    expect(updateBody, isNot(contains('setState')));
+
+    // 预览必须留在 scrub 事务结束之后才交还播放位置：抬手瞬间就复位会
+    // 让进度条先跳回旧位置、seek 回来再跳一次。
+    final finish = full.substring(full.indexOf('Future<void> _finishSeek'));
+    final finallyBlock = finish.substring(finish.indexOf('} finally {'));
+    expect(finallyBlock, contains('_seeking = false'));
   });
 
   test('completion uses only the native completed processing state', () {

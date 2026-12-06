@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -278,15 +279,38 @@ class _CurrentLyricLineState extends ConsumerState<_CurrentLyricLine>
   }
 }
 
+/// 进度条专用的横向拖动识别器：按下即抢占手势竞技场。
+///
+/// 进度条嵌在播放器的横向 [PageView] 里，两边都是
+/// [HorizontalDragGestureRecognizer]。用普通 [GestureDetector] 时，谁先判定
+/// 胜利取决于竞技场的仲裁时机，PageView 经常会在拖动中途把后续事件抢走——
+/// 表现就是拇指走两步停一下、只能「一段一段」地拖，还得靠点击来跳。
+///
+/// 这里在 pointer down 时直接 `resolve(accepted)`：进度条一旦被按住就是这条
+/// 手势的唯一所有者，IndexedPageView 立刻出局，之后每一帧 update 都送到这里。
+/// 代价是在进度条这条 45pt 的窄带上起手左右/上下滑不会再翻页或收起播放器，
+/// 对一个滑块来说这是正确取舍。
+class _ScrubDragRecognizer extends HorizontalDragGestureRecognizer {
+  _ScrubDragRecognizer({super.debugOwner});
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
+}
+
 class _PlayerProgress extends ConsumerWidget {
   final Duration duration;
   final bool seeking;
-  final double seekValue;
+
+  /// 手指按住时的预览比例。用 ValueListenable 而不是普通 double，是为了让
+  /// 拖动的每一帧只重建这一行，而不是整页。
+  final ValueListenable<double> seekPreview;
   final void Function(double value) onDragStart;
   final void Function(double value) onDragUpdate;
   final Future<void> Function(Duration total) onSeekEnd;
   final VoidCallback onSeekCancel;
-  final Future<void> Function(double value, Duration target) onTapSeek;
 
   /// 横屏把左右时间贴到行两端，和下面五个控件的外缘对齐。
   final bool pinTimesToEnds;
@@ -295,12 +319,11 @@ class _PlayerProgress extends ConsumerWidget {
   const _PlayerProgress({
     required this.duration,
     required this.seeking,
-    required this.seekValue,
+    required this.seekPreview,
     required this.onDragStart,
     required this.onDragUpdate,
     required this.onSeekEnd,
     required this.onSeekCancel,
-    required this.onTapSeek,
     this.pinTimesToEnds = false,
     this.horizontalInset = 16,
   });
@@ -311,11 +334,6 @@ class _PlayerProgress extends ConsumerWidget {
     final totalMs = duration.inMilliseconds > 0
         ? duration.inMilliseconds.toDouble()
         : 1.0;
-    final effectivePos = seeking
-        ? Duration(milliseconds: (seekValue * totalMs).round())
-        : position;
-    final ratio = (effectivePos.inMilliseconds / totalMs).clamp(0.0, 1.0);
-    final displayPos = effectivePos;
 
     Duration adjusted(Duration position, int deltaSeconds) {
       final milliseconds = (position.inMilliseconds + deltaSeconds * 1000)
@@ -345,84 +363,108 @@ class _PlayerProgress extends ConsumerWidget {
     return RepaintBoundary(
       child: Padding(
         padding: EdgeInsets.fromLTRB(horizontalInset, 0, horizontalInset, 13),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            timeLabel(_formatPlayerDuration(displayPos), leading: true),
-            const SizedBox(width: 8),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final width = constraints.maxWidth;
-                  // tap 与 drag 在手势竞技场里互斥：轻点只会走 onTapUp，
-                  // 拖过 slop 只会走 drag 回调。所以两条路各开各的事务，
-                  // 不会互相打断。
-                  //
-                  // 不要在这里加 `onTapDown` 去提前 begin：一旦手指划过
-                  // slop，drag 胜出会让 tap 判负并触发 `onTapCancel`，
-                  // 于是「begin → cancel → dragStart 再 begin」白跑一遍，
-                  // 前一个事务的 generation 已经作废，seek 反而更容易丢。
-                  double ratioAt(Offset local) =>
-                      (local.dx / width).clamp(0.0, 1.0);
-                  Duration targetAt(double v) =>
-                      Duration(milliseconds: (v * totalMs).round());
-                  final interactiveTrack = GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onHorizontalDragStart: (d) =>
-                        onDragStart(ratioAt(d.localPosition)),
-                    onHorizontalDragUpdate: (d) =>
-                        onDragUpdate(ratioAt(d.localPosition)),
-                    onHorizontalDragEnd: (_) {
-                      onSeekEnd(Duration(milliseconds: totalMs.round()));
-                    },
-                    onHorizontalDragCancel: onSeekCancel,
-                    onTapUp: (d) {
-                      final v = ratioAt(d.localPosition);
-                      onTapSeek(v, targetAt(v));
-                    },
-                    child: SizedBox(
-                      height: 45,
-                      child: Center(
-                        child: PlayerProgressBar(
-                          ratio: ratio,
-                          accentColor: AppColors.accentOf(context),
-                          trackColor: AppColors.cardBorder(context),
-                          seeking: seeking,
-                          animationDuration: motionDuration(
-                            context,
-                            const Duration(milliseconds: 150),
+        child: ValueListenableBuilder<double>(
+          valueListenable: seekPreview,
+          builder: (context, preview, _) {
+            final effectivePos = seeking
+                ? Duration(milliseconds: (preview * totalMs).round())
+                : position;
+            final ratio = (effectivePos.inMilliseconds / totalMs).clamp(
+              0.0,
+              1.0,
+            );
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                timeLabel(_formatPlayerDuration(effectivePos), leading: true),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth;
+                      // 轻点与拖动共用一条路径：按下即开始 scrub、抬起即提交。
+                      //
+                      // 这里必须用「按下就抢赢竞技场」的识别器。进度条嵌在
+                      // 播放器的横向 PageView 里，两边都是
+                      // HorizontalDragGestureRecognizer；用普通 GestureDetector
+                      // 时谁先判定胜利不确定，PageView 常在中途把后续事件抢
+                      // 走，拇指就变成走两下停一下、只能「一段一段」地拖。
+                      double ratioAt(Offset local) =>
+                          (local.dx / width).clamp(0.0, 1.0);
+                      final interactiveTrack = RawGestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        gestures: <Type, GestureRecognizerFactory>{
+                          _ScrubDragRecognizer:
+                              GestureRecognizerFactoryWithHandlers<
+                                _ScrubDragRecognizer
+                              >(
+                                () => _ScrubDragRecognizer(debugOwner: this),
+                                (recognizer) => recognizer
+                                  // 起点取按下那一帧：拇指一落下就落到指尖
+                                  // 下面，而不是等滑过 slop 才跳过去。
+                                  ..dragStartBehavior = DragStartBehavior.down
+                                  ..onStart = ((d) {
+                                    onDragStart(ratioAt(d.localPosition));
+                                  })
+                                  ..onUpdate = ((d) {
+                                    onDragUpdate(ratioAt(d.localPosition));
+                                  })
+                                  ..onEnd = ((_) {
+                                    onSeekEnd(
+                                      Duration(milliseconds: totalMs.round()),
+                                    );
+                                  })
+                                  ..onCancel = onSeekCancel,
+                              ),
+                        },
+                        child: SizedBox(
+                          height: 45,
+                          child: Center(
+                            child: PlayerProgressBar(
+                              ratio: ratio,
+                              accentColor: AppColors.accentOf(context),
+                              trackColor: AppColors.cardBorder(context),
+                              seeking: seeking,
+                              animationDuration: motionDuration(
+                                context,
+                                const Duration(milliseconds: 150),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  );
-                  return Semantics(
-                    label: S.of(context).playbackProgress,
-                    slider: true,
-                    enabled: duration > Duration.zero,
-                    value:
-                        '${_formatPlayerDuration(displayPos)} / ${_formatPlayerDuration(duration)}',
-                    increasedValue: _formatPlayerDuration(
-                      adjusted(displayPos, 10),
-                    ),
-                    decreasedValue: _formatPlayerDuration(
-                      adjusted(displayPos, -10),
-                    ),
-                    onIncrease: duration > Duration.zero
-                        ? () => ref.read(seekProvider)(adjusted(displayPos, 10))
-                        : null,
-                    onDecrease: duration > Duration.zero
-                        ? () =>
-                              ref.read(seekProvider)(adjusted(displayPos, -10))
-                        : null,
-                    child: ExcludeSemantics(child: interactiveTrack),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            timeLabel(_formatPlayerDuration(duration), leading: false),
-          ],
+                      );
+                      return Semantics(
+                        label: S.of(context).playbackProgress,
+                        slider: true,
+                        enabled: duration > Duration.zero,
+                        value:
+                            '${_formatPlayerDuration(effectivePos)} / ${_formatPlayerDuration(duration)}',
+                        increasedValue: _formatPlayerDuration(
+                          adjusted(effectivePos, 10),
+                        ),
+                        decreasedValue: _formatPlayerDuration(
+                          adjusted(effectivePos, -10),
+                        ),
+                        onIncrease: duration > Duration.zero
+                            ? () => ref.read(seekProvider)(
+                                adjusted(effectivePos, 10),
+                              )
+                            : null,
+                        onDecrease: duration > Duration.zero
+                            ? () => ref.read(seekProvider)(
+                                adjusted(effectivePos, -10),
+                              )
+                            : null,
+                        child: ExcludeSemantics(child: interactiveTrack),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                timeLabel(_formatPlayerDuration(duration), leading: false),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -876,7 +918,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   late PageController _pageController;
   int _currentPage = 0;
   late bool _seeking;
-  double _seekValue = 0; // 0..1 only while finger is down
+
+  /// 手指按住期间的预览比例（0..1）。
+  ///
+  /// 以前这里是 State 字段 + setState：拖动每一帧都重建整个播放页（封面、
+  /// 虚化背景、歌词树、频谱），一帧排不下就掉到十几帧，拇指看起来是「一跳
+  /// 一跳」地走在手指后面。改成 ValueNotifier，只有进度条那一行跟着重建。
+  final ValueNotifier<double> _seekPreview = ValueNotifier<double>(0);
   bool _wasPlayingBeforeSeek = false;
   late final ScrubSession _scrubSession;
   ScrubOperation? _dragOperation;
@@ -1175,6 +1223,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _dragOperation = null;
     playerRouteProgress.removeListener(_syncStaggerProgress);
     _staggerProgress.dispose();
+    _seekPreview.dispose();
     _routeSnapshot?.dispose();
     _scrubSession.dispose();
     _pageController.dispose();
@@ -1478,6 +1527,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             // 页码决定标题（正在播放/歌词）和返回箭头方向。漏了它，
             // 缓存正文在切到歌词页后仍是封面页那一份，标题和箭头不动。
             _currentPage,
+            // seek 态必须进签名：进度条要拿 `seeking` 才能进入预览模式。
+            // 漏了它，拖动时正文一直是缓存里那份 `seeking: false`，进度条
+            // 继续跟着真实播放位置走——手指在拖、条子自己往前爬，看起来
+            // 就是「拖不动，只能一段一段地拖或点」。
+            _seeking,
           );
           final body = bodySignature == _cachedBodySignature
               ? _cachedBody!
@@ -2136,16 +2190,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 child: _PlayerProgress(
                   duration: duration,
                   seeking: _seeking,
-                  seekValue: _seekValue,
+                  seekPreview: _seekPreview,
                   onDragStart: _beginSeek,
                   onDragUpdate: _updateSeek,
                   onSeekEnd: (total) => _finishSeek(
                     Duration(
-                      milliseconds: (_seekValue * total.inMilliseconds).round(),
+                      milliseconds: (_seekPreview.value * total.inMilliseconds)
+                          .round(),
                     ),
                   ),
                   onSeekCancel: _cancelSeek,
-                  onTapSeek: _tapSeek,
                   pinTimesToEnds: true,
                   horizontalInset: compact ? 16 : _portraitPlayerContentInset,
                 ),
@@ -2447,7 +2501,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 20, 16),
+          // 左右对称：原来是 24 / 20，翻到歌词页时整行相对封面页会横向
+          // 错 4pt，来回切页能看出轻微跳变。右侧那 4pt 当初是给歌名右侧
+          // 留的呼吸量，这里一并交给行内 padding，外观不变但栅格对齐了。
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -2566,21 +2623,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   void _beginSeek(double value) {
     if (_seekGestureActive) {
       // 已经在一次手势里：只更新比例，不重开事务。
-      setState(() => _seekValue = value);
+      _seekPreview.value = value;
       return;
     }
     final playing = ref.read(playbackStateProvider).value?.playing ?? false;
     _seekGestureActive = true;
+    _seekPreview.value = value;
     setState(() {
       _seeking = true;
       _wasPlayingBeforeSeek = playing;
-      _seekValue = value;
     });
     _dragOperation = _scrubSession.begin();
   }
 
+  /// 拖动的每一帧只写预览值，不 setState。
   void _updateSeek(double value) {
-    setState(() => _seekValue = value);
+    _seekPreview.value = value;
   }
 
   Future<void> _finishSeek(Duration target) async {
@@ -2634,12 +2692,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         setState(() {});
       }
     }
-  }
-
-  /// 点击：开一次事务再立刻提交，语义等同于「拖到那个位置就松手」。
-  Future<void> _tapSeek(double value, Duration target) async {
-    if (!_seekGestureActive) _beginSeek(value);
-    await _finishSeek(target);
   }
 
   Widget _buildControls(

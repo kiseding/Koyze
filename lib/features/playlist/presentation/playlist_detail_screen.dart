@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
+
+import 'package:audio_service/audio_service.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +17,7 @@ import '../../../core/pagination/page_range.dart';
 import '../../../core/platform/save_file_target.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/song_artwork.dart';
 import '../../../core/widgets/auto_text_input.dart';
@@ -25,6 +29,7 @@ import '../../../core/widgets/root_shell_layout.dart';
 import '../data/playlist_repository.dart';
 import '../domain/playlist.dart';
 import '../domain/m3u_playlist.dart';
+import 'playlist_hero_header.dart';
 import 'playlist_occurrence.dart';
 import 'playlist_provider.dart';
 import '../../download/presentation/download_provider.dart';
@@ -783,14 +788,29 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         Positioned.fill(
           child: ShellContentFrame(
             child: RepaintBoundary(
-              child: AdaptiveSongList.builder(
+              child: Column(
+                children: [
+                  // 视觉锚点页头（封面拼贴 + 标题/元信息 + 播放全部/随机），
+                  // 随滚动把自己收起。列表的 itemExtent 偏移体系不受影响。
+                  PlaylistHeroHeader(
+                    playlist: playlist,
+                    songs: songs,
+                    scrollController: _scrollController,
+                    topInset: topInset,
+                    enabled: !isSelectionMode,
+                    onPlayAll: () => _playSong(playerService, playlist, 0),
+                    onShuffle: () => _playShuffled(playerService, playlist),
+                  ),
+                  Expanded(
+                    child: AdaptiveSongList.builder(
               key: PageStorageKey('playlist-${playlist.id}-${range.pageIndex}'),
               controller: _scrollController,
-              itemExtent: 72,
-              landscapeItemExtent: 80,
+              itemExtent: AppSong.rowExtent,
+              landscapeItemExtent: AppSong.rowExtent + 8,
               itemCount: songs.length,
               padding: EdgeInsets.only(
-                top: topInset,
+                // 顶栏那一截已经由页头让出来了，这里只留页头下的呼吸量。
+                top: 8,
                 // 页码栏是悬浮控件，列表继续延伸到屏幕底部。
                 bottom:
                     bottomInset +
@@ -828,10 +848,12 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                           onChanged: (_) => _toggleFavoriteSelection(song),
                         )
                       : ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(
+                            AppSong.coverRadius,
+                          ),
                           child: SizedBox(
-                            width: 48,
-                            height: 48,
+                            width: AppSong.coverExtent,
+                            height: AppSong.coverExtent,
                             child: SongArtwork(
                               song,
                               cacheWidth: 96,
@@ -947,8 +969,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                         ),
                 );
               },
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
           ),
         ),
         // 底栏悬浮在列表之上（栏高度不变），列表可滚动到栏内部。
@@ -1085,6 +1110,18 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     } catch (error) {
       _showMutationError(S.of(context).loadSongsFailed, error);
     }
+  }
+
+  /// 随机播放：先切到 shuffle，再从随机一首起播。
+  ///
+  /// 不 shuffle 队列本身——`playPagedPlaylist` 按需拉页，队列是懒加载的，
+  /// 交给播放器的 shuffle 模式更稳，也不会和分页冲突。
+  Future<void> _playShuffled(dynamic playerService, Playlist playlist) async {
+    if (playlist.songCount <= 0) return;
+    playerService.setShuffleMode(true);
+    playerService.setRepeatMode(AudioServiceRepeatMode.none);
+    final start = math.Random().nextInt(playlist.songCount);
+    await _playSong(playerService, playlist, start);
   }
 
   void _showEditDialog(BuildContext context, WidgetRef ref, Playlist playlist) {

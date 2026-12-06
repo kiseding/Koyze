@@ -304,7 +304,10 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
             pinned: true,
             delegate: _PlatformTabsHeader(
               topInset: topInset,
-              tabOverlap: widget.standalone ? 0 : 6,
+              // 不再往上叠进顶栏：两块磨砂共用一条边界，顶栏底边那道
+              // 折射亮线就不会横切在胶囊条上方（原来 6 点是这条接缝光带的
+              // 直接来源）。条子贴住顶栏底缘，上下留白统一成 8。
+              tabOverlap: 0,
               platforms: platforms,
               counts: counts,
               names: names,
@@ -1325,8 +1328,8 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
 
   static const double _stripHeight = 34;
   static const double _rowSpacing = 6;
-  // 根 Tab 模式下有 6 点伸入顶栏，第一行露出的上下留白各为 8。
-  static const EdgeInsets _stripPadding = EdgeInsets.fromLTRB(20, 14, 20, 8);
+  // 与顶栏底缘齐平，上下留白同为 8，药丸在露出的整行里居中。
+  static const EdgeInsets _stripPadding = EdgeInsets.fromLTRB(20, 8, 20, 8);
 
   int get _rowCount => (platforms.length + 3) ~/ 4;
   double get _tabsHeight =>

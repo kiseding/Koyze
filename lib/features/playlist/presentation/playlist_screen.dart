@@ -15,6 +15,7 @@ import '../../../core/theme/platform_colors.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/auto_text_input.dart';
 import '../../../core/widgets/card_play_button.dart';
+import '../../../core/widgets/artwork_collage.dart';
 import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/origo_chrome.dart';
 import '../domain/playlist.dart';
@@ -208,6 +209,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
                       child: SizedBox(
                         height: 46,
+                        // 玻璃条保持独立采样：仓库的回归测试把「列表滚到搜索框
+                        // 背后时，框内像素要跟着虚化档变化」写成了硬要求，改成
+                        // 不采样的凹槽会让这条要求失效，所以这里不跟风改材质；
+                        // 与顶栏的双层高光边留作后续（需要两块面共享一条底边）。
                         child: OrigoChromeSurface(
                           borderRadius: BorderRadius.circular(16),
                           style: AppGlassStyle.bar,
@@ -780,6 +785,25 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
     }
   }
 
+  /// 歌单卡上的封面候选：优先歌单自定义封面，其次首曲封面。
+  ///
+  /// 用同步的 peek 缓存而不是异步 provider：列表滚动时每行发一次请求既慢
+  /// 又容易被取消；没 peek 到就退回首字占位。
+  List<String?> _playlistPreviewArtworks(WidgetRef ref, Playlist playlist) {
+    final artworks = <String?>[playlist.coverUrl];
+    if (playlist.songCount <= 0) return artworks;
+    final page = ref.watch(
+      playlistSongsPageCacheProvider(
+        PlaylistSongsPageRequest(playlistId: playlist.id, pageIndex: 0),
+      ),
+    );
+    final songs = page?.songs ?? const [];
+    for (final song in songs.take(4)) {
+      artworks.add(song.artwork);
+    }
+    return artworks;
+  }
+
   Widget _buildPlaylistItem(
     BuildContext context,
     WidgetRef ref,
@@ -800,26 +824,35 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
           solidBehind: true,
           child: Row(
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  gradient: LinearGradient(
-                    colors: [
-                      Theme.of(context).colorScheme.primary.withAlpha(100),
-                      Theme.of(context).colorScheme.primary.withAlpha(40),
-                    ],
+              // 有曲目时用前四首的封面拼一张——多张歌单并排时，单色首字
+              // 渐变看起来像占位图；拼贴立刻就有成熟客户端的味道。缓存里还
+              // 没有这一页（没打开过这个歌单）时退回首字，不会多拉一次 IO。
+              ArtworkCollage(
+                artworks: _playlistPreviewArtworks(ref, playlist),
+                size: 48,
+                radius: 14,
+                artworkBuilder: (url, size) =>
+                    ArtworkImage(url, width: size, height: size, fit: BoxFit.cover),
+                fallback: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Theme.of(context).colorScheme.primary.withAlpha(100),
+                        Theme.of(context).colorScheme.primary.withAlpha(40),
+                      ],
+                    ),
                   ),
-                ),
-                child: Center(
-                  child: Text(
-                    // 空名歌单显示音符占位，避免 substring 崩溃。
-                    playlist.name.isEmpty ? '♪' : playlist.name.substring(0, 1),
-                    style: TextStyle(
-                      color: AppColors.onScaffold(context),
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
+                  child: Center(
+                    child: Text(
+                      // 空名歌单显示音符占位，避免 substring 崩溃。
+                      playlist.name.isEmpty
+                          ? '♪'
+                          : playlist.name.substring(0, 1),
+                      style: TextStyle(
+                        color: AppColors.onScaffold(context),
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),
@@ -2130,7 +2163,7 @@ class _PlaylistFormatChips extends StatelessWidget {
             child: Text(
               format,
               style: TextStyle(
-                fontSize: 10.5,
+                fontSize: 11.5,
                 height: 1.1,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.4,

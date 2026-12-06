@@ -1114,7 +1114,6 @@ class RootSideNav extends ConsumerWidget {
     final accent = Theme.of(context).colorScheme.primary;
     final isDark = AppColors.isDark(context);
     final muted = isDark ? const Color(0xCCFFFFFF) : const Color(0xCC000000);
-    final actions = _tabActions(index, isSelected);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: _sideNavItemOuterPadding),
       child: SizedBox(
@@ -1145,9 +1144,9 @@ class RootSideNav extends ConsumerWidget {
                     scale: 0.97,
                     borderRadius: BorderRadius.circular(14),
                     child: Padding(
-                      padding: EdgeInsets.only(
-                        left: _sideNavItemInnerPadding,
-                        right: actions.isEmpty ? _sideNavItemInnerPadding : 4,
+                      // 左右同宽：侧栏只负责纯导航，行内只有图标 + 文字。
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: _sideNavItemInnerPadding,
                       ),
                       child: Row(
                         children: [
@@ -1178,68 +1177,10 @@ class RootSideNav extends ConsumerWidget {
                   ),
                 ),
               ),
-              // 动作按钮不进热区，但右侧那点内边距要自己补回来。
-              for (var i = 0; i < actions.length; i++)
-                Padding(
-                  padding: EdgeInsets.only(
-                    right: i == actions.length - 1
-                        ? _sideNavItemInnerPadding
-                        : 0,
-                  ),
-                  child: actions[i],
-                ),
             ],
           ),
         ),
       ),
     );
-  }
-
-  static const _standbyActionIcons = <int, IconData>{
-    0: Icons.tune_rounded,
-    1: Icons.tune_rounded,
-    2: Icons.playlist_add_rounded,
-  };
-
-  List<Widget> _tabActions(int index, bool enabled) {
-    final published =
-        headers
-            .headerFor(index)
-            ?.actions
-            .whereType<FrostedHeaderButton>()
-            .toList() ??
-        const <FrostedHeaderButton>[];
-    final icons = published.isNotEmpty
-        ? published.map((button) => button.icon).toList()
-        : [if (_standbyActionIcons[index] case final icon?) icon];
-    if (icons.isEmpty) return const [];
-    return [
-      for (var i = 0; i < icons.length; i++) ...[
-        const SizedBox(width: 4),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: enabled ? null : () {},
-          child: IgnorePointer(
-            ignoring: !enabled,
-            child: ExcludeSemantics(
-              excluding: !enabled,
-              child: FrostedHeaderButton(
-                icon: icons[i],
-                semanticLabel: i < published.length
-                    ? published[i].semanticLabel
-                    : null,
-                dimmed: !enabled,
-                solid: true,
-                iconSize: 16,
-                padding: const EdgeInsets.all(6),
-                onTap: enabled && i < published.length
-                    ? published[i].onTap
-                    : () {},
-              ),
-            ),
-          ),
-        ),
-      ],
-    ];
   }
 }

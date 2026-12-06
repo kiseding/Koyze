@@ -1113,7 +1113,7 @@ class _ImportedBadge extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          fontSize: 10.5,
+          fontSize: 11.5,
           fontWeight: FontWeight.w600,
           color: accent,
         ),
@@ -1316,7 +1316,7 @@ class _MethodBadge extends StatelessWidget {
       child: Text(
         post ? 'POST' : 'GET',
         style: TextStyle(
-          fontSize: 9.5,
+          fontSize: 11.5,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.4,
           color: color,
