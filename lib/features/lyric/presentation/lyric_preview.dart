@@ -87,13 +87,18 @@ class _LyricPreviewState extends State<LyricPreview> {
         children: [
           // 中间一条淡淡的参考线，说明「当前行」在哪。
           Positioned.fill(child: CustomPaint(painter: _CenterGuidePainter())),
-          Center(
+          // 不能再套 Center：Center 给的是 loose 约束，Column 会按最宽那行
+          // 收缩，textAlign 照样没有富余宽度可用。改成左右固定 gutter，
+          // 让 Column 拿到撑满的宽度，预览才和播放页表现一致。
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
             child: LyricEntrance(
               style: widget.entrance,
               playKey: _playKey,
               playOnMount: playOnMount,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (var i = 0; i < _lines.length; i++)
                     _PreviewLine(
@@ -156,6 +161,7 @@ class _PreviewLine extends StatelessWidget {
       child: lyricBlurred(
         Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               text,

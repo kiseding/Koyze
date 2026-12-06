@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:koyze/core/storage/storage_service.dart';
+import 'package:koyze/features/lyric/presentation/lyric_preview.dart';
 import 'package:koyze/features/lyric/presentation/lyric_text_align.dart';
 import 'package:koyze/features/settings/presentation/settings_notifiers.dart';
 import 'package:koyze/features/settings/presentation/settings_provider.dart';
@@ -84,5 +88,64 @@ void main() {
     expect(container.read(lyricTextAlignProvider), 0);
     container.read(lyricTextAlignProvider.notifier).setAlign(2);
     expect(container.read(lyricTextAlignProvider), 2);
+  });
+
+  // 这一条抓的是真机上「切换了没效果」的根因：Column 默认 center 给子项
+  // loose 约束，Text 按内容收缩，textAlign 没有任何富余宽度可用。只断言
+  // textAlign 属性值会漏掉它，必须量实际拿到的宽度。
+  testWidgets('预览的 Text 拿到满宽约束，对齐切换才真的看得见', (tester) async {
+    Future<double> lineWidthAt(int align) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SizedBox(
+            width: 320,
+            child: LyricPreview(
+              scale: 1,
+              blur: 0,
+              showTranslation: false,
+              textAlign: align,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final para = tester.renderObject<RenderParagraph>(find.text('夜に駆ける'));
+      expect(para.textAlign, lyricTextAlignOf(align));
+      return para.size.width;
+    }
+
+    final widths = <double>[
+      await lineWidthAt(0),
+      await lineWidthAt(1),
+      await lineWidthAt(2),
+    ];
+    // 320 宽减去预览两侧各 24 的 gutter，Text 应该拿到约 272 的 tight 宽度。
+    // 如果 Column 退回 center，Text 会按「夜に駆ける」的自然宽度收缩到
+    // 100 出头，三种对齐看起来一模一样。
+    for (final width in widths) {
+      expect(
+        width,
+        greaterThan(240),
+        reason: 'Text 被压成内容宽度（$width），textAlign 不会有任何可见效果',
+      );
+    }
+  });
+
+  test('播放页歌词行的 Column 也必须 stretch', () {
+    // lyric_view 需要一整套播放状态，widget 测试搭不起来的成本太高；
+    // 这里用源码断言兜底，确保主视图不会退回「Text 按内容收缩」的布局。
+    final source = File(
+      'lib/features/lyric/presentation/lyric_view.dart',
+    ).readAsStringSync();
+    final start = source.indexOf('final lineContent = Padding(');
+    expect(start, greaterThan(0));
+    final end = source.indexOf('return GestureDetector(', start);
+    expect(end, greaterThan(start));
+    final block = source.substring(start, end);
+    expect(
+      block,
+      contains('crossAxisAlignment: CrossAxisAlignment.stretch'),
+      reason: '播放页歌词行按内容收缩，设置里的对齐切换在真机上不会生效',
+    );
   });
 }

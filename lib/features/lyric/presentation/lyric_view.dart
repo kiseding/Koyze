@@ -279,6 +279,10 @@ class _LyricViewState extends ConsumerState<LyricView> {
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
+            // 必须 stretch：Column 默认 center 会让子项按内容宽度收缩，
+            // TextAlign / WrapAlignment 在没有富余宽度时完全不起作用，
+            // 设置里切换靠左/居中/靠右在真机上就看不到任何变化。
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // 整行套一层动画样式，而不是给 Text 单独套：当前行放大时，逐字
               // 歌词也要跟着同一个插值变大。分开套的话，切到 KTV 的那一帧
