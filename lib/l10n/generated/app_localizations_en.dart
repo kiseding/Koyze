@@ -3153,6 +3153,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lyricAlign => 'Active line position';
 
   @override
+  String get lyricTextAlign => 'Text alignment';
+
+  @override
+  String get lyricTextAlignLeft => 'Left';
+
+  @override
+  String get lyricTextAlignCenter => 'Center';
+
+  @override
+  String get lyricTextAlignRight => 'Right';
+
+  @override
   String get lyricTranslation => 'Translation row';
 
   @override

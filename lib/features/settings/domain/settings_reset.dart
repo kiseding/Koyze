@@ -44,6 +44,7 @@ const List<String> kResettablePreferenceKeys = <String>[
   'lyric_offset_ms',
   'lyric_scale',
   'lyric_align',
+  'lyric_text_align',
   'lyric_show_translation',
   'lyric_blur',
   'lyric_single_line_animation',

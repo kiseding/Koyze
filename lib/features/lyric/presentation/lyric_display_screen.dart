@@ -41,6 +41,7 @@ class _LyricDisplayScreenState extends ConsumerState<LyricDisplayScreen> {
     final offset = ref.watch(lyricOffsetProvider);
     final scale = ref.watch(lyricScaleProvider);
     final align = ref.watch(lyricAlignProvider);
+    final textAlign = ref.watch(lyricTextAlignProvider);
     final translation = ref.watch(lyricTranslationProvider);
     final blur = ref.watch(lyricBlurProvider);
     final entrance =
@@ -60,6 +61,7 @@ class _LyricDisplayScreenState extends ConsumerState<LyricDisplayScreen> {
             showTranslation: translation,
             entrance: entrance,
             fontFamily: font.family,
+            textAlign: textAlign,
           ),
           const SizedBox(height: 6),
           _GroupTitle(s.lyricDistortion),
@@ -91,8 +93,19 @@ class _LyricDisplayScreenState extends ConsumerState<LyricDisplayScreen> {
             min: LyricAlignNotifier.minAlign,
             max: LyricAlignNotifier.maxAlign,
             divisions: 20,
-            onChanged: (value) =>
-                ref.read(lyricAlignProvider.notifier).setAlign(value),
+              onChanged: (value) =>
+                  ref.read(lyricAlignProvider.notifier).setAlign(value),
+          ),
+          _LyricChoiceRow(
+            label: s.lyricTextAlign,
+            values: [
+              (0, s.lyricTextAlignLeft),
+              (1, s.lyricTextAlignCenter),
+              (2, s.lyricTextAlignRight),
+            ],
+            selected: textAlign,
+            onSelected: (value) =>
+                ref.read(lyricTextAlignProvider.notifier).setAlign(value),
           ),
           const SizedBox(height: 4),
           _GroupTitle(s.lyricTiming),
@@ -147,6 +160,9 @@ class _LyricDisplayScreenState extends ConsumerState<LyricDisplayScreen> {
                     .setOffset(LyricOffsetNotifier.defaultOffsetMs);
                 ref.read(lyricScaleProvider.notifier).setScale(1);
                 ref.read(lyricAlignProvider.notifier).setAlign(0.38);
+                ref
+                    .read(lyricTextAlignProvider.notifier)
+                    .setAlign(LyricTextAlignNotifier.left);
                 ref
                     .read(lyricBlurProvider.notifier)
                     .setBlur(LyricBlurNotifier.defaultBlur);

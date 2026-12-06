@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import 'lyric_effects.dart';
+import 'lyric_text_align.dart';
 
 class LyricPreview extends StatefulWidget {
   const LyricPreview({
@@ -17,6 +18,7 @@ class LyricPreview extends StatefulWidget {
     required this.showTranslation,
     this.entrance = LyricEntranceStyle.fade,
     this.fontFamily,
+    this.textAlign = 0,
   });
 
   final double scale;
@@ -26,6 +28,9 @@ class LyricPreview extends StatefulWidget {
   final bool showTranslation;
   final LyricEntranceStyle entrance;
   final String? fontFamily;
+
+  /// 水平对齐：0 靠左 / 1 居中 / 2 靠右。
+  final int textAlign;
 
   @override
   State<LyricPreview> createState() => _LyricPreviewState();
@@ -99,6 +104,7 @@ class _LyricPreviewState extends State<LyricPreview> {
                       blur: widget.blur,
                       showTranslation: widget.showTranslation,
                       baseStyle: baseStyle,
+                      textAlign: widget.textAlign,
                     ),
                 ],
               ),
@@ -119,6 +125,7 @@ class _PreviewLine extends StatelessWidget {
     required this.blur,
     required this.showTranslation,
     required this.baseStyle,
+    required this.textAlign,
   });
 
   final String text;
@@ -128,6 +135,7 @@ class _PreviewLine extends StatelessWidget {
   final double blur;
   final bool showTranslation;
   final TextStyle baseStyle;
+  final int textAlign;
 
   @override
   Widget build(BuildContext context) {
@@ -151,7 +159,7 @@ class _PreviewLine extends StatelessWidget {
           children: [
             Text(
               text,
-              textAlign: TextAlign.center,
+              textAlign: lyricTextAlignOf(textAlign),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: baseStyle.copyWith(
@@ -164,7 +172,7 @@ class _PreviewLine extends StatelessWidget {
             if (showTranslation && translation != null)
               Text(
                 translation!,
-                textAlign: TextAlign.center,
+                textAlign: lyricTextAlignOf(textAlign),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: baseStyle.copyWith(

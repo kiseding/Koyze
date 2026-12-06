@@ -150,6 +150,7 @@ void main() {
     addTearDown(container.dispose);
     container.read(lyricScaleProvider.notifier).setScale(1.3);
     container.read(lyricBlurProvider.notifier).setBlur(1);
+    container.read(lyricTextAlignProvider.notifier).setAlign(2);
 
     tester.view.physicalSize = const Size(420, 2600);
     tester.view.devicePixelRatio = 1;
@@ -165,6 +166,31 @@ void main() {
 
     expect(container.read(lyricScaleProvider), 1);
     expect(container.read(lyricBlurProvider), LyricBlurNotifier.defaultBlur);
+    expect(container.read(lyricTextAlignProvider), 0, reason: '水平对齐默认靠左');
+  });
+
+  testWidgets('水平对齐三选一：默认靠左，点选立即生效', (tester) async {
+    await _pump(tester);
+    final s = _strings(tester);
+
+    expect(find.text(s.lyricTextAlign), findsOneWidget);
+    expect(find.text(s.lyricTextAlignLeft), findsOneWidget);
+    expect(find.text(s.lyricTextAlignCenter), findsOneWidget);
+    expect(find.text(s.lyricTextAlignRight), findsOneWidget);
+
+    // 默认靠左：预览里的歌词行左对齐。
+    final leftText = tester.widget<Text>(
+      find.text('沈むように溶けてゆくように'),
+    );
+    expect(leftText.textAlign, TextAlign.left);
+
+    await tester.tap(find.text(s.lyricTextAlignRight));
+    await tester.pumpAndSettle();
+
+    final rightText = tester.widget<Text>(
+      find.text('沈むように溶けてゆくように'),
+    );
+    expect(rightText.textAlign, TextAlign.right, reason: '预览要立刻反映设置');
   });
 
   testWidgets('真机小屏上不溢出，且能一直滚到底部的重置按钮', (tester) async {

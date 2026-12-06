@@ -3077,6 +3077,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lyricAlign => '当前行位置';
 
   @override
+  String get lyricTextAlign => '文字对齐';
+
+  @override
+  String get lyricTextAlignLeft => '靠左';
+
+  @override
+  String get lyricTextAlignCenter => '居中';
+
+  @override
+  String get lyricTextAlignRight => '靠右';
+
+  @override
   String get lyricTranslation => '翻译行';
 
   @override

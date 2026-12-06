@@ -80,6 +80,7 @@ final class SyncSettingBridge {
     toggle(lyricTranslationProvider, 'lyric_show_translation', (v) => v);
     raw(lyricScaleProvider, 'lyric_scale', _encodeDouble);
     raw(lyricAlignProvider, 'lyric_align', _encodeDouble);
+    raw(lyricTextAlignProvider, 'lyric_text_align', (v) => '$v');
     raw(lyricBlurProvider, 'lyric_blur', _encodeDouble);
     raw(lyricEntranceProvider, 'lyric_single_line_animation', (v) => '$v');
 
@@ -227,6 +228,10 @@ final class SyncSettingBridge {
         final parsed = double.tryParse(value);
         if (parsed == null) return false;
         ref.read(lyricAlignProvider.notifier).setAlign(parsed);
+      case 'lyric_text_align':
+        final index = int.tryParse(value);
+        if (index == null) return false;
+        ref.read(lyricTextAlignProvider.notifier).setAlign(index);
       case 'lyric_blur':
         final parsed = double.tryParse(value);
         if (parsed == null) return false;

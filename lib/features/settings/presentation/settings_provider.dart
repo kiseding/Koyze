@@ -220,6 +220,12 @@ final lyricAlignProvider = NotifierProvider<LyricAlignNotifier, double>(
   LyricAlignNotifier.new,
 );
 
+/// 歌词的水平对齐（0 靠左 / 1 居中 / 2 靠右）。
+final lyricTextAlignProvider =
+    NotifierProvider<LyricTextAlignNotifier, int>(
+      LyricTextAlignNotifier.new,
+    );
+
 /// 是否显示翻译行。
 final lyricTranslationProvider =
     NotifierProvider<LyricTranslationNotifier, bool>(

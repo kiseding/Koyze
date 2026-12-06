@@ -124,6 +124,10 @@ class S {
   String get lyricOffsetHint => _l10n.lyricOffsetHint;
   String get lyricFontScale => _l10n.lyricFontScale;
   String get lyricAlign => _l10n.lyricAlign;
+  String get lyricTextAlign => _l10n.lyricTextAlign;
+  String get lyricTextAlignLeft => _l10n.lyricTextAlignLeft;
+  String get lyricTextAlignCenter => _l10n.lyricTextAlignCenter;
+  String get lyricTextAlignRight => _l10n.lyricTextAlignRight;
   String get lyricTranslation => _l10n.lyricTranslation;
   String get lyricOffsetReset => _l10n.lyricOffsetReset;
   String get accentFollowsCover => _l10n.accentFollowsCover;

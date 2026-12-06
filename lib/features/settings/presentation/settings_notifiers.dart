@@ -1190,6 +1190,40 @@ class LyricAlignNotifier extends _PersistedSettingNotifier<double> {
   }
 }
 
+/// 歌词的水平对齐：0 = 靠左，1 = 居中，2 = 靠右。
+///
+/// 与 [LyricAlignNotifier] 不是一回事：那个管「当前行停在视口什么高度」，
+/// 这个管「每一行文字贴在左边、中间还是右边」。默认靠左——歌词是拿来读的，
+/// 左对齐的行首稳定，长句换行时不会左右跳。
+class LyricTextAlignNotifier extends _PersistedSettingNotifier<int> {
+  LyricTextAlignNotifier({StorageLoader? storage}) : super(0, storage: storage) {
+    startLoad();
+  }
+
+  static const String storageKey = 'lyric_text_align';
+  static const int left = 0;
+  static const int center = 1;
+  static const int right = 2;
+  static const int maxAlign = 2;
+
+  @override
+  int? readFrom(StorageService storage) {
+    final value = storage.getInt(storageKey);
+    if (value == null) return null;
+    return value.clamp(0, maxAlign);
+  }
+
+  void setAlign(int index) {
+    final next = index.clamp(0, maxAlign);
+    if (next == setting.value) return;
+    setting.applyCommitted(next);
+    try {
+      if (state != setting.value) state = setting.value;
+    } catch (_) {}
+    unawaited(persist(next, (storage) => storage.setInt(storageKey, next)));
+  }
+}
+
 class LyricTranslationNotifier extends _PersistedSettingNotifier<bool> {
   LyricTranslationNotifier({StorageLoader? storage})
     : super(true, storage: storage) {

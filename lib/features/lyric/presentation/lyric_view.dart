@@ -9,6 +9,7 @@ import '../presentation/lyric_provider.dart';
 import 'interlude_dots.dart';
 import 'lyric_effects.dart';
 import 'lyric_font_provider.dart';
+import 'lyric_text_align.dart';
 import 'word_motion.dart';
 import '../../player/presentation/player_provider.dart';
 import '../../settings/presentation/settings_provider.dart';
@@ -218,6 +219,7 @@ class _LyricViewState extends ConsumerState<LyricView> {
     }
 
     final scale = ref.watch(lyricScaleProvider);
+    final textAlign = ref.watch(lyricTextAlignProvider);
     final showTranslation = ref.watch(lyricTranslationProvider);
     final blurAmount = ref.watch(lyricBlurProvider);
     // 进到这一段说明歌词已经拿到并要画出来了。置位放在 build 里而不是动画
@@ -300,10 +302,11 @@ class _LyricViewState extends ConsumerState<LyricView> {
                           // 逐字高亮始终使用主题绿色，浅色主题下也不能退化为黑色。
                           activeColor: accent,
                           dimColor: dimColor,
+                          textAlign: textAlign,
                         )
                       : Text(
                           line.text,
-                          textAlign: TextAlign.center,
+                          textAlign: lyricTextAlignOf(textAlign),
                           maxLines: isCurrent && widget.isFullScreen ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -325,7 +328,7 @@ class _LyricViewState extends ConsumerState<LyricView> {
                     ),
                     child: Text(
                       line.translation!,
-                      textAlign: TextAlign.center,
+                      textAlign: lyricTextAlignOf(textAlign),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -578,6 +581,7 @@ class _PositionedKtvLyricLine extends ConsumerWidget {
   final Lyrics lyrics;
   final Color activeColor;
   final Color dimColor;
+  final int textAlign;
 
   const _PositionedKtvLyricLine({
     required this.line,
@@ -585,6 +589,7 @@ class _PositionedKtvLyricLine extends ConsumerWidget {
     required this.lyrics,
     required this.activeColor,
     required this.dimColor,
+    required this.textAlign,
   });
 
   @override
@@ -602,6 +607,7 @@ class _PositionedKtvLyricLine extends ConsumerWidget {
         activeColor: activeColor,
         dimColor: dimColor,
         playing: playing,
+        textAlign: textAlign,
       ),
     );
   }
@@ -625,6 +631,9 @@ class _KtvLyricLine extends StatefulWidget {
   /// 正在播放时才逐帧推进动画；暂停时停表，避免歌词自己往前跑。
   final bool playing;
 
+  /// 水平对齐：0 靠左 / 1 居中 / 2 靠右。
+  final int textAlign;
+
   const _KtvLyricLine({
     required this.line,
     required this.lineIndex,
@@ -633,6 +642,7 @@ class _KtvLyricLine extends StatefulWidget {
     required this.activeColor,
     required this.dimColor,
     required this.playing,
+    required this.textAlign,
   });
 
   @override
@@ -753,7 +763,7 @@ class _KtvLyricLineState extends State<_KtvLyricLine>
     ];
 
     return Wrap(
-      alignment: WrapAlignment.center,
+      alignment: lyricWrapAlignmentOf(widget.textAlign),
       crossAxisAlignment: WrapCrossAlignment.center,
       children: children,
     );

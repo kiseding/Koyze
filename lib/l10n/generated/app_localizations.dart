@@ -5714,6 +5714,30 @@ abstract class AppLocalizations {
   /// **'Active line position'**
   String get lyricAlign;
 
+  /// No description provided for @lyricTextAlign.
+  ///
+  /// In en, this message translates to:
+  /// **'Text alignment'**
+  String get lyricTextAlign;
+
+  /// No description provided for @lyricTextAlignLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left'**
+  String get lyricTextAlignLeft;
+
+  /// No description provided for @lyricTextAlignCenter.
+  ///
+  /// In en, this message translates to:
+  /// **'Center'**
+  String get lyricTextAlignCenter;
+
+  /// No description provided for @lyricTextAlignRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Right'**
+  String get lyricTextAlignRight;
+
   /// No description provided for @lyricTranslation.
   ///
   /// In en, this message translates to:
