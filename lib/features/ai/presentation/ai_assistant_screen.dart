@@ -6,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_themes.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/root_shell_layout.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/ai_agent.dart';
 import '../domain/ai_chat.dart';
@@ -100,42 +102,46 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
       body: Column(
         children: [
           Expanded(
-            child: CustomScrollView(
-              controller: _scroll,
-              slivers: [
-                SliverToBoxAdapter(
-                  child: SizedBox(height: koyzeAppBarExtent(context)),
-                ),
-                if (!config.isConfigured)
-                  SliverToBoxAdapter(child: _configBanner(context, s)),
-                if (chat.entries.isEmpty && !chat.busy)
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
-                    sliver: SliverList.list(children: _emptyState(context, s)),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                    sliver: SliverList.builder(
-                      itemCount: chat.entries.length + (chat.busy ? 1 : 0),
-                      itemBuilder: (context, index) {
-                        if (index >= chat.entries.length) {
-                          return _busyBubble(context, s, chat.activeTool);
-                        }
-                        final entry = chat.entries[index];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: entry.isUser
-                              ? _userBubble(context, s, entry)
-                              : _assistantBubble(context, s, entry),
-                        );
-                      },
-                    ),
+            child: ShellContentFrame(
+              child: CustomScrollView(
+                controller: _scroll,
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: koyzeAppBarExtent(context)),
                   ),
-              ],
+                  if (!config.isConfigured)
+                    SliverToBoxAdapter(child: _configBanner(context, s)),
+                  if (chat.entries.isEmpty && !chat.busy)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 36, 20, 24),
+                      sliver: SliverList.list(
+                        children: _emptyState(context, s),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                      sliver: SliverList.builder(
+                        itemCount: chat.entries.length + (chat.busy ? 1 : 0),
+                        itemBuilder: (context, index) {
+                          if (index >= chat.entries.length) {
+                            return _busyBubble(context, s, chat.activeTool);
+                          }
+                          final entry = chat.entries[index];
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: entry.isUser
+                                ? _userBubble(context, s, entry)
+                                : _assistantBubble(context, s, entry),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
-          _composer(context, s, chat),
+          ShellContentFrame(child: _composer(context, s, chat)),
         ],
       ),
     );
@@ -174,6 +180,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
 
   List<Widget> _emptyState(BuildContext context, S s) {
     final onSurface = AppColors.onScaffold(context);
+    final accent = AppColors.accentOf(context);
     final examples = [
       s.aiAssistantExample1,
       s.aiAssistantExample2,
@@ -182,64 +189,107 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
       s.aiAssistantExample5,
       s.aiAssistantExample6,
     ];
+    Widget buildPromptCard(String example) {
+      return OutlinedButton(
+        onPressed: () => _send(example),
+        style: OutlinedButton.styleFrom(
+          alignment: Alignment.centerLeft,
+          backgroundColor: AppColors.cardSurface(context),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          side: BorderSide(color: AppColors.cardBorder(context)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.north_east_rounded,
+              size: 14,
+              color: AppColors.mutedText(context),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                example,
+                style: TextStyle(fontSize: 13, height: 1.35, color: onSurface),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return [
       Center(
-        child: Icon(
-          Icons.auto_awesome,
-          size: 32,
-          color: AppColors.accentOf(context),
+        child: Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: accent.withValues(alpha: 0.22)),
+          ),
+          child: Icon(Icons.auto_awesome, size: 28, color: accent),
         ),
       ),
-      const SizedBox(height: 18),
+      const SizedBox(height: 16),
       Text(
         s.aiAssistantEmptyTitle,
+        textAlign: TextAlign.center,
         style: TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.w600,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
           color: onSurface,
         ),
       ),
       const SizedBox(height: 8),
       Text(
         s.aiAssistantEmptyHint,
+        textAlign: TextAlign.center,
         style: TextStyle(
           fontSize: 13,
           height: 1.6,
           color: AppColors.mutedText(context),
         ),
       ),
-      const SizedBox(height: 22),
-      for (final example in examples)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: OutlinedButton(
-            onPressed: () => _send(example),
-            style: OutlinedButton.styleFrom(
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              side: BorderSide(color: AppColors.cardBorder(context)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: Row(
+      const SizedBox(height: 24),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 480) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(
-                  Icons.north_east_rounded,
-                  size: 14,
-                  color: AppColors.mutedText(context),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    example,
-                    style: TextStyle(fontSize: 13, color: onSurface),
+                for (final example in examples)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: buildPromptCard(example),
+                  ),
+              ],
+            );
+          }
+          return Column(
+            children: [
+              for (var i = 0; i < examples.length; i += 2)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: buildPromptCard(examples[i])),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: i + 1 < examples.length
+                            ? buildPromptCard(examples[i + 1])
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
+            ],
+          );
+        },
+      ),
     ];
   }
 
@@ -530,9 +580,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                       backgroundColor: ready
                           ? accent
                           : accent.withValues(alpha: 0.35),
-                      foregroundColor: AppColors.isDark(context)
-                          ? Colors.black
-                          : Colors.white,
+                      foregroundColor: AppThemes.onAccentColor(accent),
                     ),
                     icon: const Icon(Icons.arrow_upward_rounded, size: 20),
                   ),

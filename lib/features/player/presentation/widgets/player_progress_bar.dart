@@ -81,9 +81,8 @@ class PlayerProgressBar extends StatelessWidget {
   static const ValueKey<String> fillKey = ValueKey('player-progress-fill');
   static const ValueKey<String> thumbKey = ValueKey('player-progress-thumb');
 
-  /// 滑块比已播放部分略深，避免和填充连成一片。
-  static Color thumbColorOf(Color accent) =>
-      Color.alphaBlend(Colors.black.withValues(alpha: 0.2), accent);
+  /// 滑块改用高对比纯白圆点配极细外框，避免深色叠在强调色上显得发闷发脏。
+  static Color thumbColorOf(Color accent) => Colors.white;
 
   @override
   Widget build(BuildContext context) {
@@ -143,6 +142,10 @@ class PlayerProgressBar extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: thumbColor,
                       shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.black.withValues(alpha: 0.14),
+                        width: 1.0,
+                      ),
                     ),
                   ),
                 ),

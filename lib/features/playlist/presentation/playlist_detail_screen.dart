@@ -21,6 +21,7 @@ import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/adaptive_song_list.dart';
 import '../../../core/widgets/page_navigation_bar.dart';
 import '../../../core/widgets/pressable.dart';
+import '../../../core/widgets/root_shell_layout.dart';
 import '../data/playlist_repository.dart';
 import '../domain/playlist.dart';
 import '../domain/m3u_playlist.dart';
@@ -706,7 +707,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     return Stack(
       children: [
         Positioned.fill(
-          child: ReorderableListView.builder(
+          child: ShellContentFrame(
+            child: ReorderableListView.builder(
             itemCount: songs.length,
             padding: EdgeInsets.only(
               top: topInset,
@@ -747,6 +749,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
               );
             },
           ),
+          ),
         ),
         Positioned(
           left: 0,
@@ -778,8 +781,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     return Stack(
       children: [
         Positioned.fill(
-          child: RepaintBoundary(
-            child: AdaptiveSongList.builder(
+          child: ShellContentFrame(
+            child: RepaintBoundary(
+              child: AdaptiveSongList.builder(
               key: PageStorageKey('playlist-${playlist.id}-${range.pageIndex}'),
               controller: _scrollController,
               itemExtent: 72,
@@ -944,6 +948,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                 );
               },
             ),
+          ),
           ),
         ),
         // 底栏悬浮在列表之上（栏高度不变），列表可滚动到栏内部。

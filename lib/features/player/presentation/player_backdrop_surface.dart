@@ -180,15 +180,28 @@ class PlayerBackdropSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final bottomScrim = GlassEffectConfig.playerBackdropScrimFor(
+      brightness,
+      opacity: scrim,
+    );
+    final topScrim = GlassEffectConfig.playerBackdropScrimFor(
+      brightness,
+      opacity: scrim * 0.78,
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
         ColoredBox(color: Theme.of(context).scaffoldBackgroundColor),
         PlayerBackdropArtwork(artwork: artwork, blur: blur, flowing: flowing),
-        ColoredBox(
-          color: GlassEffectConfig.playerBackdropScrimFor(
-            Theme.of(context).brightness,
-            opacity: scrim,
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: const [0.0, 0.45, 1.0],
+              colors: [topScrim, topScrim, bottomScrim],
+            ),
           ),
         ),
       ],

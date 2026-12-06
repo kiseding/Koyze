@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../widgets/gradient_bar_backgrounds.dart';
 import 'app_themes.dart';
+import 'app_tokens.dart';
 
 /// 主题构建，照搬 origo-x：一个种子色 + Material 3 默认组件外观。
 ///
@@ -37,6 +38,14 @@ abstract final class AppTheme {
       scaffoldBackgroundColor: scheme.surface,
       canvasColor: scheme.surface,
       dividerColor: scheme.outlineVariant,
+      textTheme: base.textTheme.copyWith(
+        headlineSmall: AppText.pageTitle(scheme.onSurface),
+        titleMedium: AppText.cardTitle(scheme.onSurface),
+        titleSmall: AppText.sectionTitle(scheme.onSurfaceVariant),
+        bodyMedium: AppText.body(scheme.onSurface),
+        bodySmall: AppText.caption(scheme.onSurfaceVariant),
+        labelMedium: AppText.micro(scheme.onSurfaceVariant),
+      ),
       appBarTheme: const AppBarTheme(toolbarHeight: koyzeToolbarHeight).copyWith(
         backgroundColor: scheme.surface,
         foregroundColor: scheme.onSurface,

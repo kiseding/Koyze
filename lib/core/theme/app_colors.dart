@@ -44,11 +44,11 @@ abstract final class AppColors {
   static const Color info = Color(0xFF0A84FF);
 
   // ---------------- 浅色 =================
-  /// ColorScheme.surface（浅色）
-  static const Color lightBg = Color(0xFFF9F9FF);
+  /// ColorScheme.surface（浅色画布底：微冷灰，衬出白色卡片层级）
+  static const Color lightBg = Color(0xFFF3F4F9);
   static const Color lightSurface = Color(0xFFFFFFFF); // surfaceContainerLowest
-  static const Color lightSurface2 = Color(0xFFF3F3FA); // surfaceContainerLow
-  static const Color lightSurfaceVariant = Color(0xFFE7E8EE);
+  static const Color lightSurface2 = Color(0xFFECEEF5); // surfaceContainerLow
+  static const Color lightSurfaceVariant = Color(0xFFE4E6EE);
   static const Color lightBorder = Color(0xFFC3C6CF); // outlineVariant
 
   /// ColorScheme.onSurface（浅色）
@@ -69,6 +69,10 @@ abstract final class AppColors {
   static Color mutedText(BuildContext c) =>
       isDark(c) ? textMuted : lightTextMuted;
   static Color card(BuildContext c) => isDark(c) ? surfaceDark : lightSurface;
+  /// 静置实色卡片在页面画布上的基础抬升底色（即使玻璃不透明度设为 0%，
+  /// 卡片依然保有清晰的纸面层级，不与页面底色融成线框）。
+  static Color cardSurface(BuildContext c) =>
+      isDark(c) ? const Color(0xFF181B21) : lightSurface;
   static Color cardAlt(BuildContext c) =>
       isDark(c) ? surfaceVariant : lightSurfaceVariant;
   static Color cardBorder(BuildContext c) => isDark(c) ? border : lightBorder;

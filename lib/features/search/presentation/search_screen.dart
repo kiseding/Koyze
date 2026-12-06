@@ -27,6 +27,7 @@ import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/route_entrance_gate.dart';
+import '../../../core/widgets/root_shell_layout.dart';
 
 const double _searchContentInset = 20;
 const double _searchHeaderTop = 4;
@@ -259,13 +260,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         // 画不到的空白带，上下滑到底时都看得见。
         top: false,
         bottom: false,
-        child: Builder(
-          builder: (context) => _buildMainContent(
-            searchState,
-            searchHistory,
-            topInset: koyzeAppBarExtent(context),
-            tab: activeTab,
-            suggestions: suggestions,
+        child: ShellContentFrame(
+          child: Builder(
+            builder: (context) => _buildMainContent(
+              searchState,
+              searchHistory,
+              topInset: koyzeAppBarExtent(context),
+              tab: activeTab,
+              suggestions: suggestions,
+            ),
           ),
         ),
       ),
@@ -498,7 +501,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
           const SizedBox(height: _searchTabsGap),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(
+              horizontal: _searchContentInset,
+            ),
             child: tabs,
           ),
         ],

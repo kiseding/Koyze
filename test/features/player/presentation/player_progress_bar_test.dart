@@ -162,7 +162,7 @@ void main() {
       expect(thumb.right, lessThanOrEqualTo(bar.right));
     });
 
-    testWidgets('滑块比已播放部分更深，填充仍用强调色', (tester) async {
+    testWidgets('滑块保持高对比纯白圆点配细边，填充仍用强调色', (tester) async {
       await tester.pumpWidget(_app(ratio: 0.5));
       await tester.pumpAndSettle();
 
@@ -175,10 +175,8 @@ void main() {
         find.byKey(PlayerProgressBar.fillKey),
       );
 
-      expect(
-        thumbColor.computeLuminance(),
-        lessThan(_accent.computeLuminance()),
-      );
+      expect(thumbColor, Colors.white);
+      expect(thumbDecoration.border, isNotNull);
       expect(fill.color, _accent);
       expect(thumbDecoration.boxShadow, isNull);
     });

@@ -54,41 +54,47 @@ class AdaptiveSongList extends StatelessWidget {
   }
 
   Widget _buildList(BuildContext context, double? cacheExtent) {
-    final size = MediaQuery.sizeOf(context);
-    final physicalSize = View.of(context).physicalSize;
-    final landscape =
-        size.width > size.height || physicalSize.width > physicalSize.height;
-    if (!landscape) {
-      return ListView.builder(
-        controller: controller,
-        padding: padding,
-        itemExtent: itemExtent,
-        scrollCacheExtent: cacheExtent == null
-            ? null
-            : ScrollCacheExtent.pixels(cacheExtent),
-        physics: physics,
-        keyboardDismissBehavior: keyboardDismissBehavior,
-        itemCount: itemCount,
-        itemBuilder: itemBuilder,
-      );
-    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final columns = width >= 1080
+            ? 3
+            : (width >= 600 ? 2 : 1);
+        if (columns == 1) {
+          return ListView.builder(
+            controller: controller,
+            padding: padding,
+            itemExtent: itemExtent,
+            scrollCacheExtent: cacheExtent == null
+                ? null
+                : ScrollCacheExtent.pixels(cacheExtent),
+            physics: physics,
+            keyboardDismissBehavior: keyboardDismissBehavior,
+            itemCount: itemCount,
+            itemBuilder: itemBuilder,
+          );
+        }
 
-    return GridView.builder(
-      controller: controller,
-      padding: padding,
-      scrollCacheExtent: cacheExtent == null
-          ? null
-          : ScrollCacheExtent.pixels(cacheExtent),
-      physics: physics,
-      keyboardDismissBehavior: keyboardDismissBehavior,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisExtent: landscapeItemExtent,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 4,
-      ),
-      itemCount: itemCount,
-      itemBuilder: itemBuilder,
+        return GridView.builder(
+          controller: controller,
+          padding: padding,
+          scrollCacheExtent: cacheExtent == null
+              ? null
+              : ScrollCacheExtent.pixels(cacheExtent),
+          physics: physics,
+          keyboardDismissBehavior: keyboardDismissBehavior,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisExtent: landscapeItemExtent,
+            crossAxisSpacing: 8,
+            mainAxisSpacing: 4,
+          ),
+          itemCount: itemCount,
+          itemBuilder: itemBuilder,
+        );
+      },
     );
   }
 }

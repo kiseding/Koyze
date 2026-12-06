@@ -194,34 +194,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 : RootShellLayout.obscuredBottomOf(context);
             return Stack(
               children: [
-                ShellContentFrame(
-                  // 这里**不要**再给整个 ListView 套 RepaintBoundary：那是把整页
-                  // 内容包成一个整屏高的超大图层，滚动时必然撑爆栅格缓存，等于
-                  // 每帧全页重画。分层交给下面的卡片（一卡一层）。
-                  child: _SettingsScrollList(
-                    // 每张分区卡片一层，而不是「每一行一层」。别改回行级边界。
-                    //
-                    // 这里踩过一次坑：曾经为了避开「整张卡太大、栅格缓存装不下」
-                    // 而把边界下沉到每一行（配合 `addRepaintBoundaries: false`
-                    // 手工包），结果正好相反——一屏十几行就是十几层，每层都要
-                    // 各自分配、缓存、上传一层纹理，合成开销压过了省下的重绘。
-                    //
-                    // 注意：当初支撑这个判断的「掉帧 47~56%」是**旧指标算错的**
-                    // （当时用 build+raster 之和判超预算，而这两条是并行的流水线，
-                    // 相加会系统性虚报，见 performance_monitor 里的说明）。排除
-                    // 那批数据之后，行级与卡级边界的差异并没有那么悬殊。
-                    //
-                    // 保留卡级分层是因为它同时满足三件事：图层数量少、单层面积
-                    // 有界、卡片底色/圆角/边线/分隔线画在同一层里不会出现拼缝；
-                    // 这不是「靠数字证明的最优解」，而是权衡后的稳定选择。
-                    //
-                    // 首滑那一下的 110ms 单帧不靠改分层解决，见
-                    // [_SettingsScrollList] 里的分帧预热。
-                    padding: EdgeInsets.only(
-                      top: topInset,
-                      bottom: bottomInset,
-                    ),
-                    children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final sectionCards = [
                       for (final section in sections)
                         // 一张卡一层：卡片底色、圆角、边线、分隔线和里面的
                         // 所有行一起进这一个图层。不要下沉到行级（原因见上）。
@@ -235,9 +210,48 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ],
                           ),
                         ),
-                      const SizedBox(height: 40),
-                    ],
-                  ),
+                    ];
+                    if (constraints.maxWidth >= 760) {
+                      final split = (sectionCards.length / 2).ceil();
+                      final leftCards = sectionCards.sublist(0, split);
+                      final rightCards = sectionCards.sublist(split);
+                      return Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 960),
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.only(
+                              top: topInset,
+                              bottom: bottomInset + 40,
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Column(children: leftCards),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(children: rightCards),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    return ShellContentFrame(
+                      // 这里**不要**再给整个 ListView 套 RepaintBoundary：那是把整页
+                      // 内容包成一个整屏高的超大图层，滚动时必然撑爆栅格缓存，等于
+                      // 每帧全页重画。分层交给下面的卡片（一卡一层）。
+                      child: _SettingsScrollList(
+                        padding: EdgeInsets.only(
+                          top: topInset,
+                          bottom: bottomInset,
+                        ),
+                        children: [...sectionCards, const SizedBox(height: 40)],
+                      ),
+                    );
+                  },
                 ),
                 if (_searching)
                   Positioned.fill(

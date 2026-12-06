@@ -173,7 +173,7 @@ class HomeScreen extends ConsumerWidget {
             // 才会落在同一条水平线上。
             final rowHeight = min(
               outer.maxHeight,
-              (MediaQuery.sizeOf(context).height * 0.72).clamp(240.0, 340.0),
+              (MediaQuery.sizeOf(context).height * 0.72).clamp(240.0, 400.0),
             );
             return SizedBox(
               width: contentWidth,
@@ -215,24 +215,29 @@ class HomeScreen extends ConsumerWidget {
                               // over whatever height is actually available.
                               const spacing = 8.0;
                               const bottomFade = 14.0;
-                              // Two columns everywhere. A third column does fit
-                              // all eight entries on a landscape phone, but each
-                              // tile then has ~70pt of text width and English
-                              // captions come back as "Local m…", "Listenin…".
-                              // Keeping two columns means the list scrolls; the
-                              // fade at the bottom is what says so.
-                              const columns = 2;
+                              final columns = box.maxWidth >= 520 ? 3 : 2;
                               final rows = (quickIds.length / columns).ceil();
+                              final minGridHeight =
+                                  rows * 48.0 + (rows - 1) * spacing;
+                              final needsScroll = minGridHeight > box.maxHeight;
+                              final fadePad = needsScroll ? bottomFade : 0.0;
                               final tileHeight =
                                   ((box.maxHeight -
-                                              bottomFade -
+                                              fadePad -
                                               (rows - 1) * spacing) /
                                           rows)
-                                      .clamp(52.0, 78.0);
-                              // A landscape window is too short for eight
-                              // shortcut tiles, so the list always ends mid-card.
-                              // Fade the last few points instead of slicing a
-                              // card in half.
+                                      .clamp(48.0, 74.0);
+                              final grid = _buildQuickGrid(
+                                context,
+                                ref,
+                                columns,
+                                quickIds,
+                                dense: true,
+                                tileHeight: tileHeight,
+                              );
+                              if (!needsScroll) {
+                                return grid;
+                              }
                               return ShaderMask(
                                 shaderCallback: (rect) => const LinearGradient(
                                   begin: Alignment.topCenter,
@@ -249,19 +254,7 @@ class HomeScreen extends ConsumerWidget {
                                   padding: const EdgeInsets.only(
                                     bottom: bottomFade,
                                   ),
-                                  // Two columns instead of one: the right half of
-                                  // a landscape window is ~590pt wide, so a
-                                  // single column of tiles left half the row
-                                  // blank and still ended after three and a half
-                                  // of the eight entries.
-                                  child: _buildQuickGrid(
-                                    context,
-                                    ref,
-                                    columns,
-                                    quickIds,
-                                    dense: true,
-                                    tileHeight: tileHeight,
-                                  ),
+                                  child: grid,
                                 ),
                               );
                             },
@@ -555,7 +548,7 @@ class _QuickEntryCard extends ConsumerWidget {
     final color = AppColors.accentOf(context);
     final isPageEntry = entry.action == null && entry.route.isNotEmpty;
     return Pressable(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(18),
       captureExpandRect: isPageEntry,
       onTap: () {
         switch (entry.action) {
@@ -657,11 +650,9 @@ class _QuickEntryCard extends ConsumerWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 10.8,
+                        fontSize: 11.5,
                         height: 1.16,
                         letterSpacing: 0,
-                        // mutedText is 45% black in the light theme — at 10.8pt
-                        // that lands around 2.5:1 on a white card.
                         color: AppColors.secondaryText(context),
                       ),
                     ),

@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/adaptive_song_list.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/loading_widget.dart';
+import '../../../core/widgets/root_shell_layout.dart';
 import '../../../l10n/app_strings.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
@@ -117,24 +118,26 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
             );
           }
           final groups = _groupsFor(items);
-          return AdaptiveSongList.builder(
-            padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 16),
-            itemCount: groups.length,
-            itemBuilder: (context, index) {
-              final group = groups[index];
-              final key = _albumSectionKey(group);
-              return _ArtistAlbumSection(
-                key: ValueKey<String>(key),
-                group: group,
-                artistName: widget.artistName,
-                platformId: _platformId,
-                expanded: _expandedAlbums.putIfAbsent(key, () => true),
-                onExpandedChanged: (value) {
-                  _expandedAlbums[key] = value;
-                },
-                onPlay: (songs, songIndex) => _play(ref, songs, songIndex),
-              );
-            },
+          return ShellContentFrame(
+            child: ListView.builder(
+              padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 16),
+              itemCount: groups.length,
+              itemBuilder: (context, index) {
+                final group = groups[index];
+                final key = _albumSectionKey(group);
+                return _ArtistAlbumSection(
+                  key: ValueKey<String>(key),
+                  group: group,
+                  artistName: widget.artistName,
+                  platformId: _platformId,
+                  expanded: _expandedAlbums.putIfAbsent(key, () => true),
+                  onExpandedChanged: (value) {
+                    _expandedAlbums[key] = value;
+                  },
+                  onPlay: (songs, songIndex) => _play(ref, songs, songIndex),
+                );
+              },
+            ),
           );
         },
       ),
@@ -505,14 +508,17 @@ class _ArtistSongRow extends ConsumerWidget {
       ),
     );
     final accent = AppColors.accentOf(context);
+    final durationLabel = song.duration > Duration.zero
+        ? '${song.duration.inMinutes}:${(song.duration.inSeconds % 60).toString().padLeft(2, '0')}'
+        : null;
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
         child: Row(
           children: [
             SizedBox(
-              width: 24,
+              width: 28,
               child: playing
                   ? Icon(Icons.play_arrow_rounded, color: accent, size: 21)
                   : Text(
@@ -521,6 +527,7 @@ class _ArtistSongRow extends ConsumerWidget {
                       style: TextStyle(
                         color: AppColors.secondaryText(context),
                         fontSize: 12,
+                        fontFeatures: AppText.tabular,
                       ),
                     ),
             ),
@@ -537,6 +544,17 @@ class _ArtistSongRow extends ConsumerWidget {
                 ),
               ),
             ),
+            if (durationLabel != null) ...[
+              const SizedBox(width: 8),
+              Text(
+                durationLabel,
+                style: TextStyle(
+                  color: AppColors.mutedText(context),
+                  fontSize: 12,
+                  fontFeatures: AppText.tabular,
+                ),
+              ),
+            ],
             SizedBox(
               width: 44,
               height: 40,

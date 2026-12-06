@@ -1145,8 +1145,9 @@ class RootSideNav extends ConsumerWidget {
                     scale: 0.97,
                     borderRadius: BorderRadius.circular(14),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: _sideNavItemInnerPadding,
+                      padding: EdgeInsets.only(
+                        left: _sideNavItemInnerPadding,
+                        right: actions.isEmpty ? _sideNavItemInnerPadding : 4,
                       ),
                       child: Row(
                         children: [

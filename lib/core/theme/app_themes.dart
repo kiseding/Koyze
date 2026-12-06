@@ -104,11 +104,11 @@ abstract final class AppThemes {
 
   /// 压在强调色上的文字/图标色。
   ///
-  /// 强调色不再按明暗改写，所以对比度只能在这里补：亮底配黑字、暗底配白字，
-  /// 用户挑的土黄、亮橙当主色时，播放键上的图标也不会糊成一片。
+  /// 强调色不再按明暗改写，所以对比度只能在这里补。M3 默认的
+  /// `estimateBrightnessForColor` 阈值偏低，会把 `#1DB954` 这类饱和度高的
+  /// 品牌绿判成亮色并配上纯黑图标，在浅色玻璃上显得生硬发沉。这里提高到
+  /// 0.41，只有真正的高明度黄/浅青才转黑字。
   static Color onAccentColor(Color accent) {
-    return ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
-        ? Colors.white
-        : Colors.black;
+    return accent.computeLuminance() > 0.41 ? Colors.black : Colors.white;
   }
 }

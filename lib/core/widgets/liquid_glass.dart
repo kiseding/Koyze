@@ -115,6 +115,11 @@ class LiquidGlassSurface extends StatelessWidget {
         scrollFactor;
     final requested = (backdrop && allowBlur) ? quality : GlassQuality.minimal;
     final resolved = resolveGlassQuality(context, requested: requested);
+    final shaderActive =
+        (resolved == GlassQuality.standard ||
+            resolved == GlassQuality.premium) &&
+        GlassEffectConfig.liquidGlass &&
+        uniformGlassRadius(borderRadius) != null;
 
     return switch (resolved) {
       GlassQuality.off => _fallback(context, base: base, edge: edge),
@@ -132,6 +137,7 @@ class LiquidGlassSurface extends StatelessWidget {
         blur: sigma.clamp(0, 12).toDouble(),
         saturation: 1.0,
         allowBlur: allowBlur,
+        shaderActive: shaderActive,
       ),
       GlassQuality.premium => _backdrop(
         base: base,
@@ -141,6 +147,7 @@ class LiquidGlassSurface extends StatelessWidget {
         blur: sigma,
         saturation: saturation,
         allowBlur: allowBlur,
+        shaderActive: shaderActive,
       ),
     };
   }
@@ -153,6 +160,7 @@ class LiquidGlassSurface extends StatelessWidget {
     required double blur,
     required double saturation,
     required bool allowBlur,
+    required bool shaderActive,
   }) {
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -169,7 +177,16 @@ class LiquidGlassSurface extends StatelessWidget {
           radius: uniformGlassRadius(borderRadius),
           legible: true,
           opacity: opacity,
-          child: _layers(base: base, edge: edge, alpha: alpha, isDark: isDark),
+          child: _layers(
+            base: base,
+            edge: edge,
+            alpha: alpha,
+            isDark: isDark,
+            // 真液态玻璃着色器自身已绘制菲涅尔与 LCH 高光边；抑制 Dart 层
+            // 冗余的斜向渐变与描边，避免三层高光叠加显得浑浊发厚。
+            drawSheen: !shaderActive,
+            drawBorder: !shaderActive,
+          ),
         ),
       ),
     );
@@ -207,6 +224,8 @@ class LiquidGlassSurface extends StatelessWidget {
     required Color edge,
     required double alpha,
     required bool isDark,
+    bool drawSheen = true,
+    bool drawBorder = true,
   }) {
     return Stack(
       children: [
@@ -216,7 +235,7 @@ class LiquidGlassSurface extends StatelessWidget {
               decoration: BoxDecoration(color: base.withValues(alpha: alpha)),
             ),
           ),
-        if (sheen)
+        if (sheen && drawSheen)
           Positioned.fill(
             child: IgnorePointer(
               child: DecoratedBox(
@@ -240,16 +259,17 @@ class LiquidGlassSurface extends StatelessWidget {
             ),
           ),
         child,
-        Positioned.fill(
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: borderRadius,
-                border: Border.all(color: edge, width: 0.8),
+        if (drawBorder)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: borderRadius,
+                  border: Border.all(color: edge, width: 0.8),
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }

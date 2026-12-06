@@ -411,9 +411,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                   Text(
                     'CHARTS',
                     style: TextStyle(
-                      fontSize: 8,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      letterSpacing: 2.2,
+                      letterSpacing: 1.8,
                       color: AppColors.accentOf(context),
                     ),
                   ),
@@ -482,27 +482,55 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                   child: Text(
                     S.of(context).noChartData,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12.5,
                       color: AppColors.mutedText(context),
                     ),
                   ),
                 )
-              : ListView.builder(
-                  padding: EdgeInsets.only(
-                    left: 10,
-                    right: 10,
-                    bottom: 10 + RootShellLayout.obscuredBottomOf(context),
-                  ),
-                  itemCount: charts.length,
-                  itemBuilder: (context, index) {
-                    final chart = charts[index];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: _LeaderboardChartCell(
-                        category: chart,
-                        onOpen: () => _openCategory(context, chart),
-                        onPlay: () => _playLeaderboard(ref, chart),
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns = constraints.maxWidth >= 720
+                        ? 3
+                        : (constraints.maxWidth >= 460 ? 2 : 1);
+                    final listPadding = EdgeInsets.only(
+                      left: 14,
+                      right: 14,
+                      bottom: 12 + RootShellLayout.obscuredBottomOf(context),
+                    );
+                    if (columns == 1) {
+                      return ListView.builder(
+                        padding: listPadding,
+                        itemCount: charts.length,
+                        itemBuilder: (context, index) {
+                          final chart = charts[index];
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _LeaderboardChartCell(
+                              category: chart,
+                              onOpen: () => _openCategory(context, chart),
+                              onPlay: () => _playLeaderboard(ref, chart),
+                            ),
+                          );
+                        },
+                      );
+                    }
+                    return GridView.builder(
+                      padding: listPadding,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        mainAxisExtent: 64,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
                       ),
+                      itemCount: charts.length,
+                      itemBuilder: (context, index) {
+                        final chart = charts[index];
+                        return _LeaderboardChartCell(
+                          category: chart,
+                          onOpen: () => _openCategory(context, chart),
+                          onPlay: () => _playLeaderboard(ref, chart),
+                        );
+                      },
                     );
                   },
                 ),
@@ -634,7 +662,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10.5,
+                fontSize: 13,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.2,
                 color: AppColors.onScaffold(context),
@@ -645,8 +673,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
             Text(
               '${section.chartCount}',
               style: TextStyle(
-                fontSize: 9.5,
+                fontSize: 12,
                 color: AppColors.mutedText(context),
+                fontFeatures: AppText.tabular,
               ),
             ),
         ],
@@ -930,7 +959,7 @@ class _LeaderboardChartCell extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                       height: 1.2,
                       color: AppColors.onScaffold(context),
@@ -945,7 +974,7 @@ class _LeaderboardChartCell extends ConsumerWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 9.5,
+                        fontSize: 11.5,
                         height: 1.2,
                         color: AppColors.mutedText(context),
                       ),
@@ -1620,6 +1649,7 @@ class _LeaderboardSongRow extends ConsumerWidget {
                               fontWeight: index < 3
                                   ? FontWeight.bold
                                   : FontWeight.normal,
+                              fontFeatures: AppText.tabular,
                             ),
                           ),
                   ),

@@ -34,7 +34,7 @@ void main() {
   test('player backdrop scrim lightens light themes', () {
     expect(
       GlassEffectConfig.playerBackdropScrimFor(Brightness.light),
-      const Color(0xCCFFFFFF),
+      const Color(0x93FFFFFF),
     );
   });
 

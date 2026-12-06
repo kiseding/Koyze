@@ -66,7 +66,7 @@ void main() {
 
     final cover = find.byIcon(Icons.album_rounded);
     final track = find.text('Track 0');
-    expect(tester.getCenter(cover).dy, barBottom + 12 + 32);
+    expect(tester.getCenter(cover).dy, barBottom + 12 + 14 + 44);
     final initialTrackY = tester.getCenter(track).dy;
     expect(initialTrackY, greaterThan(tester.getRect(cover).bottom));
 

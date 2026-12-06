@@ -7,6 +7,57 @@ import 'effect_policy.dart';
 import 'glass_config.dart';
 import '../widgets/glass_backdrop.dart';
 
+/// 全局空间与栅格常量。
+///
+/// 各页面统一从这里取值，避免各自手写 16 / 18 / 20 导致切换时版心锚点跳动。
+abstract final class AppSpace {
+  static const double pageHorizontal = 16.0;
+  static const double cardGap = 12.0;
+  static const double sectionTop = 24.0;
+  static const double cardRadius = 18.0;
+}
+
+/// 统一文字阶梯（Type Scale）。
+///
+/// 收拢散落全项目相差 0.5pt 的手写字号，确保标题、分区、卡片、正文与说明
+/// 保持稳定的对比度和行高节奏（中英文混排至少 1.25 行高）。
+abstract final class AppText {
+  static TextStyle pageTitle(Color color) => TextStyle(
+    fontSize: 24,
+    fontWeight: FontWeight.w700,
+    height: 1.1,
+    letterSpacing: -0.4,
+    color: color,
+  );
+
+  static TextStyle sectionTitle(Color color) => TextStyle(
+    fontSize: 13.5,
+    fontWeight: FontWeight.w700,
+    height: 1.2,
+    letterSpacing: 0.2,
+    color: color,
+  );
+
+  static TextStyle cardTitle(Color color) => TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    height: 1.25,
+    letterSpacing: -0.1,
+    color: color,
+  );
+
+  static TextStyle body(Color color) =>
+      TextStyle(fontSize: 14, fontWeight: FontWeight.w500, height: 1.35, color: color);
+
+  static TextStyle caption(Color color) =>
+      TextStyle(fontSize: 12, fontWeight: FontWeight.w400, height: 1.3, color: color);
+
+  static TextStyle micro(Color color) =>
+      TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, height: 1.2, color: color);
+
+  static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
+}
+
 /// 玻璃材质，照搬 origo-x 的 `GlassControlSurface`。
 ///
 /// 关键差别只有一条：**整块渐变被去掉了**。origo-x 的玻璃是一层单色低 alpha
@@ -366,7 +417,13 @@ class GlassSurface extends StatelessWidget {
       // * 液态玻璃：折射本身就要采样背景，与虚化档无关。开着它时即使虚化
       //   拖到 0 也照常走玻璃，否则「开了液态玻璃却看不到折射」会变成一条
       //   没有出处的规则。
-      final flat = Color.alphaBlend(base, AppColors.scaffold(context));
+      //
+      // 静态 `solidBehind` 卡片使用 `AppColors.cardSurface` 作为基底，即便
+      // 玻璃不透明度设为 0%，卡片依然保留柔和的纸面抬升层次，不致退化成线框。
+      final backing = solidBehind
+          ? AppColors.cardSurface(context)
+          : AppColors.scaffold(context);
+      final flat = Color.alphaBlend(base, backing);
       return DecoratedBox(
         decoration: BoxDecoration(
           color: flat,

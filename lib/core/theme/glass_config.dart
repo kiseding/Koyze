@@ -220,7 +220,10 @@ abstract final class GlassEffectConfig {
     Brightness brightness, {
     double opacity = 0.8,
   }) {
-    final alpha = (effectiveOpacity(opacity) * 255).round();
+    // 浅色模式若直接叠 80% 纯白会把封面情绪洗成一片雾灰，适当收轻白罩浓度，
+    // 保留封面色彩张力；深色模式保持原有压暗力度。
+    final scaled = brightness == Brightness.light ? opacity * 0.72 : opacity;
+    final alpha = (effectiveOpacity(scaled) * 255).round();
     return brightness == Brightness.dark
         ? Color.fromARGB(alpha, 0, 0, 0)
         : Color.fromARGB(alpha, 255, 255, 255);

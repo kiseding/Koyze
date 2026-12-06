@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/loading_widget.dart';
+import '../../../core/widgets/root_shell_layout.dart';
 import '../../../l10n/app_strings.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
@@ -77,94 +79,96 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
           ),
         ],
       ),
-      body: Builder(
-        builder: (context) {
-          return CustomScrollView(
-            semanticChildCount: tracks.valueOrNull?.songs.length,
-            slivers: [
-              SliverToBoxAdapter(
-                child: SizedBox(height: koyzeAppBarExtent(context)),
-              ),
-              ...tracks.when<List<Widget>>(
-                loading: () => [
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(
-                      child: AppLoadingIndicator(
-                        color: AppColors.accentOf(context),
-                      ),
-                    ),
-                  ),
-                ],
-                error: (error, _) => [
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '${S.of(context).loadFailed}: $error',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: colors.error),
-                            ),
-                            const SizedBox(height: 12),
-                            FilledButton.tonal(
-                              onPressed: () =>
-                                  ref.invalidate(albumTracksProvider(_query)),
-                              child: Text(S.of(context).retry),
-                            ),
-                          ],
+      body: ShellContentFrame(
+        child: Builder(
+          builder: (context) {
+            return CustomScrollView(
+              semanticChildCount: tracks.valueOrNull?.songs.length,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: SizedBox(height: koyzeAppBarExtent(context)),
+                ),
+                ...tracks.when<List<Widget>>(
+                  loading: () => [
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: AppLoadingIndicator(
+                          color: AppColors.accentOf(context),
                         ),
                       ),
                     ),
-                  ),
-                ],
-                data: (list) {
-                  if (list.songs.isEmpty) {
-                    return [
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Text(
-                              S.of(context).albumTracksEmpty,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: AppColors.mutedText(context),
+                  ],
+                  error: (error, _) => [
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${S.of(context).loadFailed}: $error',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: colors.error),
+                              ),
+                              const SizedBox(height: 12),
+                              FilledButton.tonal(
+                                onPressed: () =>
+                                    ref.invalidate(albumTracksProvider(_query)),
+                                child: Text(S.of(context).retry),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  data: (list) {
+                    if (list.songs.isEmpty) {
+                      return [
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Text(
+                                S.of(context).albumTracksEmpty,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: AppColors.mutedText(context),
+                                ),
                               ),
                             ),
                           ),
                         ),
+                      ];
+                    }
+                    return [
+                      SliverToBoxAdapter(child: _AlbumSummary(list: list)),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                        sliver: SliverList.builder(
+                          itemCount: list.songs.length,
+                          itemBuilder: (context, index) {
+                            final song = list.songs[index];
+                            return _AlbumTrackRow(
+                              song: song,
+                              index: index,
+                              busy: _matching == index,
+                              onTap: () => _onTrackTap(list, index),
+                            );
+                          },
+                        ),
                       ),
                     ];
-                  }
-                  return [
-                    SliverToBoxAdapter(child: _AlbumSummary(list: list)),
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                      sliver: SliverList.builder(
-                        itemCount: list.songs.length,
-                        itemBuilder: (context, index) {
-                          final song = list.songs[index];
-                          return _AlbumTrackRow(
-                            song: song,
-                            index: index,
-                            busy: _matching == index,
-                            onTap: () => _onTrackTap(list, index),
-                          );
-                        },
-                      ),
-                    ),
-                  ];
-                },
-              ),
-            ],
-          );
-        },
+                  },
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -230,66 +234,73 @@ class _AlbumSummary extends StatelessWidget {
         .firstWhere((url) => url != null && url.isNotEmpty, orElse: () => null);
     final year = list.year;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: artwork == null
-                ? Container(
-                    width: 64,
-                    height: 64,
-                    color: AppColors.cardAlt(context),
-                    child: Icon(
-                      Icons.album_rounded,
-                      color: AppColors.secondaryText(context),
-                      size: 26,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: GlassSurface(
+        borderRadius: BorderRadius.circular(AppSpace.cardRadius),
+        padding: const EdgeInsets.all(14),
+        solidBehind: true,
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: artwork == null
+                  ? Container(
+                      width: 88,
+                      height: 88,
+                      color: AppColors.cardAlt(context),
+                      child: Icon(
+                        Icons.album_rounded,
+                        color: AppColors.secondaryText(context),
+                        size: 32,
+                      ),
+                    )
+                  : ArtworkImage(
+                      artwork,
+                      width: 88,
+                      height: 88,
+                      fit: BoxFit.cover,
                     ),
-                  )
-                : ArtworkImage(
-                    artwork,
-                    width: 64,
-                    height: 64,
-                    fit: BoxFit.cover,
-                  ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  list.albumName.isEmpty
-                      ? S.of(context).unknownAlbum
-                      : list.albumName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.onScaffold(context),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  [
-                    if (list.artistName.isNotEmpty) list.artistName,
-                    if (year != null) '$year',
-                    '${list.songs.length} ${S.of(context).songs}',
-                  ].join(' · '),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.secondaryText(context),
-                    fontSize: 12,
-                    height: 1.4,
-                  ),
-                ),
-              ],
             ),
-          ),
-          if (list.playable) Icon(Icons.album_rounded, size: 18, color: accent),
-        ],
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    list.albumName.isEmpty
+                        ? S.of(context).unknownAlbum
+                        : list.albumName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.onScaffold(context),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      height: 1.25,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    [
+                      if (list.artistName.isNotEmpty) list.artistName,
+                      if (year != null) '$year',
+                      '${list.songs.length} ${S.of(context).songs}',
+                    ].join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.secondaryText(context),
+                      fontSize: 12.5,
+                      height: 1.4,
+                      fontFeatures: AppText.tabular,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (list.playable) Icon(Icons.album_rounded, size: 18, color: accent),
+          ],
+        ),
       ),
     );
   }

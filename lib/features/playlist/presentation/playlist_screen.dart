@@ -785,92 +785,90 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
     WidgetRef ref,
     Playlist playlist,
   ) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.fill(context),
-        // 与上方预设卡同一个圆角与行高（12 + 48 + 12 = 72）：
-        // 两种条目交替出现时，行高差 8pt 会让整列基线看起来是歪的。
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.cardBorder(context)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
       child: Pressable(
         borderRadius: BorderRadius.circular(18),
         captureExpandRect: true,
         onTap: () {
           _openPlaylist(context, playlist);
         },
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                gradient: LinearGradient(
-                  colors: [
-                    Theme.of(context).colorScheme.primary.withAlpha(100),
-                    Theme.of(context).colorScheme.primary.withAlpha(40),
+        child: OrigoChromeSurface(
+          borderRadius: BorderRadius.circular(18),
+          padding: const EdgeInsets.all(12),
+          backdrop: false,
+          solidBehind: true,
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: LinearGradient(
+                    colors: [
+                      Theme.of(context).colorScheme.primary.withAlpha(100),
+                      Theme.of(context).colorScheme.primary.withAlpha(40),
+                    ],
+                  ),
+                ),
+                child: Center(
+                  child: Text(
+                    // 空名歌单显示音符占位，避免 substring 崩溃。
+                    playlist.name.isEmpty ? '♪' : playlist.name.substring(0, 1),
+                    style: TextStyle(
+                      color: AppColors.onScaffold(context),
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      S
+                          .of(context)
+                          .builtinPlaylistName(playlist.id, playlist.name),
+                      style: TextStyle(
+                        color: AppColors.onScaffold(context),
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      S
+                          .of(context)
+                          .playlistMeta(playlist.songCount, playlist.description),
+                      style: TextStyle(
+                        color: AppColors.secondaryText(context),
+                        fontSize: 11.5,
+                      ),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                 ),
               ),
-              child: Center(
-                child: Text(
-                  // 空名歌单显示音符占位，避免 substring 崩溃。
-                  playlist.name.isEmpty ? '♪' : playlist.name.substring(0, 1),
-                  style: TextStyle(
-                    color: AppColors.onScaffold(context),
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+              FxIconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                icon: Icon(
+                  Icons.more_vert_rounded,
+                  color: AppColors.secondaryText(context),
+                  size: 19,
                 ),
+                onPressed: () => _showPlaylistMoreMenu(context, ref, playlist),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    S
-                        .of(context)
-                        .builtinPlaylistName(playlist.id, playlist.name),
-                    style: TextStyle(
-                      color: AppColors.onScaffold(context),
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    S
-                        .of(context)
-                        .playlistMeta(playlist.songCount, playlist.description),
-                    style: TextStyle(
-                      color: AppColors.secondaryText(context),
-                      fontSize: 11.5,
-                    ),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-            FxIconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              icon: Icon(
-                Icons.more_vert_rounded,
-                color: AppColors.secondaryText(context),
-                size: 19,
-              ),
-              onPressed: () => _showPlaylistMoreMenu(context, ref, playlist),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

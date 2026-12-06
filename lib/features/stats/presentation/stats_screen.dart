@@ -10,6 +10,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/origo_chrome.dart';
+import '../../../core/widgets/root_shell_layout.dart';
 import '../data/play_history_store.dart';
 import 'listening_report_poster.dart';
 import 'play_history_provider.dart';
@@ -85,29 +86,31 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             bottom: false,
             child: store.entries.isEmpty
                 ? _buildEmpty(context)
-                : ListView(
-                    padding: koyzeAppBarContentPadding(
-                      context,
-                      extra: 16,
-                      bottom: 24 + bottomInset,
-                    ),
-                    children: [
-                      _buildRangeSelector(),
-                      const SizedBox(height: 14),
-                      _buildSummaryCards(summary),
-                      const SizedBox(height: 16),
-                      _buildHeatmap(heatmap),
-                      const SizedBox(height: 16),
-                      _buildHourChart(hourlySeconds, favoriteHour),
-                      const SizedBox(height: 16),
-                      _buildTopSection(
+                : ShellContentFrame(
+                    child: ListView(
+                      padding: koyzeAppBarContentPadding(
                         context,
-                        topSongs,
-                        topArtists,
-                        topAlbums,
+                        extra: 16,
+                        bottom: 24 + bottomInset,
                       ),
-                      const SizedBox(height: 24),
-                    ],
+                      children: [
+                        _buildRangeSelector(),
+                        const SizedBox(height: 14),
+                        _buildSummaryCards(summary),
+                        const SizedBox(height: 16),
+                        _buildHeatmap(heatmap),
+                        const SizedBox(height: 16),
+                        _buildHourChart(hourlySeconds, favoriteHour),
+                        const SizedBox(height: 16),
+                        _buildTopSection(
+                          context,
+                          topSongs,
+                          topArtists,
+                          topAlbums,
+                        ),
+                        const SizedBox(height: 24),
+                      ],
+                    ),
                   ),
           ),
           Positioned(
@@ -171,26 +174,79 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     ({int totalPlays, double totalSec, int activeDays, int uniqueSongs})
     summary,
   ) {
-    return Row(
+    final accent = AppColors.accentOf(context);
+    return Column(
       children: [
-        _summaryCard(
-          S.of(context).playCount,
-          '${summary.totalPlays}',
-          summary.totalPlays,
+        GlassSurface(
+          style: AppGlassStyle.regular,
+          solidBehind: true,
+          borderRadius: BorderRadius.circular(AppSpace.cardRadius),
+          border: Border.fromBorderSide(
+            AppGlass.hairline(context, emphasized: false),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.headphones_rounded, color: accent, size: 20),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      S.of(context).listenTime,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.secondaryText(context),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _fmtDuration(summary.totalSec),
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                        height: 1.15,
+                        color: AppColors.onScaffold(context),
+                        fontFeatures: AppText.tabular,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(width: 10),
-        _summaryCard(S.of(context).listenTime, _fmtDuration(summary.totalSec)),
-        const SizedBox(width: 10),
-        _summaryCard(
-          S.of(context).activeDays,
-          '${summary.activeDays}',
-          summary.activeDays,
-        ),
-        const SizedBox(width: 10),
-        _summaryCard(
-          S.of(context).trackCount,
-          '${summary.uniqueSongs}',
-          summary.uniqueSongs,
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            _summaryCard(
+              S.of(context).playCount,
+              '${summary.totalPlays}',
+              summary.totalPlays,
+            ),
+            const SizedBox(width: 10),
+            _summaryCard(
+              S.of(context).activeDays,
+              '${summary.activeDays}',
+              summary.activeDays,
+            ),
+            const SizedBox(width: 10),
+            _summaryCard(
+              S.of(context).trackCount,
+              '${summary.uniqueSongs}',
+              summary.uniqueSongs,
+            ),
+          ],
         ),
       ],
     );
@@ -198,19 +254,21 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
 
   Widget _summaryCard(String label, String value, [int? countValue]) {
     final valueStyle = TextStyle(
-      fontSize: value.length > 6 ? 13 : 16,
+      fontSize: 18,
       fontWeight: FontWeight.w700,
       color: AppColors.onScaffold(context),
-      height: 1.1,
+      height: 1.15,
+      fontFeatures: AppText.tabular,
     );
     return Expanded(
       child: GlassSurface(
         style: AppGlassStyle.regular,
+        solidBehind: true,
         borderRadius: BorderRadius.circular(16),
         border: Border.fromBorderSide(
           AppGlass.hairline(context, emphasized: false),
         ),
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
         child: Column(
           children: [
             countValue != null
@@ -223,14 +281,14 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                     textAlign: TextAlign.center,
                     style: valueStyle,
                   ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 4),
             Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10,
-                color: AppColors.mutedText(context),
+                fontSize: 11.5,
+                color: AppColors.secondaryText(context),
               ),
             ),
           ],
@@ -247,6 +305,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         .clamp(1, 1 << 30);
     return GlassSurface(
       style: AppGlassStyle.regular,
+      solidBehind: true,
       borderRadius: BorderRadius.circular(18),
       border: Border.fromBorderSide(
         AppGlass.hairline(context, emphasized: false),
@@ -258,7 +317,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           Text(
             S.of(context).dailyPlays,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: FontWeight.w700,
               color: AppColors.onScaffold(context),
             ),
@@ -294,7 +353,11 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           const SizedBox(height: 6),
           Text(
             S.of(context).dailyPeak(days.length, maxCount),
-            style: TextStyle(fontSize: 10, color: AppColors.mutedText(context)),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: AppColors.mutedText(context),
+              fontFeatures: AppText.tabular,
+            ),
           ),
         ],
       ),
@@ -306,6 +369,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final peak = hours.fold<double>(0, (a, b) => a > b ? a : b);
     return GlassSurface(
       style: AppGlassStyle.regular,
+      solidBehind: true,
       borderRadius: BorderRadius.circular(18),
       border: Border.fromBorderSide(
         AppGlass.hairline(context, emphasized: false),
@@ -317,7 +381,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           Text(
             S.of(context).statsPosterHourChart,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: FontWeight.w700,
               color: AppColors.onScaffold(context),
             ),
@@ -355,8 +419,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             Text(
               S.of(context).statsPosterFavoriteHour(favorite),
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 11.5,
                 color: AppColors.mutedText(context),
+                fontFeatures: AppText.tabular,
               ),
             ),
           ],
@@ -376,8 +441,14 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       1 => artists,
       _ => albums,
     };
+    final topTitle = switch (_tab) {
+      0 => S.of(context).statsPosterTopSongs,
+      1 => S.of(context).statsPosterTopArtist,
+      _ => S.of(context).albums,
+    };
     return GlassSurface(
       style: AppGlassStyle.regular,
+      solidBehind: true,
       borderRadius: BorderRadius.circular(18),
       border: Border.fromBorderSide(
         AppGlass.hairline(context, emphasized: false),
@@ -390,9 +461,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             child: Row(
               children: [
                 Text(
-                  'TOP',
+                  topTitle,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: AppColors.onScaffold(context),
                   ),
@@ -440,6 +511,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                       color: index < 3
                           ? AppColors.accentOf(context)
                           : AppColors.mutedText(context),
+                      fontFeatures: AppText.tabular,
                     ),
                   ),
                 ),
@@ -448,7 +520,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
                     color: AppColors.onScaffold(context),
                   ),
                 ),
@@ -461,7 +534,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 11.5,
                     color: AppColors.mutedText(context),
                   ),
                 ),
@@ -472,6 +545,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: AppColors.secondaryText(context),
+                          fontFeatures: AppText.tabular,
                         ),
                       )
                     : null,

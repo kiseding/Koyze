@@ -45,19 +45,19 @@ class _LyricViewState extends ConsumerState<LyricView> {
 
   Timer? _resumeFollowTimer;
 
-  double get _baseItemExtent => widget.isFullScreen ? 56.0 : 44.0;
+  double get _baseItemExtent => widget.isFullScreen ? 64.0 : 44.0;
   double get _verticalPadding => widget.isFullScreen ? 150.0 : 80.0;
 
   /// 行高随内容与字号变化。
   ///
   /// `ListView.builder` 用了 [itemExtent]，滚动定位才能靠 `index * extent` 直接
   /// 算出来（未构建的行拿不到 `RenderObject`）。代价是每行高度必须一致：多出
-  /// 音译/翻译一行就要把整个行高一起抬高，否则最后一行会被裁掉。
+  /// 音译/翻译一行以及当前行两行折行时要把整个行高一起抬高，避免被裁掉。
   double _itemExtent(Lyrics lyrics, double scale) {
     final hasTranslation = lyrics.lines.any(
       (line) => line.translation != null && line.translation!.isNotEmpty,
     );
-    return _baseItemExtent * scale + (hasTranslation ? 15.0 * scale : 0.0);
+    return _baseItemExtent * scale + (hasTranslation ? 18.0 * scale : 0.0);
   }
 
   @override
@@ -304,7 +304,7 @@ class _LyricViewState extends ConsumerState<LyricView> {
                       : Text(
                           line.text,
                           textAlign: TextAlign.center,
-                          maxLines: 1,
+                          maxLines: isCurrent && widget.isFullScreen ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                 ),
@@ -368,6 +368,47 @@ class _LyricViewState extends ConsumerState<LyricView> {
     // 之前是「有间奏才包一层 Stack」：进到长间奏那一行时树结构从 ListView
     // 变成 Stack(ListView)，ListView 会被整个摘下来重建，滚动位置有一帧是
     // 0，看起来就是歌词闪一下再滚回去——而且刚好发生在换行的瞬间。
+    final lyricStack = Stack(
+      children: [
+        Positioned.fill(child: lyricList),
+        if (interlude != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _scrollController,
+                builder: (context, _) {
+                  if (!_scrollController.hasClients) {
+                    return const SizedBox.shrink();
+                  }
+                  // 下一行的槽位（列表按固定行高排布，可以算术定位）。
+                  final top =
+                      _verticalPadding +
+                      interlude.nextLineIndex * itemExtent -
+                      _scrollController.offset;
+                  return Stack(
+                    children: [
+                      Positioned(
+                        top: top,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: InterludeDots(
+                            start: interlude.start,
+                            end: interlude.end,
+                            position: () => ref.read(lyricPositionProvider),
+                            color: accent.withValues(alpha: 0.85),
+                            dotSize: widget.isFullScreen ? 4.5 : 3.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+      ],
+    );
     final body = LyricEntrance(
       style: entrance,
       // 换歌才重放：同一个播放位置的重建不该让整片歌词再进场一次。
@@ -376,47 +417,24 @@ class _LyricViewState extends ConsumerState<LyricView> {
       // State，playKey 那条路径永远走不到。首屏有页面转场，不再叠一次动画；
       // 之后每次重新挂载都意味着换了歌，交给动画。
       playOnMount: playEntranceOnMount,
-      child: Stack(
-        children: [
-          Positioned.fill(child: lyricList),
-          if (interlude != null)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: AnimatedBuilder(
-                  animation: _scrollController,
-                  builder: (context, _) {
-                    if (!_scrollController.hasClients) {
-                      return const SizedBox.shrink();
-                    }
-                    // 下一行的槽位（列表按固定行高排布，可以算术定位）。
-                    final top =
-                        _verticalPadding +
-                        interlude.nextLineIndex * itemExtent -
-                        _scrollController.offset;
-                    return Stack(
-                      children: [
-                        Positioned(
-                          top: top,
-                          left: 0,
-                          right: 0,
-                          child: Center(
-                            child: InterludeDots(
-                              start: interlude.start,
-                              end: interlude.end,
-                              position: () => ref.read(lyricPositionProvider),
-                              color: accent.withValues(alpha: 0.85),
-                              dotSize: widget.isFullScreen ? 4.5 : 3.5,
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-        ],
-      ),
+      // 全屏歌词上下边界加柔和渐隐遮罩，避免滚动时穿透顶部页码点与底部控制栏。
+      child: widget.isFullScreen
+          ? ShaderMask(
+              shaderCallback: (rect) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0.0, 0.09, 0.90, 1.0],
+                colors: [
+                  Colors.transparent,
+                  Colors.white,
+                  Colors.white,
+                  Colors.transparent,
+                ],
+              ).createShader(rect),
+              blendMode: BlendMode.dstIn,
+              child: lyricStack,
+            )
+          : lyricStack,
     );
 
     return Semantics(

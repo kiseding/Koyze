@@ -2019,9 +2019,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     ? S.of(context).nowPlaying
                     : S.of(context).lyrics,
                 style: TextStyle(
-                  color: AppColors.mutedText(context),
+                  color: AppColors.secondaryText(context),
                   fontSize: 12,
-                  letterSpacing: 2,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.8,
                 ),
               ),
               const SizedBox(height: 6),
@@ -2331,21 +2332,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                   style: TextStyle(
                                     color: AppColors.accentOf(context),
                                     fontSize: 15,
-                                    decoration: TextDecoration.underline,
-                                    decorationColor: AppColors.accentOf(
-                                      context,
-                                    ).withValues(alpha: 0.45),
-                                    decorationThickness: 1,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              const SizedBox(width: 3),
+                              const SizedBox(width: 2),
                               Icon(
                                 Icons.chevron_right_rounded,
-                                size: 14,
-                                color: AppColors.accentOf(context),
+                                size: 15,
+                                color: AppColors.accentOf(
+                                  context,
+                                ).withValues(alpha: 0.78),
                               ),
                             ],
                           ),
@@ -2486,19 +2485,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                   color: AppColors.accentOf(context),
                                   fontSize: 15,
                                   height: 1.2,
-                                  decoration: TextDecoration.underline,
-                                  decorationColor: AppColors.accentOf(
-                                    context,
-                                  ).withValues(alpha: 0.45),
-                                  decorationThickness: 1,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 3),
+                            const SizedBox(width: 2),
                             Icon(
                               Icons.chevron_right_rounded,
-                              size: 13,
-                              color: AppColors.accentOf(context),
+                              size: 14,
+                              color: AppColors.accentOf(
+                                context,
+                              ).withValues(alpha: 0.78),
                             ),
                           ],
                         ),
@@ -2528,19 +2525,23 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             ],
           ),
         ),
-        // 与封面页「平台 · 音质」+ 底 spacer 同一条 48px 带，图标居中。
+        // 与封面页「平台 · 音质」+ 底 spacer 同一条 48px 带，改为轻量抓手胶囊，
+        // 避免底部大号箭头与顶部「<」返回键在视觉上重复抢戏。
         Pressable(
           semanticLabel: S.of(context).collapsePlayer,
           scale: 0.92,
           onTap: () => _dismissPlayer(),
           child: SizedBox(
-            width: 64,
+            width: 72,
             height: 48,
             child: Center(
-              child: Icon(
-                Icons.keyboard_arrow_down,
-                color: AppColors.mutedText(context),
-                size: 30,
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.mutedText(context).withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
           ),
