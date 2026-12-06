@@ -782,6 +782,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         : ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
     // 列表全屏可滚动到栏内部；顶部/底部预留栏空间，滚动时才进入渐变区。
     final topInset = _listTopInset(context);
+    final showHero = !isFavorites;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Stack(
       children: [
@@ -792,15 +793,20 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                 children: [
                   // 视觉锚点页头（封面拼贴 + 标题/元信息 + 播放全部/随机），
                   // 随滚动把自己收起。列表的 itemExtent 偏移体系不受影响。
-                  PlaylistHeroHeader(
-                    playlist: playlist,
-                    songs: songs,
-                    scrollController: _scrollController,
-                    topInset: topInset,
-                    enabled: !isSelectionMode,
-                    onPlayAll: () => _playSong(playerService, playlist, 0),
-                    onShuffle: () => _playShuffled(playerService, playlist),
-                  ),
+                  // 收藏页不放页头：它的标题（收藏列表 (892)）和「播放全部」
+                  // 已经在顶栏与三点菜单里，再来一块大封面 + 两枚播放按钮
+                  // 就是同一件事说三遍；而且收藏页的主场是多选管理，不是
+                  // 打开就播。所以页头只给普通歌单。
+                  if (showHero)
+                    PlaylistHeroHeader(
+                      playlist: playlist,
+                      songs: songs,
+                      scrollController: _scrollController,
+                      topInset: topInset,
+                      enabled: !isSelectionMode,
+                      onPlayAll: () => _playSong(playerService, playlist, 0),
+                      onShuffle: () => _playShuffled(playerService, playlist),
+                    ),
                   Expanded(
                     child: AdaptiveSongList.builder(
               key: PageStorageKey('playlist-${playlist.id}-${range.pageIndex}'),
@@ -809,8 +815,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
               landscapeItemExtent: AppSong.rowExtent + 8,
               itemCount: songs.length,
               padding: EdgeInsets.only(
-                // 顶栏那一截已经由页头让出来了，这里只留页头下的呼吸量。
-                top: 8,
+                // 有页头时，顶栏那一截由页头让出来，这里只留页头下的呼吸量；
+                // 没有页头（收藏页）时列表照旧从顶栏下缘开始，滚到栏背后。
+                top: showHero ? 8 : topInset,
                 // 页码栏是悬浮控件，列表继续延伸到屏幕底部。
                 bottom:
                     bottomInset +

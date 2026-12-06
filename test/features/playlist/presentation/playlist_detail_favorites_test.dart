@@ -165,6 +165,21 @@ void main() {
       expect(find.byIcon(Icons.more_vert), findsNothing);
     },
   );
+
+  test('收藏页不挂视觉页头：标题和播放全部已经在顶栏与菜单里', () {
+    final source = File(
+      'lib/features/playlist/presentation/playlist_detail_screen.dart',
+    ).readAsStringSync();
+
+    // 页头只给普通歌单。收藏页的「收藏列表 (892)」标题和「播放全部」菜单项
+    // 已经就位，再叠一块大封面 + 播放全部/随机，是同一件事说三遍；而且收藏页
+    // 的主场是多选管理。
+    expect(source, contains('final showHero = !isFavorites;'));
+    expect(source, contains('if (showHero)'));
+    expect(source, contains('PlaylistHeroHeader('));
+    // 没有页头时列表照旧从顶栏下缘开始，滚动时穿到磨砂栏背后。
+    expect(source, contains('top: showHero ? 8 : topInset,'));
+  });
 }
 
 final class _MemoryRepository implements PlaylistRepository {
