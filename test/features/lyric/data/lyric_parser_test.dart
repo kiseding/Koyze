@@ -14,6 +14,32 @@ void main() {
     expect(lyrics.lines[0].time, const Duration(seconds: 12));
   });
 
+  test('普通 LRC 在估算行尾切换显示行，起始时间索引照常推进', () {
+    final lyrics = LyricParser.parseLrc('''
+[00:12.00]第一行
+[00:15.50]第二行
+[00:30.00]末行
+''');
+    const estimatedFirstEnd = Duration(milliseconds: 13575);
+    const estimatedSecondEnd = Duration(seconds: 18);
+
+    expect(lyrics.getCurrentLineIndex(const Duration(seconds: 11)), -1);
+    expect(lyrics.estimatedLineEnd(0), estimatedFirstEnd);
+    expect(
+      lyrics.getCurrentLineIndex(
+        estimatedFirstEnd - const Duration(milliseconds: 1),
+      ),
+      0,
+    );
+    expect(lyrics.getCurrentLineIndex(estimatedFirstEnd), 1);
+    expect(lyrics.getTimedLineIndex(estimatedFirstEnd), 0);
+    expect(lyrics.getTimedLineIndex(const Duration(milliseconds: 15500)), 1);
+    expect(lyrics.estimatedLineEnd(1), estimatedSecondEnd);
+    expect(lyrics.getCurrentLineIndex(estimatedSecondEnd), 2);
+    expect(lyrics.estimatedLineEnd(2), isNull);
+    expect(lyrics.getCurrentLineIndex(const Duration(seconds: 40)), 2);
+  });
+
   test('parseLrc LRCX relative word tags', () {
     const raw = r'''
 [00:10.00]<0,200>七<200,200>里<400,300>香
@@ -30,6 +56,9 @@ void main() {
     expect(line.words![0].duration, const Duration(milliseconds: 200));
     expect(line.words![1].time, const Duration(milliseconds: 10200));
     expect(line.words![2].text, '香');
+    expect(lyrics.estimatedLineEnd(0), const Duration(milliseconds: 10700));
+    expect(lyrics.getCurrentLineIndex(const Duration(seconds: 14)), 0);
+    expect(lyrics.getCurrentLineIndex(const Duration(seconds: 15)), 1);
   });
 
   test('parseLrc supports Kuwo millisecond row markers', () {

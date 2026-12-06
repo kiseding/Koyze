@@ -146,16 +146,20 @@ class LyricNotifier extends BuildlessNotifier<LyricLoadState> {
 final lyricPositionProvider = Provider<Duration>((ref) {
   final position = ref.watch(playerPositionProvider);
   final offsetMs = ref.watch(lyricOffsetProvider);
-  if (offsetMs == 0) return position;
-  final shifted = position - Duration(milliseconds: offsetMs);
-  return shifted < Duration.zero ? Duration.zero : shifted;
+  // 保留负时间，避免设置正偏移后，0:00 的首句仍立即高亮。
+  return position - Duration(milliseconds: offsetMs);
 });
 
-// 当前行索引
+/// 显示用的当前行，可以在下一句开始前提前定位。
 final currentLineIndexProvider = Provider<int>((ref) {
   final position = ref.watch(lyricPositionProvider);
   final lyrics = ref.watch(currentLyricProvider);
+  return lyrics.getCurrentLineIndex(position);
+});
 
-  final pos = position;
-  return lyrics.getCurrentLineIndex(pos);
+/// 起始时间已到的最后一行，用于启用高亮和定位间奏呼吸点。
+final timedLineIndexProvider = Provider<int>((ref) {
+  final position = ref.watch(lyricPositionProvider);
+  final lyrics = ref.watch(currentLyricProvider);
+  return lyrics.getTimedLineIndex(position);
 });

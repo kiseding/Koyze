@@ -149,6 +149,8 @@ class _LyricViewState extends ConsumerState<LyricView> {
     final loadState = ref.watch(currentLyricLoadProvider);
     final lyrics = loadState.lyrics;
     final currentLineIndex = ref.watch(currentLineIndexProvider);
+    // 高亮和间奏点按歌词时间戳推进，列表可以提前滚到下一句。
+    final timedLineIndex = ref.watch(timedLineIndexProvider);
     final currentMusic = ref.watch(currentMusicProvider);
 
     final primary = AppColors.onScaffold(context);
@@ -232,6 +234,10 @@ class _LyricViewState extends ConsumerState<LyricView> {
     // 字体，注册完成后这个 provider 一变，整段歌词就换成新字体。
     final lyricFamily = ref.watch(lyricFontProvider).family;
     final itemExtent = _itemExtent(lyrics, scale);
+    final upcomingColor = AppColors.isDark(context) ? AppColors.white : primary;
+    final inactiveColor = widget.isFullScreen
+        ? primary.withValues(alpha: 0.35)
+        : muted;
     Color fadeByDistance(Color base, int index) {
       if (currentLineIndex < 0) return base;
       final distance = (index - currentLineIndex).abs();
@@ -248,14 +254,10 @@ class _LyricViewState extends ConsumerState<LyricView> {
       itemBuilder: (context, index) {
         final line = lyrics.lines[index];
         final isCurrent = index == currentLineIndex;
-
-        final rawLineColor = isCurrent
-            ? accent
-            : (widget.isFullScreen ? primary.withValues(alpha: 0.35) : muted);
-        final lineColor = fadeByDistance(rawLineColor, index);
-        final dimColor = isCurrent
-            ? (line.hasWordTiming ? primary : lineColor.withValues(alpha: 0.35))
-            : lineColor;
+        final isHighlighted = isCurrent && index == timedLineIndex;
+        final lineColor = isCurrent
+            ? (isHighlighted ? accent : upcomingColor)
+            : fadeByDistance(inactiveColor, index);
         final transColor = fadeByDistance(
           isCurrent ? secondary : muted.withValues(alpha: 0.55),
           index,
@@ -298,18 +300,21 @@ class _LyricViewState extends ConsumerState<LyricView> {
                     fontWeight: weight,
                     height: 1.15,
                   ),
-                  child: isCurrent && line.hasWordTiming
+                  child: isHighlighted && line.hasWordTiming
                       ? _PositionedKtvLyricLine(
                           line: line,
                           lineIndex: index,
                           lyrics: lyrics,
-                          // 逐字高亮始终使用主题绿色，浅色主题下也不能退化为黑色。
                           activeColor: accent,
-                          dimColor: dimColor,
+                          dimColor: primary,
                           textAlign: textAlign,
                         )
                       : Text(
                           line.text,
+                          // 回拖到开唱之前时，未开唱的行立即恢复非高亮色。
+                          style: index > timedLineIndex
+                              ? TextStyle(color: lineColor)
+                              : null,
                           textAlign: lyricTextAlignOf(textAlign),
                           maxLines: isCurrent && widget.isFullScreen ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
@@ -369,7 +374,7 @@ class _LyricViewState extends ConsumerState<LyricView> {
         ? -1
         : (currentLineIndex + 1).clamp(0, lyrics.lines.length - 1);
 
-    final interlude = _resolveInterlude(lyrics, currentLineIndex);
+    final interlude = _resolveInterlude(lyrics, timedLineIndex);
     // 列表永远待在同一个 Stack 里，间奏点只是浮在上面的一层。
     //
     // 之前是「有间奏才包一层 Stack」：进到长间奏那一行时树结构从 ListView
@@ -468,38 +473,23 @@ class _LyricViewState extends ConsumerState<LyricView> {
   /// 换行重叠，看起来像卡顿。
   ({int nextLineIndex, Duration start, Duration end})? _resolveInterlude(
     Lyrics lyrics,
-    int currentLineIndex,
+    int timedLineIndex,
   ) {
-    if (currentLineIndex < 0 || currentLineIndex + 1 >= lyrics.lines.length) {
-      return null;
-    }
-    final current = lyrics.lines[currentLineIndex];
-    final next = lyrics.lines[currentLineIndex + 1];
+    final nextLineIndex = timedLineIndex + 1;
+    if (timedLineIndex < 0 || nextLineIndex >= lyrics.lines.length) return null;
+
+    final current = lyrics.lines[timedLineIndex];
+    final next = lyrics.lines[nextLineIndex];
     final gap = next.time - current.time;
     if (gap < const Duration(milliseconds: 3800)) return null;
 
-    // 有逐字时间时，最后一个字唱完就是本行的真实结束点。
-    Duration lineEnd = current.time;
-    final words = current.words;
-    if (words != null && words.isNotEmpty) {
-      final last = words.last;
-      lineEnd = last.time + (last.duration ?? Duration.zero);
-    } else {
-      final guess = gap * 0.45;
-      lineEnd =
-          current.time +
-          (guess > const Duration(milliseconds: 2500)
-              ? const Duration(milliseconds: 2500)
-              : guess);
-    }
-    if (lineEnd <= current.time) lineEnd = current.time;
+    // 与提前切行共用行尾估算，让呼吸点和换行在同一时刻开始。
+    final estimated = lyrics.estimatedLineEnd(timedLineIndex);
+    if (estimated == null) return null;
+    final lineEnd = estimated < current.time ? current.time : estimated;
     if (lineEnd >= next.time) return null;
 
-    return (
-      nextLineIndex: currentLineIndex + 1,
-      start: lineEnd,
-      end: next.time,
-    );
+    return (nextLineIndex: nextLineIndex, start: lineEnd, end: next.time);
   }
 
   Widget _buildStatusState({

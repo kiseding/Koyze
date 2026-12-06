@@ -73,7 +73,30 @@ class Lyrics {
   bool get isEmpty => lines.isEmpty;
   bool get isNotEmpty => lines.isNotEmpty;
 
-  int getCurrentLineIndex(Duration position) {
+  /// 估算这一行「唱完」的时刻。
+  ///
+  /// 普通 LRC 只有行起始时间。用到下一行间隔的 45% 估算本行时长，上限 2.5 秒。
+  ///
+  /// 逐字行用最后一个字的起点加时长。普通 LRC 的末行或时间相同的相邻行
+  /// 无法按间隔估算，返回 null。
+  Duration? estimatedLineEnd(int index) {
+    if (index < 0 || index >= lines.length) return null;
+    final line = lines[index];
+    final words = line.words;
+    if (words != null && words.isNotEmpty) {
+      final last = words.last;
+      return last.time + (last.duration ?? Duration.zero);
+    }
+    if (index + 1 >= lines.length) return null;
+    final gap = lines[index + 1].time - line.time;
+    if (gap <= Duration.zero) return null;
+    const cap = Duration(milliseconds: 2500);
+    final guess = gap * 0.45;
+    return line.time + (guess > cap ? cap : guess);
+  }
+
+  /// 起始时间已到的最后一行，首句之前返回 -1。
+  int getTimedLineIndex(Duration position) {
     if (lines.isEmpty) return -1;
     // 尚未到首句
     if (position < lines.first.time) return -1;
@@ -93,6 +116,15 @@ class Lyrics {
     }
 
     return result;
+  }
+
+  /// 显示行索引。普通 LRC 在估算行尾跳到下一行，逐字行不提前切走。
+  int getCurrentLineIndex(Duration position) {
+    final timedIndex = getTimedLineIndex(position);
+    if (timedIndex < 0 || lines[timedIndex].hasWordTiming) return timedIndex;
+
+    final end = estimatedLineEnd(timedIndex);
+    return end != null && position >= end ? timedIndex + 1 : timedIndex;
   }
 
   LyricLine? getCurrentLine(Duration position) {

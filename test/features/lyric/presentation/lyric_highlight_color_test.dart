@@ -1,18 +1,22 @@
-import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:koyze/core/audio/audio_handler.dart';
+import 'package:koyze/core/storage/storage_service.dart';
+import 'package:koyze/core/theme/app_colors.dart';
 import 'package:koyze/features/lyric/domain/lyric.dart';
+import 'package:koyze/features/lyric/presentation/interlude_dots.dart';
 import 'package:koyze/features/lyric/presentation/lyric_provider.dart';
 import 'package:koyze/features/lyric/presentation/lyric_view.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/player/presentation/player_provider.dart';
+import 'package:koyze/features/settings/presentation/settings_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 只暴露固定状态的 LyricNotifier，避免测试触发真实的歌词请求。
 class _StubLyricNotifier extends LyricNotifier {
   _StubLyricNotifier(LyricLoadState initial)
-      : super((_) async => Lyrics.empty()) {
+    : super((_) async => Lyrics.empty()) {
     publish(initial);
   }
 
@@ -20,37 +24,25 @@ class _StubLyricNotifier extends LyricNotifier {
   Future<void> select(MusicItem? music, {bool force = false}) async {}
 }
 
-/// 固定在某个播放位置的 notifier，用来驱动逐字高亮的进度。
-class _FixedPositionNotifier extends PositionNotifier {
-  _FixedPositionNotifier(Duration initial) : super(null) {
-    update(initial);
-  }
-}
-
-/// 歌词配色是纯视觉契约，但它是用户最直接能感知的状态指示：
-/// 当前行必须是主题强调色，未唱的字不能也被染成强调色（否则整行看不出进度）。
-///
-/// 这里渲染真实的 `LyricView` 并读取 `Text` 的实际样式，而不是去源码里
-/// 找 `activeColor: accent` 这行字。
 void main() {
-  final accent = const Color(0xFF1DB954);
+  const accent = Color(0xFF1DB954);
+  const offsetMs = 300;
 
-  setUp(() {
-    // seekProvider 的默认实现会读全局 audioHandler；给一个空实现即可，
-    // 这些测试只关心颜色，不关心跳转。
-    audioHandler = BaseAudioHandler();
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({
+      LyricOffsetNotifier.storageKey: offsetMs,
+    });
+    StorageService.resetInstanceForTesting();
+    await StorageService.instance;
   });
 
   Widget harness({
     required Lyrics lyrics,
-    required int currentLine,
-    bool fullScreen = true,
+    Duration position = const Duration(seconds: 7),
     Brightness brightness = Brightness.dark,
   }) {
     return ProviderScope(
       overrides: [
-        // LyricView 从 currentLyricLoadProvider 派生歌词，从 seekProvider
-        // 取跳转回调。两者都要给出，否则会走到未初始化的 audioHandler。
         currentLyricLoadProvider.overrideWith(
           () => _StubLyricNotifier(LyricLoadState(lyrics: lyrics)),
         ),
@@ -64,12 +56,10 @@ void main() {
           ),
         ),
         seekProvider.overrideWithValue((duration) async {}),
-        // 逐字行从 playerPositionProvider 取进度推算已唱到第几个字。
-        // 给一个落在第二句中段的位置，让至少一个字已唱完。
         playerPositionProvider.overrideWith(
-          () => _FixedPositionNotifier(const Duration(seconds: 7)),
+          () => PositionNotifier()..update(position),
         ),
-        currentLineIndexProvider.overrideWithValue(currentLine),
+        isPlayingProvider.overrideWithValue(const AsyncData(false)),
       ],
       child: MaterialApp(
         theme: ThemeData(
@@ -80,79 +70,57 @@ void main() {
             brightness: brightness,
           ),
         ),
-        home: Scaffold(
-          body: SizedBox(
-            height: 600,
-            child: LyricView(isFullScreen: fullScreen),
-          ),
+        home: const Scaffold(
+          body: SizedBox(height: 340, child: LyricView(isFullScreen: true)),
         ),
       ),
     );
   }
 
-  Lyrics withWordTiming() => Lyrics(
-        raw: '',
-        lines: [
-          const LyricLine(time: Duration.zero, text: '第一句'),
-          LyricLine(
-            time: const Duration(seconds: 5),
-            text: '第二句',
-            words: const [
-              LyricWord(time: Duration(seconds: 5), text: '第'),
-              LyricWord(time: Duration(seconds: 6), text: '二'),
-              LyricWord(time: Duration(seconds: 7), text: '句'),
-            ],
-          ),
+  Lyrics withWordTiming() => const Lyrics(
+    raw: '',
+    lines: [
+      LyricLine(time: Duration.zero, text: '第一句'),
+      LyricLine(
+        time: Duration(seconds: 5),
+        text: '第二句',
+        words: [
+          LyricWord(time: Duration(seconds: 5), text: '第'),
+          LyricWord(time: Duration(seconds: 6), text: '二'),
+          LyricWord(time: Duration(seconds: 7), text: '句'),
         ],
-      );
+      ),
+    ],
+  );
 
   Lyrics plain() => const Lyrics(
-        raw: '',
-        lines: [
-          LyricLine(time: Duration.zero, text: '第一句'),
-          LyricLine(time: Duration(seconds: 5), text: '第二句'),
-        ],
-      );
+    raw: '',
+    lines: [
+      LyricLine(time: Duration.zero, text: '第一句'),
+      LyricLine(time: Duration(seconds: 5), text: '第二句'),
+    ],
+  );
 
-  /// 歌词文字的颜色不在 `Text.style` 上，而在包裹它的
-  /// `AnimatedDefaultTextStyle` / `DefaultTextStyle` 上，
-  /// 所以要沿祖先链找最近的一个 DefaultTextStyle。
-  Color? effectiveColorOf(WidgetTester tester, String text) {
-    final finder = find.text(text);
-    if (finder.evaluate().isEmpty) return null;
-    final element = finder.evaluate().first;
-    DefaultTextStyle? style;
-    element.visitAncestorElements((ancestor) {
-      final widget = ancestor.widget;
-      if (widget is AnimatedDefaultTextStyle) {
-        style = DefaultTextStyle(
-          style: widget.style,
-          textAlign: widget.textAlign ?? TextAlign.start,
-          softWrap: widget.softWrap,
-          overflow: widget.overflow,
-          maxLines: widget.maxLines,
-          child: const SizedBox(),
-        );
-        return false;
-      }
-      if (widget is DefaultTextStyle) {
-        style = widget;
-        return false;
-      }
-      return true;
-    });
-    return style?.style.color;
+  // 取实际渲染样式，包含继承、动画插值及 Text 自己指定的颜色。
+  Color? effectiveColorOf(WidgetTester tester, String text) =>
+      tester.renderObject<RenderParagraph>(find.text(text)).text.style?.color;
+
+  Future<void> advanceTo(WidgetTester tester, int milliseconds) async {
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(LyricView)),
+      listen: false,
+    );
+    container
+        .read(playerPositionProvider.notifier)
+        .update(Duration(milliseconds: milliseconds));
+    await tester.pump();
   }
 
-  testWidgets('当前行使用主题强调色', (tester) async {
-    await tester.pumpWidget(
-      harness(lyrics: plain(), currentLine: 1),
-    );
+  testWidgets('开唱后的当前行使用主题强调色', (tester) async {
+    await tester.pumpWidget(harness(lyrics: plain()));
     await tester.pump();
 
-    final theme = Theme.of(
-      tester.element(find.byType(LyricView)),
-    );
+    final theme = Theme.of(tester.element(find.byType(LyricView)));
     expect(
       effectiveColorOf(tester, '第二句'),
       theme.colorScheme.primary,
@@ -161,9 +129,7 @@ void main() {
   });
 
   testWidgets('非当前行不是强调色', (tester) async {
-    await tester.pumpWidget(
-      harness(lyrics: plain(), currentLine: 1),
-    );
+    await tester.pumpWidget(harness(lyrics: plain()));
     await tester.pump();
 
     final theme = Theme.of(tester.element(find.byType(LyricView)));
@@ -176,11 +142,15 @@ void main() {
     );
   });
 
-  testWidgets('逐字歌词用强调色高亮已唱的字', (tester) async {
+  testWidgets('到逐字行开唱后才启用逐字高亮', (tester) async {
     await tester.pumpWidget(
-      harness(lyrics: withWordTiming(), currentLine: 1),
+      harness(lyrics: withWordTiming(), position: const Duration(seconds: 3)),
     );
     await tester.pump();
+    expect(effectiveColorOf(tester, '第二句'), Colors.white);
+    expect(find.text('第'), findsNothing);
+
+    await advanceTo(tester, 7000);
 
     final theme = Theme.of(tester.element(find.byType(LyricView)));
     // 逐字行会把每个字拆成独立的 Text。已唱的字应带强调色。
@@ -193,20 +163,12 @@ void main() {
     final hasAccent = wordTexts.any(
       (t) => t.style?.color == theme.colorScheme.primary,
     );
-    expect(
-      hasAccent,
-      isTrue,
-      reason: '逐字歌词必须至少有一个字用强调色，否则 KTV 效果失效',
-    );
+    expect(hasAccent, isTrue, reason: '逐字歌词必须至少有一个字用强调色，否则 KTV 效果失效');
   });
 
   testWidgets('浅色主题下逐字高亮不退化为黑色', (tester) async {
     await tester.pumpWidget(
-      harness(
-        lyrics: withWordTiming(),
-        currentLine: 1,
-        brightness: Brightness.light,
-      ),
+      harness(lyrics: withWordTiming(), brightness: Brightness.light),
     );
     await tester.pump();
 
@@ -229,10 +191,70 @@ void main() {
     );
   });
 
-  testWidgets('歌词为空时不抛异常', (tester) async {
+  testWidgets('普通歌词提前滚到下一句，等起唱时间到了才变色', (tester) async {
     await tester.pumpWidget(
-      harness(lyrics: Lyrics.empty(), currentLine: -1),
+      harness(lyrics: plain(), position: const Duration(seconds: 2)),
     );
+    await tester.pumpAndSettle();
+
+    final theme = Theme.of(tester.element(find.byType(LyricView)));
+    final accent = theme.colorScheme.primary;
+    final scroll = tester.widget<ListView>(find.byType(ListView)).controller!;
+    final initialOffset = scroll.offset;
+    final dots = find.byType(InterludeDots);
+    final dotsState = tester.state(dots);
+
+    // 本行从 0 开始，下一行 5s。两者都受 +300ms 歌词偏移校准。
+    await advanceTo(tester, 2250 + offsetMs - 1);
+    expect(effectiveColorOf(tester, '第一句'), accent);
+    expect(scroll.offset, initialOffset);
+
+    await advanceTo(tester, 2250 + offsetMs);
+    expect(effectiveColorOf(tester, '第二句'), Colors.white);
+    // 滚动在帧尾发起，下一帧起才开始计时。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final upcomingOffset = scroll.offset;
+    expect(upcomingOffset, greaterThan(initialOffset));
+    expect(effectiveColorOf(tester, '第一句'), isNot(accent));
+    expect(tester.state(dots), same(dotsState));
+    expect(
+      tester.widget<InterludeDots>(dots).start,
+      const Duration(milliseconds: 2250),
+    );
+    expect(tester.widget<InterludeDots>(dots).end, const Duration(seconds: 5));
+
+    await advanceTo(tester, 5000 + offsetMs - 1);
+    expect(effectiveColorOf(tester, '第二句'), Colors.white);
+
+    await advanceTo(tester, 5000 + offsetMs);
+    await tester.pumpAndSettle();
+    expect(effectiveColorOf(tester, '第二句'), accent);
+    expect(scroll.offset, upcomingOffset);
+    expect(dots, findsNothing);
+
+    await advanceTo(tester, 5000 + offsetMs - 1);
+    expect(effectiveColorOf(tester, '第二句'), Colors.white);
+  });
+
+  testWidgets('起点为零的首句也按校准时间高亮', (tester) async {
+    await tester.pumpWidget(harness(lyrics: plain(), position: Duration.zero));
+    await tester.pump();
+
+    final theme = Theme.of(tester.element(find.byType(LyricView)));
+    final inactive = AppColors.textPrimary.withValues(alpha: 0.35);
+    expect(effectiveColorOf(tester, '第一句'), inactive);
+
+    await advanceTo(tester, offsetMs);
+    await tester.pumpAndSettle();
+    expect(effectiveColorOf(tester, '第一句'), theme.colorScheme.primary);
+
+    await advanceTo(tester, offsetMs - 1);
+    expect(effectiveColorOf(tester, '第一句'), inactive);
+  });
+
+  testWidgets('歌词为空时不抛异常', (tester) async {
+    await tester.pumpWidget(harness(lyrics: Lyrics.empty()));
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
