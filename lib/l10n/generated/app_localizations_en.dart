@@ -739,9 +739,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchAction => 'Search';
 
   @override
-  String get searchSuggestions => 'Suggestions';
-
-  @override
   String get noResults => 'No results';
 
   @override

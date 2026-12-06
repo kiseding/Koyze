@@ -4,60 +4,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/search/presentation/search_provider.dart';
-import 'package:koyze/core/music_source/platform/search_suggestion.dart';
 
 void main() {
+  test(
+    'search sources expose a single NAS entry for all self-hosted servers',
+    () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
 
-  test('search suggestion requests reject stale results and source changes', () async {
-    final old = Completer<List<SearchSuggestion>>();
-    final current = Completer<List<SearchSuggestion>>();
-    var selectedSource = 'tx';
-    final notifier = SearchSuggestionsNotifier(
-      load: (query, source) => query == 'old' ? old.future : current.future,
-      readSelectedSource: () => selectedSource,
-    );
-    addTearDown(notifier.dispose);
-
-    final oldRequest = notifier.suggest('old');
-    final currentRequest = notifier.suggest('current');
-    current.complete([const SearchSuggestion(text: 'current hit', type: 'song')]);
-    await currentRequest;
-    old.complete([const SearchSuggestion(text: 'stale hit', type: 'song')]);
-    await oldRequest;
-
-    expect(notifier.value.query, 'current');
-    expect(notifier.value.items.single.text, 'current hit');
-
-    final pending = Completer<List<SearchSuggestion>>();
-    final sourceNotifier = SearchSuggestionsNotifier(
-      load: (query, source) => pending.future,
-      readSelectedSource: () => selectedSource,
-    );
-    addTearDown(sourceNotifier.dispose);
-    final pendingRequest = sourceNotifier.suggest('switch');
-    selectedSource = 'wy';
-    sourceNotifier.reset();
-    pending.complete([const SearchSuggestion(text: 'wrong source', type: 'song')]);
-    await pendingRequest;
-    expect(sourceNotifier.value.items, isEmpty);
-  });
-
-  test('search sources expose a single NAS entry for all self-hosted servers', () {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-
-    // 应用不内置任何平台：来源只有虚拟入口，音乐平台全部靠用户导入。
-    final sources = container.read(allSearchSourcesProvider);
-    expect(
-      sources.map((source) => source.id).toList(),
-      ['all', 'local', 'favorites', 'subsonic'],
-    );
-    expect(sources.singleWhere((source) => source.id == 'subsonic').name, 'NAS');
-    expect(sources.map((source) => source.name), isNot(contains('Emby')));
-    expect(sources.map((source) => source.name), isNot(contains('Jellyfin')));
-    expect(sources.map((source) => source.name), isNot(contains('Plex')));
-    expect(sources.map((source) => source.name), isNot(contains('群晖')));
-  });
+      // 应用不内置任何平台：来源只有虚拟入口，音乐平台全部靠用户导入。
+      final sources = container.read(allSearchSourcesProvider);
+      expect(sources.map((source) => source.id).toList(), [
+        'all',
+        'local',
+        'favorites',
+        'subsonic',
+      ]);
+      expect(
+        sources.singleWhere((source) => source.id == 'subsonic').name,
+        'NAS',
+      );
+      expect(sources.map((source) => source.name), isNot(contains('Emby')));
+      expect(sources.map((source) => source.name), isNot(contains('Jellyfin')));
+      expect(sources.map((source) => source.name), isNot(contains('Plex')));
+      expect(sources.map((source) => source.name), isNot(contains('群晖')));
+    },
+  );
 
   test('late first-page result cannot overwrite a newer query', () async {
     final first = Completer<List<MusicItem>>();
@@ -179,20 +151,22 @@ void main() {
     expect(notifier.value.error, contains('network failure'));
   });
 
-  test('dispose invalidates an in-flight request without async errors',
-      () async {
-    final result = Completer<List<MusicItem>>();
-    final notifier = SearchNotifier(
-      (query, source, page) => result.future,
-      () => 'tx',
-    );
+  test(
+    'dispose invalidates an in-flight request without async errors',
+    () async {
+      final result = Completer<List<MusicItem>>();
+      final notifier = SearchNotifier(
+        (query, source, page) => result.future,
+        () => 'tx',
+      );
 
-    final search = notifier.search('old');
-    notifier.dispose();
-    result.complete([_item('old')]);
+      final search = notifier.search('old');
+      notifier.dispose();
+      result.complete([_item('old')]);
 
-    await expectLater(search, completes);
-  });
+      await expectLater(search, completes);
+    },
+  );
 
   test('search prepends exact local matches', () async {
     final local = _item('local-hit');
@@ -211,10 +185,5 @@ void main() {
   });
 }
 
-MusicItem _item(String id) => MusicItem(
-      id: id,
-      name: id,
-      singer: 'artist',
-      source: 'tx',
-      platform: 'tx',
-    );
+MusicItem _item(String id) =>
+    MusicItem(id: id, name: id, singer: 'artist', source: 'tx', platform: 'tx');

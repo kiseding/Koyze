@@ -261,7 +261,6 @@
   "importFileMalformed": "That playlist could not be parsed. Check that the file is complete.",
   "searchFieldHint": "Songs, playlists...",
   "searchAction": "Search",
-  "searchSuggestions": "Suggestions",
   "noResults": "No results",
   "searchEmptyHint": "Try another keyword, or switch sources.",
   "searchPlaylistEmptyHint": "Try another keyword, or pick a source that searches playlists.",

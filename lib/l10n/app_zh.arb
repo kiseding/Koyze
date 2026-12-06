@@ -261,7 +261,6 @@
   "importFileMalformed": "歌单格式无法解析，请确认文件完整",
   "searchFieldHint": "搜索歌曲、歌单...",
   "searchAction": "搜索",
-  "searchSuggestions": "搜索建议",
   "noResults": "无结果",
   "searchEmptyHint": "换个关键词，或切换到其他平台再试",
   "searchPlaylistEmptyHint": "换个关键词，或切换到声明了歌单检索的来源再试",

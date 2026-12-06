@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import '../../network/app_http_client.dart';
 import '../../../features/lyric/domain/lyric.dart';
 import '../../../features/player/domain/music_item.dart';
-import 'search_suggestion.dart';
 
 enum SourceFailureKind { offline, timeout, http, unexpected }
 
@@ -160,24 +159,6 @@ abstract class MusicPlatform {
     int page = 1,
     int limit = 20,
   });
-
-  /// 搜索建议。默认从搜索结果里抽取歌名，任何导入平台都自动具备该能力；
-  /// 有专门建议接口的平台可以覆盖它。
-  Future<List<SearchSuggestion>> searchSuggestions(String keyword) async {
-    try {
-      final items = await search(keyword, page: 1, limit: 8);
-      final seen = <String>{};
-      final result = <SearchSuggestion>[];
-      for (final item in items) {
-        final text = item.name.trim();
-        if (text.isEmpty || !seen.add(text.toLowerCase())) continue;
-        result.add(SearchSuggestion(text: text, type: 'song'));
-      }
-      return result;
-    } catch (_) {
-      return const [];
-    }
-  }
 
   // 平台只提供元数据（搜索、歌单、榜单、歌词、封面）。
   //

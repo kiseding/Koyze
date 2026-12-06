@@ -9,7 +9,6 @@ import '../../../core/text/artist_names.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/artwork_image.dart';
 import '../../player/domain/music_item.dart';
-import '../../../core/music_source/platform/search_suggestion.dart';
 import '../../player/presentation/player_provider.dart';
 import '../../playlist/presentation/playlist_provider.dart';
 import '../../playlist/presentation/playlist_picker.dart';
@@ -139,7 +138,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   void _onSearch(String query, {bool recordHistory = true}) {
-    ref.read(searchSuggestionsProvider.notifier).reset();
     final normalized = query.trim();
     _searchDebounce?.cancel();
     if (normalized.isEmpty) {
@@ -159,7 +157,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   void _onQueryChanged(String query) {
     _searchDebounce?.cancel();
-    ref.read(searchSuggestionsProvider.notifier).reset();
     if (query.trim().isEmpty) {
       _onSearch('');
       return;
@@ -167,7 +164,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _searchDebounce = Timer(const Duration(milliseconds: 250), () {
       if (!mounted) return;
       _onSearch(query, recordHistory: false);
-      unawaited(ref.read(searchSuggestionsProvider.notifier).suggest(query));
     });
   }
 
@@ -182,9 +178,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final selectedSourceId = ref.watch(selectedSourceIdProvider);
     final allSources = ref.watch(allSearchSourcesProvider);
     final searchHistory = ref.watch(searchHistoryProvider);
-    final supportsPlaylists = ref.watch(
-      searchSourceSupportsPlaylistsProvider,
-    );
+    final supportsPlaylists = ref.watch(searchSourceSupportsPlaylistsProvider);
     final playlistState = ref.watch(searchPlaylistProvider);
 
     final size = MediaQuery.sizeOf(context);
@@ -205,12 +199,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final activeTab = _tab == _SearchTab.playlists && !supportsPlaylists
         ? _SearchTab.songs
         : _tab;
-    final showSuggestions =
-        widget.fromHomeSearchBar &&
-        ref.watch(importedSourceIdsProvider).contains(selectedSourceId);
-    final suggestions = showSuggestions
-        ? _buildSuggestions(ref.watch(searchSuggestionsProvider))
-        : null;
     final progress = searchState.isLoading
         ? LinearProgressIndicator(
             minHeight: 2,
@@ -268,7 +256,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               searchHistory,
               topInset: koyzeAppBarExtent(context),
               tab: activeTab,
-              suggestions: suggestions,
             ),
           ),
         ),
@@ -285,116 +272,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  Widget? _buildSuggestions(SearchSuggestionsState suggestions) {
-    // 建议只认当前选中的来源：来源换了以后，上一次请求回来的结果要丢弃。
-    if (suggestions.query != _searchController.text.trim() ||
-        suggestions.sourceId != ref.read(selectedSourceIdProvider) ||
-        (suggestions.items.isEmpty && !suggestions.isLoading)) {
-      return null;
-    }
-    final primary = AppColors.onScaffold(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        _searchContentInset,
-        0,
-        _searchContentInset,
-        6,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: Text(
-                S.of(context).searchSuggestions,
-                style: TextStyle(
-                  color: AppColors.secondaryText(context),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-          if (suggestions.isLoading && suggestions.items.isEmpty)
-            const LinearProgressIndicator(minHeight: 1)
-          else
-            for (var index = 0; index < suggestions.items.length; index++) ...[
-              if (index > 0)
-                Divider(
-                  height: 1,
-                  color: AppColors.cardBorder(context).withValues(alpha: 0.35),
-                ),
-              _buildSuggestionRow(suggestions.items[index], primary),
-            ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSuggestionRow(SearchSuggestion suggestion, Color primary) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          _searchController.value = TextEditingValue(
-            text: suggestion.text,
-            selection: TextSelection.collapsed(offset: suggestion.text.length),
-          );
-          _submitQuery(suggestion.text);
-        },
-        child: SizedBox(
-          height: 38,
-          child: Row(
-            children: [
-              Icon(
-                suggestion.type == 'singer'
-                    ? Icons.person_outline_rounded
-                    : suggestion.type == 'album'
-                    ? Icons.album_outlined
-                    : Icons.search_rounded,
-                size: 15,
-                color: AppColors.mutedText(context),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  suggestion.text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: primary, fontSize: 13),
-                ),
-              ),
-              Icon(
-                Icons.north_west_rounded,
-                size: 14,
-                color: AppColors.mutedText(context),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// 换源：清掉上一家的联想词和歌单结果，把当前关键词在新来源上重跑一遍。
+  /// 换源：清掉上一家的歌单结果，把当前关键词在新来源上重跑一遍。
   void _onSourceSelected(String id) {
     _searchDebounce?.cancel();
-    ref.read(searchSuggestionsProvider.notifier).reset();
     ref.read(selectedSourceIdProvider.notifier).state = id;
     unawaited(ref.read(lastSearchSourceProvider.notifier).remember(id));
     ref.read(searchPlaylistProvider.notifier).reset();
     if (_searchController.text.isNotEmpty) {
       _onSearch(_searchController.text);
-      if (widget.fromHomeSearchBar &&
-          ref.read(importedSourceIdsProvider).contains(id)) {
-        unawaited(
-          ref
-              .read(searchSuggestionsProvider.notifier)
-              .suggest(_searchController.text),
-        );
-      }
     }
   }
 
@@ -444,7 +329,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
     final artists = _groupArtists(searchState.items);
     final albums = _groupAlbums(searchState.items);
-    final playlists = playlistState.query == searchState.query &&
+    final playlists =
+        playlistState.query == searchState.query &&
             playlistState.sourceId == searchState.sourceId
         ? playlistState.items
         : const <MusicItem>[];
@@ -609,7 +495,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     List<String> searchHistory, {
     required double topInset,
     required _SearchTab tab,
-    Widget? suggestions,
   }) {
     // 状态切换（历史/加载/结果/错误）走 Fade Through：旧内容淡出、新内容淡入。
     return PageTransitionSwitcher(
@@ -637,7 +522,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         searchHistory,
         topInset,
         tab: tab,
-        suggestions: suggestions,
       ),
     );
   }
@@ -647,17 +531,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     List<String> searchHistory,
     double topInset, {
     required _SearchTab tab,
-    Widget? suggestions,
   }) {
     Widget belowControls(Widget child) {
       final padding = EdgeInsets.only(top: topInset, bottom: _bottomInset);
-      if (suggestions == null) return Padding(padding: padding, child: child);
-      // 矮屏弹出键盘时，联想词和提示一起滚动，避免联想词把结果区撑溢出。
-      return ListView(
-        primary: false,
-        padding: padding,
-        children: [suggestions, child],
-      );
+      return Padding(padding: padding, child: child);
     }
 
     // 用「已提交的关键词」而不是输入框内容判断：用户正在打字但还没提交
@@ -665,7 +542,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     if (searchState.items.isEmpty &&
         searchState.query.isEmpty &&
         !searchState.isLoading) {
-      return _buildHistory(searchHistory, topInset, suggestions);
+      return _buildHistory(searchHistory, topInset);
     }
     if (searchState.isLoading && searchState.items.isEmpty) {
       // 横屏可用高度只有三百多，少放两行，别让骨架自己就溢出。
@@ -707,30 +584,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
     return switch (tab) {
       _SearchTab.songs =>
-        noSongs
-            ? emptyFor('songs')
-            : _buildResultList(searchState, topInset, suggestions),
+        noSongs ? emptyFor('songs') : _buildResultList(searchState, topInset),
       _SearchTab.artists =>
         artists.isEmpty
             ? emptyFor('artists')
-            : _buildArtistList(artists, topInset, suggestions),
+            : _buildArtistList(artists, topInset),
       _SearchTab.albums =>
-        albums.isEmpty
-            ? emptyFor('albums')
-            : _buildAlbumList(albums, topInset, suggestions),
-      _SearchTab.playlists => _buildPlaylistTab(
-        searchState,
-        topInset,
-        suggestions,
-      ),
+        albums.isEmpty ? emptyFor('albums') : _buildAlbumList(albums, topInset),
+      _SearchTab.playlists => _buildPlaylistTab(searchState, topInset),
     };
   }
 
-  Widget _buildResultList(
-    SearchState searchState,
-    double topInset,
-    Widget? suggestions,
-  ) {
+  Widget _buildResultList(SearchState searchState, double topInset) {
     final results = searchState.items;
     final localMatches = searchState.localMatches;
     // 结果标题里把命中的关键词挑出来高亮。
@@ -739,12 +604,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final favoriteSongs =
         ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
     if (MediaQuery.sizeOf(context).aspectRatio > 1) {
-      return _buildLandscapeResultList(
-        searchState,
-        favoriteSongs,
-        topInset,
-        suggestions,
-      );
+      return _buildLandscapeResultList(searchState, favoriteSongs, topInset);
     }
     final hasOnlineResults =
         results.isNotEmpty &&
@@ -756,7 +616,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       physics: const ClampingScrollPhysics(),
       slivers: [
         if (topInset > 0) SliverToBoxAdapter(child: SizedBox(height: topInset)),
-        if (suggestions != null) SliverToBoxAdapter(child: suggestions),
         if (localMatches.isNotEmpty) ...[
           SliverToBoxAdapter(
             child: _ResultSection(
@@ -828,11 +687,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   /// 歌手分类：头像是该歌手第一首歌的封面，圆形裁切和专辑的方形分开。
-  Widget _buildArtistList(
-    List<_ArtistGroup> groups,
-    double topInset,
-    Widget? suggestions,
-  ) {
+  Widget _buildArtistList(List<_ArtistGroup> groups, double topInset) {
     final query = ref.read(searchStateProvider).query;
     return CustomScrollView(
       key: const ValueKey('results-artists'),
@@ -840,7 +695,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       physics: const ClampingScrollPhysics(),
       slivers: [
         if (topInset > 0) SliverToBoxAdapter(child: SizedBox(height: topInset)),
-        if (suggestions != null) SliverToBoxAdapter(child: suggestions),
         SliverList.builder(
           itemCount: groups.length,
           itemBuilder: (context, index) {
@@ -894,11 +748,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   /// 专辑分类：方形封面 + 「歌手 · N 首」。点进去是该专辑的曲目表。
-  Widget _buildAlbumList(
-    List<_AlbumGroup> groups,
-    double topInset,
-    Widget? suggestions,
-  ) {
+  Widget _buildAlbumList(List<_AlbumGroup> groups, double topInset) {
     final query = ref.read(searchStateProvider).query;
     return CustomScrollView(
       key: const ValueKey('results-albums'),
@@ -906,7 +756,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       physics: const ClampingScrollPhysics(),
       slivers: [
         if (topInset > 0) SliverToBoxAdapter(child: SizedBox(height: topInset)),
-        if (suggestions != null) SliverToBoxAdapter(child: suggestions),
         SliverList.builder(
           itemCount: groups.length,
           itemBuilder: (context, index) {
@@ -963,15 +812,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   /// 歌单分类。第一次切到这一格才发请求，结果为空时说明白为什么空。
-  Widget _buildPlaylistTab(
-    SearchState searchState,
-    double topInset,
-    Widget? suggestions,
-  ) {
+  Widget _buildPlaylistTab(SearchState searchState, double topInset) {
     final state = ref.watch(searchPlaylistProvider);
     // 关键词或来源换过之后，上一轮的歌单结果不能留在这一格。
     final items =
-        state.query == searchState.query && state.sourceId == searchState.sourceId
+        state.query == searchState.query &&
+            state.sourceId == searchState.sourceId
         ? state.items
         : const <MusicItem>[];
     if (state.isLoading && items.isEmpty) {
@@ -1004,7 +850,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       physics: const ClampingScrollPhysics(),
       slivers: [
         if (topInset > 0) SliverToBoxAdapter(child: SizedBox(height: topInset)),
-        if (suggestions != null) SliverToBoxAdapter(child: suggestions),
         SliverList.builder(
           itemCount: items.length,
           itemBuilder: (context, index) => _buildOnlineSearchResult(
@@ -1086,7 +931,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     SearchState searchState,
     List<MusicItem> favoriteSongs,
     double topInset,
-    Widget? suggestions,
   ) {
     final localMatches = searchState.localMatches;
     final results = searchState.items;
@@ -1113,7 +957,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           slivers: [
             if (topInset > 0)
               SliverToBoxAdapter(child: SizedBox(height: topInset)),
-            if (suggestions != null) SliverToBoxAdapter(child: suggestions),
             if (localMatches.isNotEmpty) ...[
               SliverToBoxAdapter(
                 child: _ResultSection(
@@ -1479,11 +1322,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
   }
 
-  Widget _buildHistory(
-    List<String> searchHistory,
-    double topInset,
-    Widget? suggestions,
-  ) {
+  Widget _buildHistory(List<String> searchHistory, double topInset) {
     final hotAsync = ref.watch(hotSearchProvider);
 
     return ListView(
@@ -1493,7 +1332,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       // 必须整段让出来（含左右），否则首行会横穿到栏左缘的返回键下面。
       padding: EdgeInsets.fromLTRB(0, topInset + 4, 0, 16 + _bottomInset),
       children: [
-        ?suggestions,
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: _searchContentInset),
           child: Column(

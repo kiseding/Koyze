@@ -716,9 +716,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchAction => '搜索';
 
   @override
-  String get searchSuggestions => '搜索建议';
-
-  @override
   String get noResults => '无结果';
 
   @override

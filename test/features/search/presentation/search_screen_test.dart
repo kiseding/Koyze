@@ -8,7 +8,6 @@ import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/player/presentation/player_provider.dart';
 import 'package:koyze/features/playlist/presentation/playlist_provider.dart';
-import 'package:koyze/core/music_source/platform/search_suggestion.dart';
 import 'package:koyze/features/search/presentation/search_chrome.dart';
 import 'package:koyze/features/search/presentation/search_controls.dart';
 import 'package:koyze/features/search/presentation/search_playlist_provider.dart';
@@ -52,60 +51,6 @@ void main() {
     expect(source, contains('bottom: _bottomInset'));
     expect(source, contains('16 + _bottomInset'));
   });
-
-  testWidgets(
-    'live QQ search shows actual suggestions and submits a selection',
-    (tester) async {
-      final suggestions = <String>[];
-      final searches = <String>[];
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            searchStateProvider.overrideWith(
-              () => SearchNotifier((query, sourceId, page) async {
-                searches.add(query);
-                return const [];
-              }, () => 'tx'),
-            ),
-            searchSuggestionsProvider.overrideWith(
-              () => SearchSuggestionsNotifier(
-                load: (query, sourceId) async {
-                  suggestions.add(query);
-                  return const [SearchSuggestion(text: '晴天', type: 'song')];
-                },
-                readSelectedSource: () => 'tx',
-              ),
-            ),
-            hotSearchProvider.overrideWith((ref) async => const []),
-            searchHistoryProvider.overrideWith(SearchHistoryNotifier.new),
-            allSearchSourcesProvider.overrideWith(
-              (ref) => [SearchSourceItem(id: 'tx', name: 'QQ')],
-            ),
-            // 搜索建议只对已导入的平台展示；这里模拟用户导入了 tx 并选中它。
-            importedSourceIdsProvider.overrideWith((ref) => {'tx'}),
-            selectedSourceIdProvider.overrideWith((ref) => 'tx'),
-          ],
-          child: const MaterialApp(home: SearchScreen(fromHomeSearchBar: true)),
-        ),
-      );
-
-      await tester.enterText(find.byType(TextField), '晴');
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.pumpAndSettle();
-      expect(suggestions, ['晴']);
-      expect(find.text('Suggestions'), findsOneWidget);
-      expect(find.text('晴天'), findsOneWidget);
-      expect(searches, ['晴']);
-
-      await tester.tap(find.text('晴天'));
-      await tester.pumpAndSettle();
-      expect(searches, ['晴', '晴天']);
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        '晴天',
-      );
-    },
-  );
 
   testWidgets('search screen renders history and hot list', (tester) async {
     await tester.pumpWidget(

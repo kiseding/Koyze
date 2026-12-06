@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/music_source_service.dart';
-import '../../../core/music_source/platform/search_suggestion.dart';
 import '../../../core/state/buildless_notifier.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../player/domain/music_item.dart';
@@ -36,9 +35,9 @@ final musicSourceServiceProvider = Provider<MusicSourceService>((ref) {
     sourceCheckPolicy: ref.watch(sourceCheckPolicyProvider),
     subsonicService: subsonicService,
     nasServices: nasServices,
-    platformManager: PlatformManager.fromApis(
-      [for (final imported in importedPlatforms) imported.api],
-    ),
+    platformManager: PlatformManager.fromApis([
+      for (final imported in importedPlatforms) imported.api,
+    ]),
   );
   ref.onDispose(service.dispose);
   return service;
@@ -72,111 +71,7 @@ final allSearchSourcesProvider = Provider<List<SearchSourceItem>>((ref) {
   ];
 });
 
-/// 用户导入的真实平台 id 集合（虚拟来源如全网/本地/收藏不在内）。
-/// 搜索建议只在这些平台上展示，避免对虚拟来源发无意义的请求。
-final importedSourceIdsProvider = Provider<Set<String>>((ref) {
-  return {
-    for (final platform in ref.watch(importedPlatformsProvider))
-      platform.id,
-  };
-});
-
 final searchQueryProvider = StateProvider<String>((ref) => '');
-
-final searchSuggestionsProvider =
-    NotifierProvider<SearchSuggestionsNotifier, SearchSuggestionsState>(
-      SearchSuggestionsNotifier.new,
-    );
-
-class SearchSuggestionsState {
-  const SearchSuggestionsState({
-    this.query = '',
-    this.sourceId = '',
-    this.items = const [],
-    this.isLoading = false,
-  });
-
-  final String query;
-  final String sourceId;
-  final List<SearchSuggestion> items;
-  final bool isLoading;
-}
-
-class SearchSuggestionsNotifier extends BuildlessNotifier<SearchSuggestionsState> {
-  SearchSuggestionsNotifier({
-    Future<List<SearchSuggestion>> Function(String query, String sourceId)? load,
-    String Function()? readSelectedSource,
-  }) : _load = load,
-       _readSelectedSource = readSelectedSource,
-       super(const SearchSuggestionsState());
-
-  Future<List<SearchSuggestion>> Function(String query, String sourceId)? _load;
-  String Function()? _readSelectedSource;
-  int _generation = 0;
-
-  @override
-  SearchSuggestionsState build() {
-    _load ??= (query, sourceId) async {
-      // 对任意已注册（用户导入）的平台取建议，不认识具体平台名。
-      final source = ref.read(musicSourceServiceProvider).platformManager.get(sourceId);
-      if (source == null) return const [];
-      return source.searchSuggestions(query);
-    };
-    _readSelectedSource ??= () => ref.read(selectedSourceIdProvider);
-    ref.listen<String>(selectedSourceIdProvider, (previous, next) {
-      if (next != value.sourceId) {
-        _generation++;
-        publish(SearchSuggestionsState(sourceId: next));
-      }
-    });
-    ref.onDispose(() => _generation++);
-    return super.build();
-  }
-
-  Future<void> suggest(String rawQuery) async {
-    final query = rawQuery.trim();
-    final generation = ++_generation;
-    final sourceId = _readSelectedSource?.call() ?? '';
-    if (query.isEmpty) {
-      publish(SearchSuggestionsState(query: query, sourceId: sourceId));
-      return;
-    }
-    publish(SearchSuggestionsState(
-      query: query,
-      sourceId: sourceId,
-      isLoading: true,
-    ));
-    try {
-      final items = await _load!(query, sourceId);
-      if (!_owns(generation, query, sourceId)) return;
-      publish(SearchSuggestionsState(
-        query: query,
-        sourceId: sourceId,
-        items: items,
-      ));
-    } catch (_) {
-      if (!_owns(generation, query, sourceId)) return;
-      publish(SearchSuggestionsState(query: query, sourceId: sourceId));
-    }
-  }
-
-  bool _owns(int generation, String query, String sourceId) =>
-      mounted &&
-      generation == _generation &&
-      value.query == query &&
-      value.sourceId == sourceId &&
-      (_readSelectedSource?.call() ?? '') == sourceId;
-
-  void reset() {
-    _generation++;
-    publish(const SearchSuggestionsState());
-  }
-
-  @override
-  void onTeardown() {
-    _generation++;
-  }
-}
 
 /// 上次在搜索面板里手动选过的音源，持久化。
 ///
@@ -348,9 +243,15 @@ class SearchNotifier extends BuildlessNotifier<SearchState> {
       ref.listen(importedPlatformsProvider, (previous, next) {
         if (value.query.isEmpty || !mounted) return;
         final source = _readSelectedSource();
-        final changed = source == 'all' ||
-            previous?.any((item) => item.id == source && !next.contains(item)) == true ||
-            next.any((item) => item.id == source && previous?.contains(item) != true);
+        final changed =
+            source == 'all' ||
+            previous?.any(
+                  (item) => item.id == source && !next.contains(item),
+                ) ==
+                true ||
+            next.any(
+              (item) => item.id == source && previous?.contains(item) != true,
+            );
         if (changed) unawaited(search(value.query));
       });
     }

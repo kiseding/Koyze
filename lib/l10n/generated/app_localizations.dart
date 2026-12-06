@@ -1478,12 +1478,6 @@ abstract class AppLocalizations {
   /// **'Search'**
   String get searchAction;
 
-  /// No description provided for @searchSuggestions.
-  ///
-  /// In en, this message translates to:
-  /// **'Suggestions'**
-  String get searchSuggestions;
-
   /// No description provided for @noResults.
   ///
   /// In en, this message translates to:

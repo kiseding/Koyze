@@ -78,9 +78,6 @@ Future<GoRouter> _mountHomeSearch(
             (_, _) async => const [],
           ),
         ),
-        searchSuggestionsProvider.overrideWith(
-          () => SearchSuggestionsNotifier(load: (_, _) async => const []),
-        ),
         hotSearchProvider.overrideWith((ref) async => const ['Trending song']),
         if (manySources)
           allSearchSourcesProvider.overrideWith(
@@ -305,11 +302,7 @@ void main() {
     // 其它详情入口会先收起键盘；这里手工模拟同一状态，再验证返回后搜索态保留。
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    unawaited(
-      router.push(
-        '/artist?name=My%20Artist&platform=tx&source=tx',
-      ),
-    );
+    unawaited(router.push('/artist?name=My%20Artist&platform=tx&source=tx'));
     await tester.pumpAndSettle();
     final artist = find.byType(ArtistDetailScreen);
     expect(artist, findsOneWidget);

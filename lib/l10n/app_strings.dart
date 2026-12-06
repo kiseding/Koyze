@@ -397,7 +397,6 @@ class S {
   String get importFileMalformed => _l10n.importFileMalformed;
   String get searchFieldHint => _l10n.searchFieldHint;
   String get searchAction => _l10n.searchAction;
-  String get searchSuggestions => _l10n.searchSuggestions;
   String get settingsSearch => _l10n.settingsSearch;
   String get settingsSearchHint => _l10n.settingsSearchHint;
   String get settingsSearchEmpty => _l10n.settingsSearchEmpty;
