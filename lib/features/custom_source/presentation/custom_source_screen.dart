@@ -47,6 +47,8 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: KoyzePageAppBar(
         title: S.of(context).customSourcesTitle,
+        // 标题贴着返回键左对齐，与平台接口页一致。
+        centerTitle: false,
         actions: [
           FxIconButton(
             icon: Icon(Icons.file_open, color: AppColors.onScaffold(context)),
