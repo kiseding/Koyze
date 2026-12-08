@@ -731,6 +731,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchAllSources => '搜索全部平台';
 
   @override
+  String get viewAll => '查看全部';
+
+  @override
+  String get localTag => '本地';
+
+  @override
+  String searchFeedEnd(int count) {
+    return '— 到底了 · 共 $count 条结果 —';
+  }
+
+  @override
   String get onlineMusic => '网络音乐';
 
   @override

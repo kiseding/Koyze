@@ -476,7 +476,7 @@ void main() {
     expect(searches, ['晴天']);
   });
 
-  // 头部现在是「输入行 + 四格标签」，窄屏上最容易挤爆的就是标签行。
+  // 头部现在是「输入行 + 分节快速导航」，窄屏上最容易挤爆的就是这排 chips。
   testWidgets('窄屏下头部不溢出', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 568);
@@ -518,7 +518,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.byType(SearchResultTabs), findsOneWidget);
+    // 标签行换成了带计数的快速导航，横滑不溢出。
+    expect(find.text('Songs'), findsWidgets);
   });
 
   test('时长按 m:ss 显示，超过一小时才带小时', () {
@@ -527,12 +528,12 @@ void main() {
     expect(formatTrackDuration(const Duration(seconds: 3725)), '1:02:05');
   });
 
-  // 分类标签把同一批结果按类型收拢：歌曲按序号排，歌手 / 专辑从结果里
-  // 归组得出，而不是再向后端要一份「歌手检索」接口。
-  testWidgets('结果按分类分段，序号与时长就位', (tester) async {
-    // 序号 / 时长是竖屏单列那一版的信息列，先按手机尺寸排版。
+  // 聚合流把同一批结果铺成一条：歌曲、艺术家、专辑三节都在，标签行换成
+  // 带计数的快速导航；歌手 / 专辑从结果里归组得出，而不是再要一份接口。
+  testWidgets('聚合流把歌曲、艺术家、专辑铺在同一条流里', (tester) async {
+    // 拉高视口，让三节一屏放下，省得靠滚动定位断言。
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(393, 852);
+    tester.view.physicalSize = const Size(393, 1200);
     tester.view.padding = const FakeViewPadding(top: 59);
     tester.view.viewPadding = const FakeViewPadding(top: 59);
     addTearDown(tester.view.reset);
@@ -593,29 +594,128 @@ void main() {
     expect(find.text('1'), findsOneWidget);
     expect(find.text('4:29'), findsOneWidget);
 
-    // 三个分类都在，歌单那一格因为来源没声明 songListSearch 而缺席。
-    expect(find.text('Songs'), findsOneWidget);
-    expect(find.text('Artists'), findsOneWidget);
-    expect(find.text('Albums'), findsOneWidget);
+    // 三节都在同一条流里（快速导航 + 分节头各一次），歌单因来源不支持而缺席。
+    expect(find.text('Songs'), findsNWidgets(2));
+    expect(find.text('Artists'), findsNWidgets(2));
+    expect(find.text('Albums'), findsNWidgets(2));
     expect(find.text('Playlists'), findsNothing);
 
-    await tester.tap(find.text('Artists'));
-    await tester.pumpAndSettle();
-    // 两位歌手：周杰伦 2 首、买辣椒也用券 1 首。
-    expect(find.text('2 songs'), findsOneWidget);
-    expect(find.text('1 songs'), findsOneWidget);
+    // 三首歌都在歌曲节里。
+    expect(find.text('晴天'), findsOneWidget);
+    expect(find.text('起风了'), findsOneWidget);
 
-    await tester.tap(find.text('Albums'));
-    await tester.pumpAndSettle();
-    // 无专辑的那首歌不进专辑分类。
-    expect(find.text('叶惠美'), findsOneWidget);
-    expect(find.text('七里香'), findsOneWidget);
-    expect(find.text('起风了'), findsNothing);
+    // 艺术家 / 专辑各自由结果归组；无专辑的「起风了」只以歌曲出现。
+    // 按轨道节点断言，避免和歌曲副题里的歌手名混淆。
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('search-artists-rail')),
+        matching: find.text('周杰伦'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('search-artists-rail')),
+        matching: find.text('买辣椒也用券'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('search-albums-rail')),
+        matching: find.text('叶惠美'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('search-albums-rail')),
+        matching: find.text('七里香'),
+      ),
+      findsOneWidget,
+    );
+
+    // 到底提示：3 首歌 + 2 位歌手 + 2 张专辑 = 7 条。
+    expect(find.textContaining('7 results'), findsOneWidget);
   });
 
-  // 歌单检索是另一条接口：只有在来源声明了 songListSearch 时才有这一格，
-  // 而且切过去之前不该发请求。
-  testWidgets('声明了歌单检索的来源才有歌单分类，切过去才请求', (tester) async {
+  // 快速导航和「查看全部」是聚合流的两条主要交互：点 chip 要真的滚过去
+  // 并保持选中，点「查看全部」要把截断的歌曲一次放出来。
+  testWidgets('快速导航点选后保持激活，查看全部展开歌曲节', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.padding = const FakeViewPadding(top: 59);
+    tester.view.viewPadding = const FakeViewPadding(top: 59);
+    addTearDown(tester.view.reset);
+
+    final songs = [
+      for (var i = 1; i <= 11; i++)
+        MusicItem(
+          id: 's$i',
+          name: '曲目$i',
+          singer: '周杰伦',
+          album: '叶惠美',
+          duration: Duration(seconds: 200 + i),
+          source: 'tx',
+          platform: 'tx',
+        ),
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchStateProvider.overrideWith(
+            () => SearchNotifier(
+              (query, sourceId, page) async => songs,
+              () => 'tx',
+            ),
+          ),
+          hotSearchProvider.overrideWith((ref) async => const []),
+          searchHistoryProvider.overrideWith(SearchHistoryNotifier.new),
+          currentMusicProvider.overrideWithValue(null),
+          allSearchSourcesProvider.overrideWith(
+            (ref) => [SearchSourceItem(id: 'tx', name: 'QQ')],
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SearchScreen())),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '周杰伦');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    final quickSongs = find.descendant(
+      of: find.byKey(const ValueKey('search-quick-nav')),
+      matching: find.text('Songs'),
+    );
+    final quickArtists = find.descendant(
+      of: find.byKey(const ValueKey('search-quick-nav')),
+      matching: find.text('Artists'),
+    );
+    expect(quickArtists, findsOneWidget);
+    expect(tester.widget<Text>(quickArtists).style?.color, isNot(Colors.white));
+
+    // 点艺术家 chip：正文跳到艺术家节，卡片进入视口，高亮留在艺术家上。
+    await tester.tap(quickArtists);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('search-artists-rail')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('search-artists-rail'))).dy,
+      lessThan(tester.view.physicalSize.height / tester.view.devicePixelRatio),
+    );
+    expect(tester.widget<Text>(quickArtists).style?.color, Colors.white);
+
+    // 回歌曲节：11 首只露 8 首，所以有「查看全部」；展开后它收掉。
+    await tester.tap(quickSongs);
+    await tester.pumpAndSettle();
+    expect(find.text('View all'), findsOneWidget);
+    await tester.tap(find.text('View all'));
+    await tester.pumpAndSettle();
+    expect(find.text('View all'), findsNothing);
+  });
+
+  // 歌单检索是另一条接口：只有在来源声明了 songListSearch 时才有这一节。
+  // 聚合流里歌单和单曲同屏，搜索时就一起请求，不再等切标签。
+  testWidgets('声明了歌单检索的来源才有歌单节，搜索即请求', (tester) async {
     ImportedPlatformRegistry.clearForTesting();
     addTearDown(ImportedPlatformRegistry.clearForTesting);
     ImportedPlatformRegistry.upsert(
@@ -690,12 +790,10 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
-    expect(find.text('Playlists'), findsOneWidget);
-    expect(requested, isEmpty, reason: '停在歌曲页时不该为看不见的列表发请求');
-
-    await tester.tap(find.text('Playlists'));
-    await tester.pumpAndSettle();
+    // 聚合流里歌单和单曲同屏，搜索时就顺手把歌单查了，不再等切标签。
     expect(requested, ['周杰伦']);
+    // 来源声明了歌单检索，快速导航里就有「歌单」这一节（chip + 分节头）。
+    expect(find.text('Playlists'), findsWidgets);
     expect(find.text('周杰伦精选'), findsOneWidget);
   });
 }

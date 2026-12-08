@@ -1508,6 +1508,24 @@ abstract class AppLocalizations {
   /// **'Search all sources'**
   String get searchAllSources;
 
+  /// No description provided for @viewAll.
+  ///
+  /// In en, this message translates to:
+  /// **'View all'**
+  String get viewAll;
+
+  /// No description provided for @localTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Local'**
+  String get localTag;
+
+  /// No description provided for @searchFeedEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'— End · {count} results —'**
+  String searchFeedEnd(int count);
+
   /// No description provided for @onlineMusic.
   ///
   /// In en, this message translates to:

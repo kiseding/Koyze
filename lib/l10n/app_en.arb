@@ -266,6 +266,16 @@
   "searchPlaylistEmptyHint": "Try another keyword, or pick a source that searches playlists.",
   "searchErrorTitle": "Search unavailable",
   "searchAllSources": "Search all sources",
+  "viewAll": "View all",
+  "localTag": "Local",
+  "searchFeedEnd": "— End · {count} results —",
+  "@searchFeedEnd": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "onlineMusic": "Online",
   "slideForMore": "Scroll for more",
   "moreActions": "More",

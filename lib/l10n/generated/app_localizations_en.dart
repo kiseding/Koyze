@@ -755,6 +755,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchAllSources => 'Search all sources';
 
   @override
+  String get viewAll => 'View all';
+
+  @override
+  String get localTag => 'Local';
+
+  @override
+  String searchFeedEnd(int count) {
+    return '— End · $count results —';
+  }
+
+  @override
   String get onlineMusic => 'Online';
 
   @override

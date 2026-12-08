@@ -409,6 +409,8 @@ class S {
   String get searchPlaylistEmptyHint => _l10n.searchPlaylistEmptyHint;
   String get searchErrorTitle => _l10n.searchErrorTitle;
   String get searchAllSources => _l10n.searchAllSources;
+  String get viewAll => _l10n.viewAll;
+  String get localTag => _l10n.localTag;
   String get onlineMusic => _l10n.onlineMusic;
   String get slideForMore => _l10n.slideForMore;
   String get moreActions => _l10n.moreActions;
@@ -781,6 +783,7 @@ class S {
   String chartCount(int count) => _l10n.chartCount(count);
   String hiddenUntil(String name) => _l10n.hiddenUntil(name);
   String songsHeader(int count) => _l10n.songsHeader(count);
+  String searchFeedEnd(int count) => _l10n.searchFeedEnd(count);
   String playlistsHeader(int count) => _l10n.playlistsHeader(count);
   String importProgress(int loaded, int total) =>
       _l10n.importProgress(loaded, total);
