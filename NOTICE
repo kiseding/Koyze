@@ -49,10 +49,28 @@ licenses; see the LICENSE files in each vendored package directory:
   third_party/flutter_secure_storage
   third_party/just_audio
   third_party/live_activities
+  third_party/ohos-libmpv
   third_party/path_provider
   third_party/path_provider_ohos
   third_party/shared_preferences
   third_party/shared_preferences_ohos
+
+---
+
+Prebuilt native libraries (third_party/ohos-libmpv)
+
+  - libmpv.so: mpv v0.41.0-dev-g6edeee00a-dirty with statically linked
+    FFmpeg (snapshot 7dddf74), cross-built for OpenHarmony arm64-v8a and
+    x86_64. Built with -Dgpl=false, so the mpv portion is distributed
+    under LGPL-2.1-or-later and the FFmpeg portion under LGPL-3.0-or-later.
+    Build scripts: https://github.com/mpv-ohos/libmpv-ohos-build (MIT,
+    scripts only). Full license texts and Corresponding Source instructions:
+    third_party/ohos-libmpv/LICENSE and third_party/ohos-libmpv/README.md.
+  - libc++_shared.so: OpenHarmony SDK C++ runtime library (LLVM libc++),
+    Apache License 2.0 with LLVM Exceptions.
+
+On HarmonyOS the pub.dev package mpv_audio_kit (BSD-3-Clause) loads the
+libmpv described above.
 
 ---
 
