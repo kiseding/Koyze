@@ -10,19 +10,28 @@ cd webapp
 KOYZE_TOKEN=你的口令 docker compose up --build
 ```
 
-浏览器访问 `http://192.168.x.x:8080`。设了口令时，首次用
+浏览器访问 `http://192.168.x.x:8080`。首次用
 `http://192.168.x.x:8080/?token=你的口令` 打开，服务端会换成 HttpOnly 会话
 cookie（30 天），之后正常访问即可 —— App 内的「登录」页是 Koyze 云账号，
 不是这个访问口令。
-不设 `KOYZE_TOKEN` 则不鉴权，仅建议在完全可信的家庭内网使用。
+
+`KOYZE_TOKEN` 现在是必填项：`docker compose` 在变量为空时会直接拒绝启动；
+直接运行 `node server/index.js` 时，只要 `HOST` 不是回环地址且没有口令，
+进程也会启动失败。确实要在完全可信的内网跑无鉴权服务时，必须显式设置
+`KOYZE_ALLOW_INSECURE=1`，风险由部署者承担。
 
 常用环境变量：
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `KOYZE_PORT` | `8080` | 宿主机端口 |
-| `KOYZE_TOKEN` | 空 | 访问口令 |
+| `KOYZE_TOKEN` | 无（必填） | 访问口令；为空时 compose 拒绝启动 |
+| `KOYZE_ALLOW_INSECURE` | `0` | 显式允许空口令监听非回环地址；仅限完全隔离的调试环境 |
+| `KOYZE_COOKIE_SECURE` | `0` | 强制会话 cookie 带 `Secure` 标志。HTTPS 部署且代理未传 `X-Forwarded-Proto: https` 时设置；纯 HTTP 回环开发不要设置 |
 | `KOYZE_ALLOW_PRIVATE` | `0` | 是否允许音源脚本访问私网地址（如家里 NAS）；默认禁止 |
+| `KOYZE_RATE_LIMIT_API` | `120` | 每 IP 每分钟普通 API（登录、取链、代理、脚本管理）请求上限；`0` 关闭 |
+| `KOYZE_RATE_LIMIT_MEDIA` | `600` | 每 IP 每分钟媒体请求（流注册 + 取流）上限，封面/进度条拖动量大所以单独放宽；`0` 关闭 |
+| `KOYZE_TRUST_PROXY` | `0` | 套在反向代理后面时设为 `1`，改用 `X-Forwarded-For` 首段做限流键（代理必须覆写该头）。不设时限流键是直连 IP，代理后所有客户端会共用一个桶 |
 | `KOYZE_FLUTTER_MIRROR` | 官方 | 构建期 Flutter SDK 下载源，见下 |
 | `KOYZE_PUB_MIRROR` | 官方 | 构建期 pub 包下载源，见下 |
 
@@ -90,13 +99,21 @@ docker compose up --build
 
 ```
 浏览器 ── HTTP ──> Node 容器 :8080
-                     ├── /            Flutter Web 静态产物（原本的 UI）
-                     ├── /api/search  内置搜索（酷狗）
-                     ├── /api/url     音源脚本取链（服务端执行 LX 脚本）
-                     ├── /api/lyric   歌词
-                     ├── /api/proxy   内置音源的跨域请求代发 + 防盗链头
-                     └── /api/stream  媒体流转发（支持 Range，绕过防盗链）
+                     ├── /                    Flutter Web 静态产物（原本的 UI）
+                     ├── /api/health          存活状态（未鉴权时不泄露脚本列表）
+                     ├── /api/login           口令换会话 cookie
+                     ├── /api/sources         音源脚本的注册 / 列表 / 删除
+                     ├── /api/reload          重扫音源目录
+                     ├── /api/url             音源脚本取链（服务端执行 LX 脚本，
+                     │                        返回不透明流 id）
+                     ├── /api/proxy           内置音源的跨域请求代发 + 防盗链头
+                     ├── /api/stream/register 注册媒体目标，换取不透明 id
+                     └── /api/stream          凭 id 转发媒体流（支持 Range，
+                                              绕过防盗链）
 ```
+
+> 内置音源（平台接口、歌词）的第三方请求由客户端拦截器统一改写到
+> `/api/proxy`，没有单独的 `/api/search` / `/api/lyric` 路由。
 
 音源脚本在**服务端**用 Node 的 `vm` 执行，提供标准 LX 运行时
 （`lx.request` / `lx.utils.crypto.md5` / `lx.on` / `lx.send`），
@@ -181,7 +198,23 @@ maskable 版本必须缩到 80%，否则系统裁圆角/圆形时会切掉图形
 
 ## 安全说明
 
-- 音源脚本是用户导入的任意 JS：服务端对每一跳请求做 DNS 校验，
-  默认**禁止访问私网 / 回环地址**，并手动跟随重定向逐跳复查，防止 SSRF。
-- `/api/proxy` 与 `/api/stream` 同样受上述限制；公网部署务必设置 `KOYZE_TOKEN` 并套 HTTPS。
-- 不要把容器端口直接暴露到公网。
+- 音源脚本是用户导入的任意 JS。每个脚本运行在独立的 `worker_threads`
+  线程里，只通过结构化消息交换数据；顶层执行 5 秒、单次调用 30 秒超时后会
+  `terminate()` 整条线程，死循环或定时器风暴不会阻塞其它请求。
+- worker 内的 `vm` 上下文禁用了 `eval` / `new Function` / WebAssembly；进入
+  vm 前还会删除 `process`、`require`、`fetch` 等宿主全局。脚本唯一的出网口是
+  `lx.request` → 主线程 `safeFetch`，因此仍受下面的 DNS / 重定向校验约束。
+- 主线程对每一跳请求做 DNS 校验，默认**禁止访问私网 / 回环地址**，并手动
+  跟随重定向逐跳复查，防止 SSRF；`lx.request` 响应体上限 8 MB，转发代理
+  响应体上限 16 MB。
+- `/api/proxy` 与 `/api/stream` 同样受上述限制；`/api/stream` 是媒体流，不做
+  总大小截断，但只转发已校验的公网目标。
+- `/api/stream` 不再接受 `?url=` 直传：目标地址先注册成不透明 id（`/api/url`
+  取链时也会自动注册），id→{地址, UA, Referer} 的映射只存在服务端内存里，
+  30 分钟滑动过期、上限 2048 条。CDN 地址与防盗链头因此不会出现在
+  `<audio src>`、浏览器历史和访问日志中。
+- `/api/*`（除 `/api/health`）按 IP 做每分钟限流，超限返回 429 +
+  `Retry-After`；普通 API 与媒体流分桶计数，见环境变量表。套反向代理时
+  设 `KOYZE_TRUST_PROXY=1`，否则所有客户端共用代理的 IP 计数。
+- `/api/health` 在未鉴权时只返回存活状态，不泄露脚本名与平台列表。
+- 公网部署务必设置 `KOYZE_TOKEN` 并套 HTTPS。不要把容器端口直接暴露到公网。

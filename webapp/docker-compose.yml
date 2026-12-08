@@ -22,8 +22,11 @@ services:
     environment:
       PORT: "8080"
       HOST: "0.0.0.0"
-      # 内网也建议设一个口令，避免局域网其他设备直接使用代理
-      KOYZE_TOKEN: "${KOYZE_TOKEN:-}"
+      # 必填：容器监听 0.0.0.0，空口令会被服务端直接拒绝启动。
+      # 在 shell 里 export，或写进同目录的 .env 文件。
+      KOYZE_TOKEN: "${KOYZE_TOKEN:?KOYZE_TOKEN is required; set it in the shell or webapp/.env}"
+      # 只有完全隔离的本机调试环境才允许设 1；公网/局域网部署保持 0。
+      KOYZE_ALLOW_INSECURE: "${KOYZE_ALLOW_INSECURE:-0}"
       # 默认禁止音源脚本访问私网地址；确实需要访问家里 NAS 时改成 1
       KOYZE_ALLOW_PRIVATE: "${KOYZE_ALLOW_PRIVATE:-0}"
     restart: unless-stopped

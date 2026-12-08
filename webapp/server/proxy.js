@@ -1,10 +1,13 @@
 'use strict'
 
 const { Readable } = require('node:stream')
-const { safeFetch, normalizeHeaders, log } = require('./util')
+const { safeFetch, normalizeHeaders, readBody, readLimitedBuffer, log } = require('./util')
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
   '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+
+const MAX_PROXY_REQUEST_BYTES = 4 * 1024 * 1024
+const MAX_PROXY_RESPONSE_BYTES = 16 * 1024 * 1024
 
 const RELAYED_HEADERS = ['user-agent', 'referer', 'origin', 'cookie', 'authorization']
 
@@ -82,12 +85,7 @@ async function proxyApi(req, res, rawUrl, manualRedirect = false) {
 
   let body
   if (req.method !== 'GET' && req.method !== 'HEAD') {
-    body = await new Promise((resolve, reject) => {
-      const chunks = []
-      req.on('data', (chunk) => chunks.push(chunk))
-      req.on('end', () => resolve(Buffer.concat(chunks)))
-      req.on('error', reject)
-    })
+    body = await readBody(req, MAX_PROXY_REQUEST_BYTES)
   }
 
   const { response } = await safeFetch(String(rawUrl), {
@@ -98,7 +96,7 @@ async function proxyApi(req, res, rawUrl, manualRedirect = false) {
     followRedirects: !manualRedirect,
   })
 
-  const buffer = Buffer.from(await response.arrayBuffer())
+  const buffer = await readLimitedBuffer(response, MAX_PROXY_RESPONSE_BYTES)
   const out = {
     'Content-Type': response.headers.get('content-type') || 'application/octet-stream',
     'Cache-Control': 'no-store',

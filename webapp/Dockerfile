@@ -67,6 +67,9 @@ COPY --chown=node:node --from=web-builder /src/webapp/public ./public
 RUN mkdir -p /app/sources /app/data && chown node:node /app/sources /app/data
 USER node
 
+# 容器默认监听 0.0.0.0。index.js 在 HOST 非回环且 KOYZE_TOKEN 为空时会
+# 直接退出，除非显式设置 KOYZE_ALLOW_INSECURE=1；因此 docker run 也必须带
+# -e KOYZE_TOKEN=...，compose 文件里则用 :? 强制要求变量非空。
 ENV PORT=8080 \
     HOST=0.0.0.0 \
     NODE_ENV=production

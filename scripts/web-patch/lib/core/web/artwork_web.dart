@@ -44,9 +44,23 @@ Future<Uint8List> loadArtworkBytesViaBrowser(
   // 服务端口令模式靠 HttpOnly cookie 鉴权，浏览器适配器默认不带 cookie。
   dio.httpClientAdapter = BrowserHttpClientAdapter()..withCredentials = true;
   try {
-    final target = Uri.base.resolve(
-      '/api/stream?url=${Uri.encodeComponent(uri.toString())}',
+    // 目标地址不再出现在 query 里：先注册拿不透明 id，再凭 id 取流。
+    // UA / Referer 走 x-koyze-upstream-* 请求头逐请求传递（stream()
+    // 优先读它们），注册条目里不需要存。
+    final registered = await dio.postUri<dynamic>(
+      Uri.base.resolve('/api/stream/register'),
+      data: {'url': uri.toString()},
+      options: Options(responseType: ResponseType.json),
     );
+    final payload = registered.data;
+    final id = payload is Map ? payload['id'] : null;
+    if (id is! String || id.isEmpty) {
+      throw NetworkImageLoadException(
+        statusCode: registered.statusCode ?? 0,
+        uri: uri,
+      );
+    }
+    final target = Uri.base.resolve('/api/stream?id=${Uri.encodeComponent(id)}');
     final response = await dio.getUri<List<int>>(
       target,
       options: Options(headers: relayUpstreamHeaders(headers)),

@@ -84,27 +84,30 @@ class CustomSourceEngine {
     final source = _currentSource;
     if (platform == null || source == null) return null;
     try {
+      // 防盗链头由平台配置决定。<audio> 带不了自定义请求头，所以交给
+      // 服务端随流 id 一起存放。mediaRequestHeaders 的 Referer 开关依赖
+      // 目标 scheme 是 http(s)——注册端强制了这一点，这里传占位地址
+      // 即可拿到平台的 UA / Referer。
+      final mediaHeaders = mediaRequestHeaders(
+        'https://placeholder.invalid',
+        platform,
+      );
       final data = await _post('/api/url', {
         'scriptId': source.id,
         'source': platform,
         'quality': quality.isEmpty ? '320k' : quality,
         'musicInfo': buildLxMobileMusicInfo(music, platform),
+        'userAgent': mediaHeaders['User-Agent'],
+        'referer': mediaHeaders['Referer'],
       });
       final rawUrl = data['url'];
       if (rawUrl is! String || rawUrl.isEmpty) return null;
-      final uri = Uri.base.resolve(rawUrl);
-      final target = uri.queryParameters['url'];
-      final headers = target == null
-          ? const <String, String>{}
-          : mediaRequestHeaders(target, platform);
-      final url = target == null
-          ? uri
-          : uri.replace(queryParameters: {
-              ...uri.queryParameters,
-              if (headers['User-Agent'] case final ua?) 'ua': ua,
-              if (headers['Referer'] case final referer?) 'referer': referer,
-            });
-      return (url: url.toString(), type: data['type']?.toString());
+      // /api/url 直接返回 /api/stream?id=<不透明 id>，客户端不再解析
+      // 或改写 query。
+      return (
+        url: Uri.base.resolve(rawUrl).toString(),
+        type: data['type']?.toString(),
+      );
     } catch (_) {
       return null;
     }

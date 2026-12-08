@@ -146,6 +146,52 @@ function readJson(req, limit = 1024 * 1024) {
   })
 }
 
+function readBody(req, limit = 4 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    let size = 0
+    req.on('data', (chunk) => {
+      size += chunk.length
+      if (size > limit) {
+        reject(new Error('request body too large'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('error', reject)
+  })
+}
+
+// fetch 会自动解压，不能只信 content-length；必须按实际读到的字节数截断。
+async function readLimitedBuffer(response, limit) {
+  if (!response.body) return Buffer.alloc(0)
+  const declared = Number(response.headers.get('content-length') || 0)
+  if (declared > limit) {
+    await response.body.cancel().catch(() => {})
+    throw new Error('upstream response too large')
+  }
+  const reader = response.body.getReader()
+  const chunks = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > limit) {
+      await reader.cancel().catch(() => {})
+      throw new Error('upstream response too large')
+    }
+    chunks.push(Buffer.from(value))
+  }
+  return Buffer.concat(chunks)
+}
+
+async function readLimitedBody(response, limit) {
+  return (await readLimitedBuffer(response, limit)).toString('utf8')
+}
+
 function log(...args) {
   const ts = new Date().toISOString()
   console.log('[' + ts + ']', ...args)
@@ -159,5 +205,8 @@ module.exports = {
   md5,
   sendJson,
   readJson,
+  readBody,
+  readLimitedBuffer,
+  readLimitedBody,
   log,
 }
