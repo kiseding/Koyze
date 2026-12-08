@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/app_strings.dart';
@@ -34,12 +33,7 @@ import '../../../core/widgets/root_shell_layout.dart';
 const double _searchContentInset = 20;
 const double _searchHeaderTop = 4;
 const double _searchHeaderBottom = 8;
-const double _searchTabsGap = 8;
 const double _compactActionWidth = 96;
-
-/// 聚合流里的四个分节。顺序即正文顺序，也是快速导航 chips 的顺序；
-/// 歌单这一节只在当前音源声明了歌单检索时出现。
-enum _FeedSection { songs, artists, albums, playlists }
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key, this.fromHomeSearchBar = false});
@@ -54,38 +48,15 @@ class SearchScreen extends ConsumerStatefulWidget {
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   late final TextEditingController _searchController;
   final FocusNode _searchFocus = FocusNode();
-  final ScrollController _scrollController = ScrollController();
   bool _initialFocusHandled = false;
   Timer? _searchDebounce;
 
-  /// 聚合流里每节先露出多少条，「查看全部」再展开。歌曲是唯一能真正
-  /// 无限滚动的部分，先给一屏左右，别让别的分节被顶到很远。
-  static const int _songsPreview = 8;
+  /// 艺术家 / 专辑节先露出多少条；点「查看全部」后不再截断。
   static const int _groupsPreview = 10;
 
-  /// 聚合流当前停留的分节，快速导航据此高亮；滚动时更新。
-  _FeedSection _activeSection = _FeedSection.songs;
-
-  /// 各分节标题的锚点：点 chip 时据此算出跳转偏移，滚动时据此判定激活态。
-  final Map<_FeedSection, GlobalKey> _sectionKeys = {
-    _FeedSection.songs: GlobalKey(),
-    _FeedSection.artists: GlobalKey(),
-    _FeedSection.albums: GlobalKey(),
-    _FeedSection.playlists: GlobalKey(),
-  };
-
-  /// 已经点过「查看全部」展开的分节。展开后不再截断预览条数。
-  final Set<_FeedSection> _expandedSections = <_FeedSection>{};
-
-  /// 程序化滚动（点 chip）期间暂停「滚动联动激活」，否则途经的分节会
-  /// 把高亮抢走，动画中途 chips 会来回跳。
-  bool _suppressActiveUpdate = false;
-
-  /// 当前这一屏的分节顺序（跟着结果变化），滚动回调读它判断激活态。
-  List<_FeedSection> _feedSections = const <_FeedSection>[_FeedSection.songs];
-
-  /// 正文开头让出标题栏的高度，滚动定位和激活态判定都要用。
-  double _feedTopInset = 0;
+  /// 两个分组节是否已经展开。歌曲不再做预览截断，改为底部「加载更多」。
+  bool _artistsExpanded = false;
+  bool _albumsExpanded = false;
 
   @override
   void initState() {
@@ -100,7 +71,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         selection: TextSelection.collapsed(offset: query.length),
       ),
     );
-    _scrollController.addListener(_onScroll);
   }
 
   void _focusAfterEntrance(bool settled) {
@@ -123,27 +93,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _searchDebounce?.cancel();
     _searchController.dispose();
     _searchFocus.dispose();
-    _scrollController.dispose();
     super.dispose();
-  }
-
-  void _onScroll() {
-    // 实时查询切换结果时，出场和进场列表会短暂共用 controller。
-    if (_scrollController.positions.length != 1) return;
-    final position = _scrollController.position;
-    // 歌曲是唯一会真正翻页的部分：滑到整条流的底部时找下一批单曲。
-    if (position.pixels >= position.maxScrollExtent - 100) {
-      _loadMore();
-    }
-    _updateActiveSection();
   }
 
   void _loadMore() {
     ref.read(searchStateProvider.notifier).loadMore();
   }
 
-  /// 切到歌单那一格时才发第一次请求：停在其他分类上不该为一个看不见的
-  /// 列表付一次网络往返。
+  /// 聚合流里歌单和单曲同屏，搜索时就一起请求；来源没声明歌单检索时
+  /// 没有这一节，别白跑一趟网络。
   void _ensurePlaylists() {
     final state = ref.read(searchStateProvider);
     if (state.query.isEmpty) return;
@@ -155,90 +113,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  /// 点快速导航 chip：把它对应的分节标题平移到正文可见起点下方。
-  ///
-  /// 分节标题上挂了 GlobalKey，这里拿它的 render object 算出「标题贴到
-  /// 视口顶部」需要滚多少，再减掉标题栏那一截，标题才会停在栏下而不是
-  /// 钻到玻璃后面。
-  void _scrollToSection(_FeedSection section) {
+  void _expandArtists() {
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _activeSection = section);
-    final targetContext = _sectionKeys[section]?.currentContext;
-    if (targetContext == null) return;
-    final renderObject = targetContext.findRenderObject();
-    if (renderObject == null || !renderObject.attached) return;
-    final viewport = _viewportOf(renderObject);
-    if (viewport == null) return;
-    final reveal =
-        viewport.getOffsetToReveal(renderObject, 0.0).offset - _feedTopInset;
-    final position = _scrollController.position;
-    _suppressActiveUpdate = true;
-    _scrollController
-        .animateTo(
-          reveal.clamp(0.0, position.maxScrollExtent),
-          duration: motionDuration(context, MotionDuration.normal),
-          curve: MotionCurve.easeOut,
-        )
-        .whenComplete(() {
-          _suppressActiveUpdate = false;
-          // 不在这里重新判定激活态：末尾几节常常没有足够内容能滚到顶栏
-          // 下方（滚动距离被 maxScrollExtent 截断），若按正文位置回算，
-          // 刚点的 chip 会立刻跳回上一节。保持用户点中的那一节，等下一次
-          // 手动滚动再由正文接管。
-        });
+    setState(() => _artistsExpanded = true);
   }
 
-  /// 滚动时按各分节标题的位置判断现在读的是哪一节，激活对应 chip。
-  void _updateActiveSection() {
-    if (_suppressActiveUpdate) return;
-    if (!_scrollController.hasClients) return;
-    final sections = _feedSections;
-    if (sections.isEmpty) return;
-    final offset = _scrollController.offset;
-    var next = sections.first;
-    var matched = false;
-    for (final section in sections) {
-      final reveal = _revealOffset(section);
-      if (reveal == null) continue;
-      // 标题越过正文可见起点（标题栏下方）就算进入这一节；后面的节一旦
-      // 越过判定线就覆盖前面的，正好对应阅读位置。
-      if (offset + _feedTopInset + 8 >= reveal) {
-        next = section;
-        matched = true;
-      }
-    }
-    if (!matched) next = sections.first;
-    if (next != _activeSection) {
-      setState(() => _activeSection = next);
-    }
-  }
-
-  double? _revealOffset(_FeedSection section) {
-    final sectionContext = _sectionKeys[section]?.currentContext;
-    if (sectionContext == null) return null;
-    final renderObject = sectionContext.findRenderObject();
-    if (renderObject == null || !renderObject.attached) return null;
-    return _viewportOf(
-      renderObject,
-    )?.getOffsetToReveal(renderObject, 0.0).offset;
-  }
-
-  RenderAbstractViewport? _viewportOf(RenderObject object) {
-    try {
-      return RenderAbstractViewport.of(object);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// 「查看全部」：歌曲 / 艺术家 / 专辑在节内展开，歌单去要下一页。
-  void _onViewAll(_FeedSection section) {
+  void _expandAlbums() {
     FocusManager.instance.primaryFocus?.unfocus();
-    if (section == _FeedSection.playlists) {
-      ref.read(searchPlaylistProvider.notifier).loadMore();
-      return;
-    }
-    setState(() => _expandedSections.add(section));
+    setState(() => _albumsExpanded = true);
+  }
+
+  void _loadPlaylistMore() {
+    ref.read(searchPlaylistProvider.notifier).loadMore();
   }
 
   void _onSearch(String query, {bool recordHistory = true}) {
@@ -251,11 +137,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return;
     }
     ref.read(searchQueryProvider.notifier).state = normalized;
-    // 新一次搜索从歌曲节重新开始：旧关键词展开过的分节不该把新结果也撑开。
-    if (_activeSection != _FeedSection.songs || _expandedSections.isNotEmpty) {
+    // 新一次搜索从折叠态重新开始：旧关键词展开过的分组不该把新结果也撑开。
+    if (_artistsExpanded || _albumsExpanded) {
       setState(() {
-        _activeSection = _FeedSection.songs;
-        _expandedSections.clear();
+        _artistsExpanded = false;
+        _albumsExpanded = false;
       });
     }
     ref.read(searchStateProvider.notifier).search(normalized);
@@ -294,13 +180,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final playlistState = ref.watch(searchPlaylistProvider);
 
     final size = MediaQuery.sizeOf(context);
-    // 横屏可用高度只有三百多，输入行和快速导航各压一档，别让头部吃掉半屏。
+    // 横屏可用高度只有三百多，输入行压一档，别让头部吃掉半屏。
     final tight = size.height < 520;
     final fieldHeight = tight ? 42.0 : SearchFieldBar.defaultHeight;
-    final chipsHeight = tight ? 28.0 : 32.0;
 
-    // 分节内容头部（快速导航计数）和正文（聚合流）都要用，这里一次算好：
-    // 歌手 / 专辑从已加载的单曲里现攒，歌单是另一条请求。
+    // 分节头部（计数）和正文（聚合流）都要用，这里一次算好：歌手 / 专辑
+    // 从已加载的单曲里现攒，歌单是另一条请求。
     final artists = _groupArtists(searchState.items);
     final albums = _groupAlbums(searchState.items);
     final playlists =
@@ -308,49 +193,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             playlistState.sourceId == searchState.sourceId
         ? playlistState.items
         : const <MusicItem>[];
-    final feedSections = <_FeedSection>[
-      // 歌曲节通常都在，只有「歌单搜到了、单曲一首没有」这种边角情况才
-      // 缺席；这时留一个空的「歌曲 0」chip 只会是个点不动的死入口。
-      if (searchState.items.isNotEmpty || searchState.localMatches.isNotEmpty)
-        _FeedSection.songs,
-      if (artists.isNotEmpty) _FeedSection.artists,
-      if (albums.isNotEmpty) _FeedSection.albums,
-      if (supportsPlaylists) _FeedSection.playlists,
-    ];
-    _feedSections = feedSections;
     final showsFeed = _showsFeed(
       searchState,
       playlists,
       supportsPlaylists: supportsPlaylists,
       playlistsLoaded: playlistState.loaded,
     );
-    final quickSpecs = <_QuickSpec>[
-      for (final section in feedSections)
-        _QuickSpec(
-          section: section,
-          label: _sectionLabel(section),
-          count: switch (section) {
-            _FeedSection.songs =>
-              searchState.items.length + searchState.localMatches.length,
-            _FeedSection.artists => artists.length,
-            _FeedSection.albums => albums.length,
-            // 歌单还没请求过时不显示角标——「歌单 0」会是错的。
-            _FeedSection.playlists =>
-              playlistState.loaded ? playlists.length : null,
-          },
-        ),
-    ];
 
-    final controls = _buildControls(
-      quickSpecs: quickSpecs,
-      // 换源或换词后旧分节可能已经不在这一屏里，别让某个 chip 无主高亮。
-      activeSection: feedSections.contains(_activeSection)
-          ? _activeSection
-          : (feedSections.isEmpty ? _FeedSection.songs : feedSections.first),
-      showQuickNav: showsFeed,
-      fieldHeight: fieldHeight,
-      chipsHeight: chipsHeight,
-    );
+    final controls = _buildControls(fieldHeight: fieldHeight);
     final progress = searchState.isLoading
         ? LinearProgressIndicator(
             minHeight: 2,
@@ -362,26 +212,38 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         : null;
 
     // 头部高度必须是确定的：正文的上内边距就取这个值，差一点就是首行
-    // 压在标签上、或者白空一截。没有快速导航时把这一行整段收掉。
-    final controlsHeight =
-        _searchHeaderTop +
-        fieldHeight +
-        (showsFeed ? _searchTabsGap + chipsHeight : 0) +
-        _searchHeaderBottom;
+    // 压住输入行、或者白空一截。
+    final controlsHeight = _searchHeaderTop + fieldHeight + _searchHeaderBottom;
     final page = Scaffold(
       extendBodyBehindAppBar: true,
       appBar: KoyzePageAppBar(
         title: S.of(context).searchAction,
-        // 音源下拉占掉原来输入框的位置：它是这一页的全局前提，放在
-        // 输入框上方显得像一次性的筛选条件。
-        customTitle: Padding(
-          padding: const EdgeInsets.only(right: _searchContentInset),
-          child: SearchSourceSelectButton(
-            sources: allSources,
-            selectedId: selectedSourceId,
-            onSelected: _onSourceSelected,
-            height: tight ? 36 : 40,
-          ),
+        // 标题贴着返回键，音源下拉放在同一行最右：换源是整页的前提，
+        // 但没必要再单独占一行。
+        centerTitle: false,
+        customTitle: Row(
+          children: [
+            const SizedBox(width: 8),
+            Text(
+              S.of(context).searchAction,
+              style: TextStyle(
+                fontSize: KoyzePageAppBar.titleSize,
+                fontWeight: KoyzePageAppBar.titleWeight,
+                color: AppColors.onScaffold(context),
+              ),
+            ),
+            const Spacer(),
+            SizedBox(
+              width: 150,
+              child: SearchSourceSelectButton(
+                sources: allSources,
+                selectedId: selectedSourceId,
+                onSelected: _onSourceSelected,
+                height: tight ? 36 : 40,
+              ),
+            ),
+            const SizedBox(width: _searchContentInset),
+          ],
         ),
         bottom: PreferredSize(
           preferredSize: Size.fromHeight(controlsHeight),
@@ -404,7 +266,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           child: Builder(
             builder: (context) {
               final topInset = koyzeAppBarExtent(context);
-              _feedTopInset = topInset;
               return _buildMainContent(
                 searchState,
                 searchHistory,
@@ -441,17 +302,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
   }
 
-  /// 标题栏下方的控制区：输入行 + 行外提交键，再下面是分节快速导航。
+  /// 标题栏下方的控制区：输入行 + 行外提交键。
   ///
-  /// 输入行不再占标题栏：那一格给了音源下拉。提交键搬到行外，输入区
-  /// 只剩文字和一个清除键，长歌名才有地方显示。
-  Widget _buildControls({
-    required List<_QuickSpec> quickSpecs,
-    required _FeedSection activeSection,
-    required bool showQuickNav,
-    required double fieldHeight,
-    required double chipsHeight,
-  }) {
+  /// 输入行不占标题栏：标题和音源下拉共用上面那一行。提交键在行外，
+  /// 输入区只剩文字和一个清除键，长歌名才有地方显示。
+  Widget _buildControls({required double fieldHeight}) {
     final field = SearchFieldBar(
       controller: _searchController,
       focusNode: _searchFocus,
@@ -505,18 +360,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ],
             ),
           ),
-          if (showQuickNav) ...[
-            const SizedBox(height: _searchTabsGap),
-            SizedBox(
-              height: chipsHeight,
-              child: _QuickNavBar(
-                key: const ValueKey('search-quick-nav'),
-                specs: quickSpecs,
-                active: activeSection,
-                onSelected: _scrollToSection,
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -543,14 +386,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       child: controls,
     );
   }
-
-  /// 分节标题（也是快速导航的文案）。
-  String _sectionLabel(_FeedSection section) => switch (section) {
-    _FeedSection.songs => S.of(context).songs,
-    _FeedSection.artists => S.of(context).artists,
-    _FeedSection.albums => S.of(context).albums,
-    _FeedSection.playlists => S.of(context).playlists,
-  };
 
   /// 是否呈结果态（聚合流）。
   ///
@@ -740,7 +575,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       );
     }
     // 聚合流裹一层稳定 key：换关键词（generation 变）时只重建滚动视图、
-    // 不触发整段淡入淡出，分节标题的 GlobalKey 也不会在同一帧里出现两份。
+    // 不触发整段淡入淡出。
     return KeyedSubtree(
       key: const ValueKey('search-results-feed'),
       child: _buildAggregatedFeed(
@@ -755,8 +590,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   /// 聚合流：一条滚动流里依次铺歌曲、艺术家、专辑、歌单，最后是到底提示。
   ///
-  /// 每节标题挂 GlobalKey，快速导航据此定位；歌曲是唯一会翻页的一节，
-  /// 其余三节都来自已加载的数据，只在节内展开。横屏下歌曲改多列网格，
+  /// 歌曲一次展示已加载的全部结果，底部用「加载更多」按页取下一批；
+  /// 艺术家 / 专辑来自已加载的单曲，只在节内展开。横屏下歌曲改多列网格，
   /// 横向的艺术家 / 专辑条本身就能适应宽度。
   Widget _buildAggregatedFeed(
     SearchState searchState,
@@ -771,29 +606,24 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final favoriteSongs =
         ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
     final playlistState = ref.watch(searchPlaylistProvider);
+    final showPlaylists = ref.watch(searchSourceSupportsPlaylistsProvider);
 
     final songsTotal = localMatches.length + results.length;
     final artistsCount = artists.length;
     final albumsCount = albums.length;
     final playlistsCount = playlists.length;
-    final showPlaylists = _feedSections.contains(_FeedSection.playlists);
 
-    // 每节的预览条数：点过「查看全部」就全给，否则截到预览上限。
-    final songsShown = _expandedSections.contains(_FeedSection.songs)
-        ? songsTotal
-        : math.min(songsTotal, _songsPreview);
-    final localShown = math.min(localMatches.length, songsShown);
-    final artistsShown = _expandedSections.contains(_FeedSection.artists)
+    // 歌曲全部铺开；两个分组节先露一屏，点「查看全部」再展开。
+    final artistsShown = _artistsExpanded
         ? artistsCount
         : math.min(artistsCount, _groupsPreview);
-    final albumsShown = _expandedSections.contains(_FeedSection.albums)
+    final albumsShown = _albumsExpanded
         ? albumsCount
         : math.min(albumsCount, _groupsPreview);
     final landscape = MediaQuery.sizeOf(context).aspectRatio > 1;
 
     return CustomScrollView(
       key: ValueKey('results-${searchState.generation}'),
-      controller: _scrollController,
       physics: const ClampingScrollPhysics(),
       slivers: [
         if (topInset > 0) SliverToBoxAdapter(child: SizedBox(height: topInset)),
@@ -802,12 +632,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         if (songsTotal > 0) ...[
           SliverToBoxAdapter(
             child: _FeedSectionHeader(
-              key: _sectionKeys[_FeedSection.songs],
               title: S.of(context).songs,
               count: songsTotal,
-              onViewAll: songsShown < songsTotal
-                  ? () => _onViewAll(_FeedSection.songs)
-                  : null,
             ),
           ),
           if (landscape)
@@ -826,8 +652,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   crossAxisSpacing: 16,
                   mainAxisSpacing: 0,
                 ),
-                itemCount: songsShown,
-                itemBuilder: (context, index) => index < localShown
+                itemCount: songsTotal,
+                itemBuilder: (context, index) => index < localMatches.length
                     ? _buildLocalSearchResult(
                         localMatches[index],
                         localMatches,
@@ -835,7 +661,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         query: query,
                       )
                     : _buildOnlineSearchResult(
-                        results[index - localShown],
+                        results[index - localMatches.length],
                         results,
                         favoriteSongs,
                         compact: true,
@@ -845,48 +671,30 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             )
           else
             SliverList.builder(
-              itemCount: songsShown,
-              itemBuilder: (context, index) => index < localShown
+              itemCount: songsTotal,
+              itemBuilder: (context, index) => index < localMatches.length
                   ? _buildLocalSearchResult(
                       localMatches[index],
                       localMatches,
                       index: index,
-                      divider: index < songsShown - 1,
+                      divider: index < songsTotal - 1,
                       query: query,
                     )
                   : _buildOnlineSearchResult(
-                      results[index - localShown],
+                      results[index - localMatches.length],
                       results,
                       favoriteSongs,
-                      index: index - localShown,
-                      divider: index < songsShown - 1,
+                      index: index - localMatches.length,
+                      divider: index < songsTotal - 1,
                       query: query,
                     ),
             ),
+          // 翻页改成显式动作：下滑只负责阅读，不再顺手发请求。
           if (searchState.hasMore)
             SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 18),
-                child: Center(
-                  child: searchState.isLoading
-                      ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: AppLoadingIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              AppColors.accentOf(context),
-                            ),
-                          ),
-                        )
-                      : Text(
-                          S.of(context).slideForMore,
-                          style: TextStyle(
-                            color: AppColors.mutedText(context),
-                            fontSize: 12,
-                          ),
-                        ),
-                ),
+              child: _FeedLoadMoreButton(
+                loading: searchState.isLoading,
+                onTap: _loadMore,
               ),
             ),
         ],
@@ -894,11 +702,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         if (artistsCount > 0) ...[
           SliverToBoxAdapter(
             child: _FeedSectionHeader(
-              key: _sectionKeys[_FeedSection.artists],
               title: S.of(context).artists,
               count: artistsCount,
-              onViewAll: artistsShown < artistsCount
-                  ? () => _onViewAll(_FeedSection.artists)
+              onViewAll: !_artistsExpanded && artistsShown < artistsCount
+                  ? _expandArtists
                   : null,
             ),
           ),
@@ -915,11 +722,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         if (albumsCount > 0) ...[
           SliverToBoxAdapter(
             child: _FeedSectionHeader(
-              key: _sectionKeys[_FeedSection.albums],
               title: S.of(context).albums,
               count: albumsCount,
-              onViewAll: albumsShown < albumsCount
-                  ? () => _onViewAll(_FeedSection.albums)
+              onViewAll: !_albumsExpanded && albumsShown < albumsCount
+                  ? _expandAlbums
                   : null,
             ),
           ),
@@ -936,11 +742,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         if (showPlaylists) ...[
           SliverToBoxAdapter(
             child: _FeedSectionHeader(
-              key: _sectionKeys[_FeedSection.playlists],
               title: S.of(context).playlists,
               count: playlistState.loaded ? playlistsCount : null,
               onViewAll: playlistState.loaded && playlistState.hasMore
-                  ? () => _onViewAll(_FeedSection.playlists)
+                  ? _loadPlaylistMore
                   : null,
             ),
           ),
@@ -2361,119 +2166,11 @@ class _PanelAction extends StatelessWidget {
   }
 }
 
-/// 快速导航的一格：分节 + 文案 + 条数（未知时为 null，不显示角标）。
-class _QuickSpec {
-  const _QuickSpec({
-    required this.section,
-    required this.label,
-    required this.count,
-  });
-
-  final _FeedSection section;
-  final String label;
-  final int? count;
-}
-
-/// 聚合流顶部的分节快速导航：一排可横滑的圆角 chip，带条数角标。
-///
-/// 激活态用强调色实底 + 白字，其余是浅描边；点一下滚到对应分节，
-/// 滚动时激活态也由正文反过来驱动。
-class _QuickNavBar extends StatelessWidget {
-  const _QuickNavBar({
-    super.key,
-    required this.specs,
-    required this.active,
-    required this.onSelected,
-  });
-
-  final List<_QuickSpec> specs;
-  final _FeedSection active;
-  final ValueChanged<_FeedSection> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = AppColors.isDark(context);
-    final accent = AppColors.accentOf(context);
-    return ListView.separated(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: _searchContentInset),
-      itemCount: specs.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 8),
-      itemBuilder: (context, index) {
-        final spec = specs[index];
-        final selected = spec.section == active;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => onSelected(spec.section),
-          child: AnimatedContainer(
-            duration: motionDuration(context, MotionDuration.micro),
-            curve: MotionCurve.easeOutQuart,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: selected
-                  ? accent
-                  : AppColors.onScaffold(
-                      context,
-                    ).withValues(alpha: isDark ? 0.05 : 0.035),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: selected
-                    ? accent
-                    : AppColors.cardBorder(context).withValues(alpha: 0.55),
-                width: 0.9,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  spec.label,
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: selected
-                        ? Colors.white
-                        : AppColors.secondaryText(context),
-                    fontSize: 12.5,
-                    height: 1.0,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.1,
-                  ),
-                ),
-                if (spec.count != null) ...[
-                  const SizedBox(width: 5),
-                  Text(
-                    '${spec.count}',
-                    maxLines: 1,
-                    style: TextStyle(
-                      color:
-                          (selected
-                                  ? Colors.white
-                                  : AppColors.mutedText(context))
-                              .withValues(alpha: selected ? 0.82 : 0.72),
-                      fontSize: 11,
-                      height: 1.0,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
 /// 聚合流分节头：粗标题 + 计数徽标 + 「查看全部 →」。
 ///
-/// 只有还有没露出来的内容（或歌单还能翻页）时才给「查看全部」；挂在外层
-/// 的 GlobalKey 就是快速导航和滚动定位用的锚点。
+/// 只有还有没露出来的内容（或歌单还能翻页）时才给「查看全部」。
 class _FeedSectionHeader extends StatelessWidget {
   const _FeedSectionHeader({
-    super.key,
     required this.title,
     required this.count,
     this.onViewAll,
@@ -2549,6 +2246,73 @@ class _FeedSectionHeader extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// 歌曲节底部的显式翻页按钮：下滑只阅读，不再自动发请求。
+///
+/// 一次点击只取下一页（平台搜索默认 20 条），加载期间按钮原地转圈并禁用，
+/// 避免连点把同样的页码发两遍。
+class _FeedLoadMoreButton extends StatelessWidget {
+  const _FeedLoadMoreButton({required this.loading, required this.onTap});
+
+  final bool loading;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    final isDark = AppColors.isDark(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        _searchContentInset,
+        12,
+        _searchContentInset,
+        4,
+      ),
+      child: Center(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: loading ? null : onTap,
+          child: AnimatedContainer(
+            duration: motionDuration(context, MotionDuration.micro),
+            curve: MotionCurve.easeOutQuart,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: accent.withValues(alpha: 0.28),
+                width: 0.9,
+              ),
+            ),
+            child: loading
+                ? SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: AppLoadingIndicator(strokeWidth: 2, color: accent),
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        S.of(context).loadMore,
+                        style: TextStyle(
+                          color: accent,
+                          fontSize: 13,
+                          height: 1.0,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.1,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(Icons.expand_more_rounded, size: 16, color: accent),
+                    ],
+                  ),
+          ),
+        ),
       ),
     );
   }

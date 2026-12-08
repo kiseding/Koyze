@@ -758,6 +758,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get viewAll => 'View all';
 
   @override
+  String get loadMore => 'Load more';
+
+  @override
   String get localTag => 'Local';
 
   @override

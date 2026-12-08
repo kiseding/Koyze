@@ -734,6 +734,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get viewAll => '查看全部';
 
   @override
+  String get loadMore => '加载更多';
+
+  @override
   String get localTag => '本地';
 
   @override

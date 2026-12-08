@@ -118,7 +118,7 @@ void main() {
 
     expect(find.byType(TextField), findsOneWidget);
 
-    // 音源下拉吃掉了原来输入框的标题位：和返回键同一行、贴右缘 20。
+    // 标题贴着返回键；音源下拉在同一行最右，和标题之间自然拉开。
     final select = find.byType(SearchSourceSelectButton);
     expect(select, findsOneWidget);
     expect(
@@ -127,9 +127,21 @@ void main() {
     );
     final backButton = find.byType(BackButton);
     expect(backButton, findsOneWidget);
+    final titleBounds = tester.getRect(find.text('Search'));
+    final backBounds = tester.getRect(backButton);
+    expect(titleBounds.left, greaterThanOrEqualTo(backBounds.right));
+    expect(
+      titleBounds.center.dy,
+      closeTo(backBounds.center.dy, 1),
+      reason: '标题和返回键同一行',
+    );
     final pillBounds = tester.getRect(select);
     final appBarBounds = tester.getRect(find.byType(AppBar));
-    expect(pillBounds.left - tester.getRect(backButton).right, 4);
+    expect(
+      pillBounds.left,
+      greaterThan(titleBounds.right),
+      reason: '标题和音源下拉分开',
+    );
     expect(appBarBounds.right - pillBounds.right, 20);
 
     // 输入行改到标题栏下方，左缘与页面内容对齐。
@@ -518,8 +530,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    // 标签行换成了带计数的快速导航，横滑不溢出。
-    expect(find.text('Songs'), findsWidgets);
+    // 标签行已经去掉，结果态只剩标题和输入行。
+    expect(find.text('Songs'), findsOneWidget);
   });
 
   test('时长按 m:ss 显示，超过一小时才带小时', () {
@@ -594,10 +606,10 @@ void main() {
     expect(find.text('1'), findsOneWidget);
     expect(find.text('4:29'), findsOneWidget);
 
-    // 三节都在同一条流里（快速导航 + 分节头各一次），歌单因来源不支持而缺席。
-    expect(find.text('Songs'), findsNWidgets(2));
-    expect(find.text('Artists'), findsNWidgets(2));
-    expect(find.text('Albums'), findsNWidgets(2));
+    // 三节都在同一条流里，歌单因来源不支持而缺席。
+    expect(find.text('Songs'), findsOneWidget);
+    expect(find.text('Artists'), findsOneWidget);
+    expect(find.text('Albums'), findsOneWidget);
     expect(find.text('Playlists'), findsNothing);
 
     // 三首歌都在歌曲节里。
@@ -639,35 +651,41 @@ void main() {
     expect(find.textContaining('7 results'), findsOneWidget);
   });
 
-  // 快速导航和「查看全部」是聚合流的两条主要交互：点 chip 要真的滚过去
-  // 并保持选中，点「查看全部」要把截断的歌曲一次放出来。
-  testWidgets('快速导航点选后保持激活，查看全部展开歌曲节', (tester) async {
+  // 下拉只负责阅读；翻页必须显式点「加载更多」，一次一页（20 条）。
+  testWidgets('下滑不加载更多，点按钮才翻下一页', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(393, 852);
     tester.view.padding = const FakeViewPadding(top: 59);
     tester.view.viewPadding = const FakeViewPadding(top: 59);
     addTearDown(tester.view.reset);
 
-    final songs = [
-      for (var i = 1; i <= 11; i++)
-        MusicItem(
-          id: 's$i',
-          name: '曲目$i',
-          singer: '周杰伦',
-          album: '叶惠美',
-          duration: Duration(seconds: 200 + i),
-          source: 'tx',
-          platform: 'tx',
-        ),
-    ];
+    final requestedPages = <int>[];
+    Future<List<MusicItem>> load(
+      String query,
+      String sourceId,
+      int page,
+    ) async {
+      requestedPages.add(page);
+      final start = (page - 1) * 20;
+      return [
+        for (var i = 1; i <= 20; i++)
+          MusicItem(
+            id: 's${start + i}',
+            name: '曲目${start + i}',
+            singer: '周杰伦',
+            album: '叶惠美',
+            duration: const Duration(seconds: 200),
+            source: 'tx',
+            platform: 'tx',
+          ),
+      ];
+    }
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           searchStateProvider.overrideWith(
-            () => SearchNotifier(
-              (query, sourceId, page) async => songs,
-              () => 'tx',
-            ),
+            () => SearchNotifier(load, () => 'tx'),
           ),
           hotSearchProvider.overrideWith((ref) async => const []),
           searchHistoryProvider.overrideWith(SearchHistoryNotifier.new),
@@ -683,34 +701,22 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
-    final quickSongs = find.descendant(
-      of: find.byKey(const ValueKey('search-quick-nav')),
-      matching: find.text('Songs'),
-    );
-    final quickArtists = find.descendant(
-      of: find.byKey(const ValueKey('search-quick-nav')),
-      matching: find.text('Artists'),
-    );
-    expect(quickArtists, findsOneWidget);
-    expect(tester.widget<Text>(quickArtists).style?.color, isNot(Colors.white));
+    expect(requestedPages, [1]);
 
-    // 点艺术家 chip：正文跳到艺术家节，卡片进入视口，高亮留在艺术家上。
-    await tester.tap(quickArtists);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('search-artists-rail')), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.byKey(const ValueKey('search-artists-rail'))).dy,
-      lessThan(tester.view.physicalSize.height / tester.view.devicePixelRatio),
+    // 一路滑到底，不该自己翻页；「加载更多」这时才进入视口。
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, -3000),
+      3000,
     );
-    expect(tester.widget<Text>(quickArtists).style?.color, Colors.white);
+    await tester.pumpAndSettle();
+    expect(requestedPages, [1], reason: '下滑只阅读，不自动加载');
+    expect(find.text('Load more'), findsOneWidget);
 
-    // 回歌曲节：11 首只露 8 首，所以有「查看全部」；展开后它收掉。
-    await tester.tap(quickSongs);
+    // 点一次只取下一页。
+    await tester.tap(find.text('Load more'));
     await tester.pumpAndSettle();
-    expect(find.text('View all'), findsOneWidget);
-    await tester.tap(find.text('View all'));
-    await tester.pumpAndSettle();
-    expect(find.text('View all'), findsNothing);
+    expect(requestedPages, [1, 2]);
   });
 
   // 歌单检索是另一条接口：只有在来源声明了 songListSearch 时才有这一节。
@@ -792,8 +798,8 @@ void main() {
 
     // 聚合流里歌单和单曲同屏，搜索时就顺手把歌单查了，不再等切标签。
     expect(requested, ['周杰伦']);
-    // 来源声明了歌单检索，快速导航里就有「歌单」这一节（chip + 分节头）。
-    expect(find.text('Playlists'), findsWidgets);
+    // 来源声明了歌单检索，流里就有「歌单」这一节。
+    expect(find.text('Playlists'), findsOneWidget);
     expect(find.text('周杰伦精选'), findsOneWidget);
   });
 }

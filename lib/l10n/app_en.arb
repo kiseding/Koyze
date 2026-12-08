@@ -267,6 +267,7 @@
   "searchErrorTitle": "Search unavailable",
   "searchAllSources": "Search all sources",
   "viewAll": "View all",
+  "loadMore": "Load more",
   "localTag": "Local",
   "searchFeedEnd": "— End · {count} results —",
   "@searchFeedEnd": {

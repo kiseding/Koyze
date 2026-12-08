@@ -410,6 +410,7 @@ class S {
   String get searchErrorTitle => _l10n.searchErrorTitle;
   String get searchAllSources => _l10n.searchAllSources;
   String get viewAll => _l10n.viewAll;
+  String get loadMore => _l10n.loadMore;
   String get localTag => _l10n.localTag;
   String get onlineMusic => _l10n.onlineMusic;
   String get slideForMore => _l10n.slideForMore;
