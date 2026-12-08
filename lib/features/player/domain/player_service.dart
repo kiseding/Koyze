@@ -16,11 +16,9 @@ typedef ArtworkResolver = Future<String?> Function(MusicItem song);
 class PlayerService {
   PlayerService({
     ArtworkDiskCache? artworkCache,
-    Future<bool> Function(MusicItem song)? isDisliked,
-    ArtworkResolver? artworkResolver,
-  }) : _artworkCache = artworkCache ?? ArtworkDiskCache.instance,
-       _isDisliked = isDisliked,
-       _artworkResolver = artworkResolver;
+    this._isDisliked,
+    this._artworkResolver,
+  }) : _artworkCache = artworkCache ?? ArtworkDiskCache.instance;
 
   static const int dislikedRating = 0;
 
@@ -443,7 +441,8 @@ class PlayerService {
       if (extras == null) continue;
       try {
         songs.add(MusicItem.fromJson(Map<String, dynamic>.from(extras)));
-      } catch (_) {
+      } catch (error) {
+        AppLog.instance.record('player', 'non-MusicItem entry skipped: $error', level: AppLogLevel.warning);
         // 队列项不是从 MusicItem 来的（本地扫描的曲目只有文件路径），跳过。
       }
     }

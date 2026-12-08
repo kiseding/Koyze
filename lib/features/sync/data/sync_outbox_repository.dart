@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/sync_event.dart';
+import '../../../core/logging/app_log.dart';
 
 final class SyncOutboxRepository {
   SyncOutboxRepository({Future<SharedPreferences> Function()? preferences})
@@ -22,7 +23,8 @@ final class SyncOutboxRepository {
         if (decoded is Map) {
           events.add(SyncEvent.fromJson(Map<String, dynamic>.from(decoded)));
         }
-      } catch (_) {
+      } catch (error) {
+        AppLog.instance.record('sync', 'corrupted event skipped: $error', level: AppLogLevel.warning);
         // Ignore one corrupted event without losing the remaining queue.
       }
     }

@@ -27,6 +27,7 @@ import 'package:koyze/features/playlist/presentation/playlist_provider.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/logging/app_log.dart';
 
 /// 本地音乐管理页：选择文件夹 → 扫描 → 刮削 → 写入「本地音乐」歌单。
 class LocalMusicScreen extends ConsumerStatefulWidget {
@@ -718,6 +719,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
             await _finishAndroidScan(library);
             return;
           }
+          if (!mounted) return;
           lastError = StateError(S.of(context).mediaStoreEmpty);
         } catch (error, stackTrace) {
           lastError = error;
@@ -766,6 +768,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
         await _scanAndroidSafDirectory(path);
         return;
       }
+      if (!mounted) return;
       throw lastError ?? StateError(S.of(context).androidAccessDenied);
     } catch (error, stackTrace) {
       LocalMusicDebugLog.error(
@@ -886,8 +889,9 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
         await _scanAndroidPreferred();
         return;
       }
-      if (mounted)
+      if (mounted) {
         _showError(S.of(context).noLocalSources, StateError('empty'));
+      }
       return;
     }
     setState(() {
@@ -1143,8 +1147,9 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
     await _requestTagWritePermissions();
     final songs = library.songs;
     if (songs.isEmpty) {
-      if (mounted)
+      if (mounted) {
         _showError(S.of(context).noWritableSongs, StateError('empty'));
+      }
       return;
     }
     if (!mounted) return;
@@ -1253,7 +1258,8 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
       await Permission.audio.request();
       await Permission.storage.request();
       await Permission.manageExternalStorage.request();
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('local_music', 'broad storage permission unavailable, SAF may still work: $error', level: AppLogLevel.warning);
       // SAF tree grants may still allow writing even when broad storage
       // permissions are unavailable on newer Android versions.
     }

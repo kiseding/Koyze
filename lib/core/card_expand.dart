@@ -1,12 +1,12 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:go_router/go_router.dart';
 import 'motion/motion_tokens.dart';
 import 'motion/transition_snapshot.dart';
+import '../core/logging/app_log.dart';
 
 /// 卡片"长成"全屏页的展开转场。
 ///
@@ -187,7 +187,8 @@ Future<void> captureCardExpandOrigin(BuildContext context) async {
     } else {
       snapshot.dispose();
     }
-  } catch (_) {
+  } catch (error) {
+    AppLog.instance.record('card_expand', 'GPU snapshot failed: $error', level: AppLogLevel.warning);
     // GPU 快照偶发失败时仍使用几何转场，不能阻断导航。
   }
 }
@@ -425,7 +426,6 @@ CustomTransitionPage<Object?> expandablePage(
         );
       }
       return EdgeSwipeDismiss(
-        child: transition,
         fullWidthSwipe: fullWidthSwipe,
         // 收拢成型后锁定本路由的反向动画，pop 后不会弹回全屏再收一遍。
         onDismissCommit: () {
@@ -436,6 +436,7 @@ CustomTransitionPage<Object?> expandablePage(
             cardDismissLocked = true;
           }
         },
+        child: transition,
       );
     },
   );
@@ -452,7 +453,7 @@ Widget _pageSnapshot(Animation<double> animation, Widget child) =>
     );
 
 class _CardExpandPage extends CustomTransitionPage<Object?> {
-  _CardExpandPage({
+  const _CardExpandPage({
     required super.key,
     required super.child,
     required super.transitionsBuilder,

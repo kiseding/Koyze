@@ -4,6 +4,7 @@ import '../../../core/text/pinyin_text.dart';
 import '../../player/domain/music_item.dart';
 import '../data/playlist_repository.dart';
 import 'playlist.dart';
+import '../../../core/logging/app_log.dart';
 
 typedef PlaylistSyncRecorder =
     Future<void> Function({
@@ -14,15 +15,13 @@ typedef PlaylistSyncRecorder =
 
 class PlaylistService {
   PlaylistService({
-    required PlaylistRepository repository,
+    required this._repository,
     DateTime Function()? clock,
     String Function()? createId,
-    PlaylistSyncRecorder? syncRecorder,
-  }) : _repository = repository,
-       _clock = clock ?? DateTime.now,
+    this._syncRecorder,
+  }) : _clock = clock ?? DateTime.now,
        _createId =
-           createId ?? (() => DateTime.now().microsecondsSinceEpoch.toString()),
-       _syncRecorder = syncRecorder;
+           createId ?? (() => DateTime.now().microsecondsSinceEpoch.toString());
 
   final PlaylistRepository _repository;
   final DateTime Function() _clock;
@@ -249,8 +248,9 @@ class PlaylistService {
       );
     }
     final playlist = getPlaylist(playlistId);
-    if (playlist == null)
+    if (playlist == null) {
       throw StateError('Playlist $playlistId does not exist');
+    }
     final key = _SongsPageKey(playlistId, offset, limit);
     final cached = _pageCache[key];
     if (cached != null) return cached;
@@ -325,8 +325,9 @@ class PlaylistService {
 
   Future<List<MusicItem>> getAllSongs(String playlistId) async {
     final playlist = getPlaylist(playlistId);
-    if (playlist == null)
+    if (playlist == null) {
       throw StateError('Playlist $playlistId does not exist');
+    }
     return _loadAllSongsFor(playlist);
   }
 
@@ -846,7 +847,8 @@ class PlaylistService {
         entityId: entityId,
         payload: payload,
       );
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('playlist', 'offline outbox unavailable: $error', level: AppLogLevel.warning);
       // Local-first mutations must not fail because the offline outbox is unavailable.
     }
   }

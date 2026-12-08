@@ -14,6 +14,7 @@ import '../../player/presentation/player_provider.dart';
 import '../../settings/presentation/settings_provider.dart';
 import '../domain/nas_library_groups.dart';
 import 'nas_library_screen.dart';
+import '../../../core/logging/app_log.dart';
 
 /// 专辑 / 艺术家 / 文件夹的详情页。三者结构一样，只是标题和来源不同。
 class NasCollectionScreen extends ConsumerWidget {
@@ -134,7 +135,8 @@ class NasCollectionScreen extends ConsumerWidget {
       await ref
           .read(playerServiceProvider)
           .playPlaylist(songs, index: index, manualPlayName: songs[index].name);
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('nas', 'collection load failed: $error', level: AppLogLevel.warning);
       // 播放失败由播放器自己提示。
     }
   }

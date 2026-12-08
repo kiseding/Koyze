@@ -346,7 +346,7 @@ class _PlayerProgress extends ConsumerWidget {
     final timeStyle = TextStyle(
       color: AppColors.mutedText(context),
       fontSize: 14,
-      fontFeatures: [FontFeature.tabularFigures()],
+      fontFeatures: const [FontFeature.tabularFigures()],
     );
     Widget timeLabel(String text, {required bool leading}) {
       if (pinTimesToEnds) return Text(text, style: timeStyle);
@@ -525,7 +525,8 @@ class _FullPlayerArtworkSwitcherState extends State<_FullPlayerArtworkSwitcher>
       );
       try {
         await precacheImage(provider, context);
-      } catch (_) {
+      } catch (error) {
+        AppLog.instance.record('player', 'artwork load failed: $error', level: AppLogLevel.warning);
         // Fall back to the default artwork, but keep the old cover visible until
         // the fallback transition starts. This avoids a blank flash on load fail.
       }
@@ -1170,8 +1171,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (box == null || !box.hasSize || !box.attached) return null;
     final stackContext = _morphStackKey.currentContext;
     final stackBox = stackContext?.findRenderObject() as RenderBox?;
-    if (stackBox == null || !stackBox.hasSize || !stackBox.attached)
+    if (stackBox == null || !stackBox.hasSize || !stackBox.attached) {
       return null;
+    }
     final globalOrigin = box.localToGlobal(Offset.zero);
     return stackBox.globalToLocal(globalOrigin) & box.size;
   }
@@ -1275,7 +1277,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 size: 64,
                 color: AppColors.mutedText(context),
               ),
-              SizedBox(height: 16),
+              const SizedBox(height: 16),
               Text(
                 S.of(context).nothingPlaying,
                 style: TextStyle(color: AppColors.mutedText(context)),
@@ -2010,7 +2012,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   Widget _buildAppBar(BuildContext context, MusicItem music) {
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -2106,7 +2108,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       children: List.generate(2, (index) {
         return AnimatedContainer(
           duration: motionDuration(context, const Duration(milliseconds: 300)),
-          margin: EdgeInsets.symmetric(horizontal: 4),
+          margin: const EdgeInsets.symmetric(horizontal: 4),
           width: _currentPage == index ? 12 : 6,
           height: 4,
           decoration: BoxDecoration(
@@ -2741,7 +2743,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             semanticLabel: S.of(context).previous,
             onTap: playerService.previous,
             child: Padding(
-              padding: EdgeInsets.all(8),
+              padding: const EdgeInsets.all(8),
               child: Icon(
                 Icons.skip_previous,
                 color: AppColors.onScaffold(context),
@@ -2760,7 +2762,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             semanticLabel: S.of(context).next,
             onTap: playerService.next,
             child: Padding(
-              padding: EdgeInsets.all(8),
+              padding: const EdgeInsets.all(8),
               child: Icon(
                 Icons.skip_next,
                 color: AppColors.onScaffold(context),
@@ -2883,13 +2885,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               icon: Icons.favorite_border_rounded,
               label: S.of(context).favorite,
               onTap: () async {
+                // pop 之后 sheet 的 context 即失效，先在同步段取出文案。
+                final strings = S.of(context);
                 Navigator.pop(context);
                 try {
                   await ref.read(toggleFavoriteProvider)(music);
                 } catch (error) {
                   if (!mounted) return;
                   showAppNotification(
-                    '${S.of(context).favoriteFailed}: $error',
+                    '${strings.favoriteFailed}: $error',
                     type: AppNotificationType.error,
                   );
                 }
@@ -2899,6 +2903,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               icon: Icons.thumb_down_alt_outlined,
               label: S.of(context).dislikeAndSkip,
               onTap: () async {
+                // pop 之后 sheet 的 context 即失效，先在同步段取出文案。
+                final strings = S.of(context);
                 Navigator.pop(context);
                 try {
                   await ref
@@ -2907,13 +2913,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   await ref.read(playerServiceProvider).next();
                   if (!mounted) return;
                   showAppNotification(
-                    S.of(context).dislikedNote,
+                    strings.dislikedNote,
                     type: AppNotificationType.success,
                   );
                 } catch (error) {
                   if (!mounted) return;
                   showAppNotification(
-                    '${S.of(context).dislikeFailed}: $error',
+                    '${strings.dislikeFailed}: $error',
                     type: AppNotificationType.error,
                   );
                 }
@@ -2931,18 +2937,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               icon: Icons.download_rounded,
               label: S.of(context).download,
               onTap: () async {
+                // pop 之后 sheet 的 context 即失效，先在同步段取出文案。
+                final strings = S.of(context);
                 Navigator.pop(context);
                 try {
                   await ref.read(downloadSongProvider)(music);
                   if (!mounted) return;
                   showAppNotification(
-                    S.of(context).addedToDownloads,
+                    strings.addedToDownloads,
                     type: AppNotificationType.success,
                   );
                 } catch (_) {
                   if (!mounted) return;
                   showAppNotification(
-                    S.of(context).downloadFailed,
+                    strings.downloadFailed,
                     type: AppNotificationType.error,
                   );
                 }

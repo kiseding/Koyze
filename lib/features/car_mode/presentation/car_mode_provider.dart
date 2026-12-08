@@ -10,6 +10,7 @@ import '../../../core/storage/persisted_setting.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../settings/presentation/settings_provider.dart';
 import '../domain/car_connection.dart';
+import '../../../core/logging/app_log.dart';
 
 /// 车机模式的三种状态。
 enum CarModePreference {
@@ -97,7 +98,8 @@ class CarModePreferenceNotifier extends Notifier<CarModePreference> {
   void _mirror() {
     try {
       state = _setting.value;
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('car_mode', 'state not attached to a ProviderContainer: $error', level: AppLogLevel.warning);
       // 未挂到 ProviderContainer 上。
     }
   }

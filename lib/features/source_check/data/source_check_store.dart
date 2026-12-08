@@ -3,6 +3,7 @@
 
 import '../../../core/storage/storage_service.dart';
 import '../domain/source_check_report.dart';
+import '../../../core/logging/app_log.dart';
 
 /// 检测报告的落盘位置。
 ///
@@ -29,7 +30,8 @@ class SourceCheckStore {
   Future<void> save(SourceCheckBook book) async {
     try {
       await (await _storage()).setJson(storageKey, book.toJson());
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('source_check', 'cache write failed, stale entry kept: $error', level: AppLogLevel.warning);
       // 报告只是加速用的缓存，写失败不该打断检测结果展示。
     }
   }

@@ -16,6 +16,7 @@ import '../data/recommendation_tuning_store.dart';
 import '../domain/heart_mode.dart';
 import '../domain/recommendation_engine.dart';
 import '../domain/recommendation_tuning.dart';
+import '../../../core/logging/app_log.dart';
 
 /// 收藏中最常出现的音源 id（用于搜索补充候选）。
 String? _dominantPlatform(List<MusicItem> favorites) {
@@ -451,7 +452,9 @@ Future<MusicItem?> _resolvePinned(Ref ref, SongRef definition) async {
     for (final song in songs) {
       if (definition.matches(song)) return song;
     }
-  } catch (_) {}
+  } catch (error) {
+    AppLog.instance.record('recommendation', 'match search failed: $error', level: AppLogLevel.warning);
+  }
   return null;
 }
 

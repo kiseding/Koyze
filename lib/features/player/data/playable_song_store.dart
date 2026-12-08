@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/storage/storage_service.dart';
 import '../domain/music_item.dart';
+import '../../../core/logging/app_log.dart';
 
 /// 最近播放过的完整曲目档案。
 ///
@@ -83,7 +84,8 @@ class PlayableSongStore {
         storageKey,
         json.encode(_entries),
       );
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('player', 'store write failed, retried next launch: $error', level: AppLogLevel.warning);
       // 写失败不抛出：下次播放会再试一次。
     }
   }

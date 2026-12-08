@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../../core/storage/storage_service.dart';
+import '../../core/logging/app_log.dart';
 
 /// A single persisted setting: one value, a storage key, and a write queue.
 ///
@@ -55,7 +56,8 @@ class PersistedSetting<T> {
       if (generation == _generation && value != null) {
         _value = value;
       }
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('storage', 'persisted value load failed: $error', level: AppLogLevel.warning);
       // A failed load must not overwrite a newer mutation, and the initial
       // value is a safe fallback.
     }

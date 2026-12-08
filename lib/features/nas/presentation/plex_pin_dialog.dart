@@ -6,6 +6,7 @@ import 'package:koyze/l10n/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../domain/plex_client.dart';
+import '../../../core/logging/app_log.dart';
 
 class PlexPinResult {
   const PlexPinResult({required this.token, required this.clientId});
@@ -97,7 +98,8 @@ class _PlexPinDialogState extends State<_PlexPinDialog> {
           PlexPinResult(token: token, clientId: session.clientId),
         );
       }
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('nas', 'pin polling will continue: $error', level: AppLogLevel.warning);
       // 网络抖动很常见，下一轮继续轮询就行。
     }
   }

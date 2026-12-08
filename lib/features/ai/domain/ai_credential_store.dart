@@ -3,6 +3,7 @@
 
 import '../../../core/storage/secure_token_store.dart';
 import 'ai_config.dart';
+import '../../../core/logging/app_log.dart';
 
 const String aiApiKeyNamespace = 'ai_api_key';
 
@@ -36,7 +37,8 @@ class AiCredentialStore {
     if (AiConfig.normalizeBaseUrl(baseUrl).isEmpty) return;
     try {
       await _tokenStore.delete(originTokenKey(aiApiKeyNamespace, baseUrl));
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('ai_credentials', 'credential delete failed: $error', level: AppLogLevel.warning);
       // 删不掉也不该让设置页报错。
     }
   }

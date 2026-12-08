@@ -23,6 +23,7 @@ import '../domain/playback_session.dart';
 import '../domain/playback_session_store.dart';
 import '../domain/player_service.dart';
 import 'fire_and_forget_observer.dart';
+import '../../../core/logging/app_log.dart';
 
 /// Keeps the native player loudness aligned with [playbackVolumeProvider].
 final playbackVolumeBindingProvider = Provider<void>((ref) {
@@ -46,7 +47,8 @@ final playbackSpeedBindingProvider = Provider<void>((ref) {
       if (handler is LxAudioHandler) {
         unawaited(handler.setPlaybackSpeed(speed));
       }
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
       // 启动引导还没完成，audioHandler 仍是未初始化的 late 变量。
     }
   }
@@ -61,7 +63,8 @@ final playbackSpeedBindingProvider = Provider<void>((ref) {
       );
       ref.onDispose(subscription.cancel);
     }
-  } catch (_) {
+  } catch (error) {
+    AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
     // 同上：引导完成前没有处理器可用。
   }
 });
@@ -82,7 +85,8 @@ final playbackTuningBindingProvider = Provider<void>((ref) {
         ),
       );
       unawaited(handler.setSkipSilence(ref.read(skipSilenceEnabledProvider)));
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
       // 启动引导还没完成，audioHandler 仍是未初始化的 late 变量。
     }
   }
@@ -98,7 +102,8 @@ final audioEnhancementSupportedProvider = Provider<bool>((ref) {
   try {
     final handler = audioHandler;
     if (handler is LxAudioHandler) return handler.enhancement.isSupported;
-  } catch (_) {
+  } catch (error) {
+    AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
     // 启动引导还没完成。
   }
   return false;
@@ -112,7 +117,8 @@ final playerSpectrumSupportedProvider = Provider<bool>((ref) {
   try {
     final handler = audioHandler;
     if (handler is LxAudioHandler) return handler.spectrum.available;
-  } catch (_) {
+  } catch (error) {
+    AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
     // 启动引导还没完成。
   }
   return false;
@@ -128,7 +134,8 @@ final audioEnhancementBindingProvider = Provider<void>((ref) {
       final handler = audioHandler;
       if (handler is! LxAudioHandler) return;
       handler.applyEnhancements(ref.read(audioEnhancementProvider));
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
       // 同上。
     }
   }
@@ -426,7 +433,8 @@ class PositionNotifier extends BuildlessNotifier<Duration>
       try {
         final handler = audioHandler;
         if (handler is LxAudioHandler) _startTracking(handler);
-      } catch (_) {
+      } catch (error) {
+        AppLog.instance.record('player', 'no handler yet, position stays zero: $error', level: AppLogLevel.warning);
         // No handler yet: stay at zero until the provider is rebuilt.
       }
     }
@@ -768,7 +776,8 @@ class SleepTimerNotifier extends BuildlessNotifier<SleepTimerState> {
       // timer sheet before bootstrap has assigned it.
       try {
         _pause = audioHandler.pause;
-      } catch (_) {
+      } catch (error) {
+        AppLog.instance.record('player', 'pause is a no-op for now: $error', level: AppLogLevel.warning);
         // Leave the no-op pause in place.
       }
     }
@@ -904,7 +913,8 @@ class SleepTimerNotifier extends BuildlessNotifier<SleepTimerState> {
     try {
       final handler = audioHandler;
       if (handler is LxAudioHandler) handler.applyTemporaryGain(gain);
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
       // 引导还没完成，没有处理器可写。
     }
   }

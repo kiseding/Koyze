@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 import '../../player/domain/music_item.dart';
+import '../../../core/logging/app_log.dart';
 
 /// 一次落盘的库快照。
 class NasLibrarySnapshot {
@@ -64,7 +65,8 @@ class NasLibraryCache {
         if (item is! Map) continue;
         try {
           songs.add(MusicItem.fromJson(Map<String, dynamic>.from(item)));
-        } catch (_) {
+        } catch (error) {
+          AppLog.instance.record('nas', 'stale entry not re-cached: $error', level: AppLogLevel.warning);
           // 单条脏数据不该毁掉整份缓存。
         }
       }
@@ -90,7 +92,8 @@ class NasLibraryCache {
       );
       if (await file.exists()) await file.delete();
       await tmp.rename(file.path);
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('nas', 'cache write failed: $error', level: AppLogLevel.warning);
       // 缓存失败不影响正常使用。
     }
   }
@@ -99,7 +102,8 @@ class NasLibraryCache {
     try {
       final file = await _file();
       if (await file.exists()) await file.delete();
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('nas', 'cache cleanup failed: $error', level: AppLogLevel.warning);
       // ignore
     }
   }

@@ -45,12 +45,10 @@ Uri normalizeCustomSourceScriptUrl(Uri uri) {
 class CustomSourceService {
   CustomSourceService({
     SourceRequestSandbox? importSandbox,
-    StorageService? storage,
-    StorageLoader? storageLoader,
+    this._storage,
+    this._storageLoader,
     DateTime Function()? clock,
-  }) : _storage = storage,
-       _storageLoader = storageLoader,
-       _clock = clock ?? DateTime.now,
+  }) : _clock = clock ?? DateTime.now,
        _importSandbox =
            importSandbox ??
            SourceRequestSandbox(
@@ -335,7 +333,8 @@ class CustomSourceService {
       try {
         final loaded = await engine.loadSource(target);
         if (loaded) return true;
-      } catch (_) {
+      } catch (error) {
+        AppLog.instance.record('custom_source', 'initialization step failed, rolled back below: $error', level: AppLogLevel.warning);
         // Failed initialization is rolled back below.
       }
       await _mutate<void>((current) {

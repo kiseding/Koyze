@@ -2,6 +2,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import '../../core/logging/app_log.dart';
 
 /// 鸿蒙上的原生日志通道。
 ///
@@ -81,7 +82,8 @@ void ohosLog(String tag, String message, {bool error = false}) {
       malloc.free(formatPtr);
       malloc.free(messagePtr);
     }
-  } catch (_) {
+  } catch (error) {
+    AppLog.instance.record('hilog', 'native log call failed: $error', level: AppLogLevel.warning);
     // 同上：日志失败不影响调用方。
   }
 }

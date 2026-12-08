@@ -362,6 +362,7 @@ class CustomSourceEngine {
                   body = json.decode(bodyStr);
                 }
               } catch (e) {
+                AppLog.instance.record('custom_source', 'response body is not valid JSON: $e', level: AppLogLevel.warning);
                 // 忽略解析错误，保持原始字符串
               }
             }
@@ -584,6 +585,7 @@ class CustomSourceEngine {
           return base64Encode(encrypted);
         }
       } catch (e) {
+        AppLog.instance.record('custom_source', 'lx crypto bridge failed: $e', level: AppLogLevel.warning);
         // crypto error, return empty
       }
       return '';
@@ -593,7 +595,8 @@ class CustomSourceEngine {
     _runtime!.onMessage('lx_zlib', (dynamic args) async {
       try {
         return await runBoundedSourceZlib(args);
-      } catch (_) {
+      } catch (error) {
+        AppLog.instance.record('custom_source', 'lx zlib bridge failed: $error', level: AppLogLevel.warning);
         // zlib error, return empty
       }
       return '';
@@ -1265,7 +1268,8 @@ class CustomSourceEngine {
             const Duration(milliseconds: 500),
           );
           break;
-        } catch (_) {
+        } catch (error) {
+          AppLog.instance.record('custom_source', 'source init poll failed: $error', level: AppLogLevel.warning);
           // 500ms 内没完成就继续轮询
         }
       }
@@ -1508,7 +1512,8 @@ class CustomSourceEngine {
   Future<String> _runZlib(dynamic args) async {
     try {
       return await runBoundedSourceZlib(args);
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('custom_source', 'malformed zlib input: $error', level: AppLogLevel.warning);
       // A malformed source input resolves to the host's empty zlib result.
     }
     return '';
@@ -1532,11 +1537,13 @@ class CustomSourceEngine {
           await _drainDeferredMessages();
           _flushMicrotasks(maxIterations: 4);
           _captureFrozenMessages();
-        } catch (_) {
+        } catch (error) {
+          AppLog.instance.record('custom_source', 'dispose race: runtime already released: $error', level: AppLogLevel.warning);
           // dispose 竞态：runtime 已释放，忽略。
         }
       });
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('custom_source', 'source init message ignored: $error', level: AppLogLevel.warning);
       // 消息格式异常时忽略，等待脚本自身的其他初始化路径。
     }
   }

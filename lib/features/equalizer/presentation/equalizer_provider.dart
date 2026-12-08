@@ -10,6 +10,7 @@ import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/features/equalizer/domain/autoeq.dart';
 import 'package:koyze/features/equalizer/domain/equalizer_preset.dart';
 import 'package:koyze/features/equalizer/domain/equalizer_settings.dart';
+import '../../../core/logging/app_log.dart';
 
 /// 均衡器设置的持久化键。
 const String equalizerSettingsStorageKey = 'equalizer_settings_v1';
@@ -198,7 +199,8 @@ class EqualizerNotifier extends BuildlessNotifier<EqualizerState> {
     try {
       final raw = (await _storage()).getJson(equalizerSettingsStorageKey);
       if (raw != null) settings = EqualizerSettings.fromJson(raw);
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('equalizer', 'equalizer load failed, using defaults: $error', level: AppLogLevel.warning);
       // 读取失败按默认值处理，不影响进入页面。
     }
     if (!mounted) return;
@@ -305,7 +307,8 @@ class EqualizerNotifier extends BuildlessNotifier<EqualizerState> {
     try {
       final storage = await _storage();
       await storage.setJson(equalizerSettingsStorageKey, settings.toJson());
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('equalizer', 'equalizer persist failed: $error', level: AppLogLevel.warning);
       // 持久化失败不影响本次生效。
     }
   }

@@ -193,7 +193,12 @@ final class LegacyTokenMigrator {
     } catch (error) {
       try {
         await preferences.remove(key);
-      } catch (_) {
+      } catch (cleanupError) {
+        AppLog.instance.record(
+          'secure_token_store',
+          'plaintext cleanup failed: $cleanupError',
+          level: AppLogLevel.warning,
+        );
         // Best-effort plaintext cleanup; original failure is rethrown.
       }
       if (error is SecureTokenMigrationException) rethrow;

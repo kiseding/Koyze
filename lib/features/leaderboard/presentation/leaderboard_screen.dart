@@ -28,6 +28,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/glass_config.dart';
 import '../../../core/theme/platform_colors.dart';
 import 'leaderboard_settings_screen.dart';
+import '../../../core/logging/app_log.dart';
 
 /// 每个平台段里挑出来当主卡的榜。
 ///
@@ -713,6 +714,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
         ),
       );
     } catch (error) {
+      AppLog.instance.record('leaderboard', 'load failed, PlayerMessageListener shows it: $error', level: AppLogLevel.warning);
       // 播放失败由 PlayerMessageListener 统一提示。
     }
   }

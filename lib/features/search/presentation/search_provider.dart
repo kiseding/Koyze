@@ -104,7 +104,8 @@ class LastSearchSourceNotifier extends Notifier<String> {
     try {
       final value = (await storage()).getString(storageKey) ?? '';
       if (value.isNotEmpty && state.isEmpty) state = value;
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('search', 'search state fell back to the default platform: $error', level: AppLogLevel.warning);
       // 读不到就保持空，仍然回落到默认平台。
     }
   }
@@ -114,7 +115,8 @@ class LastSearchSourceNotifier extends Notifier<String> {
     state = id;
     try {
       await (await _storage()).setString(storageKey, id);
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('search', 'search state write failed: $error', level: AppLogLevel.warning);
       // 写失败不影响本次会话里的选择。
     }
   }

@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import '../../../core/audio/replay_gain.dart';
 import 'local_music_debug_log.dart';
 import 'local_scan_rules.dart';
+import '../../../core/logging/app_log.dart';
 
 /// 支持的音频扩展名（小写，不含点）。
 const Set<String> kLocalAudioExtensions = {
@@ -160,7 +161,8 @@ double? probeReplayGainDb(File file) {
   } finally {
     try {
       handle?.closeSync();
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('local_music', 'cancelled or stale handle: $error', level: AppLogLevel.warning);
       // 已经关闭或句柄失效，忽略。
     }
   }
@@ -261,7 +263,8 @@ class LocalMusicScanner {
           found = file.path;
           break;
         }
-      } catch (_) {
+      } catch (error) {
+        AppLog.instance.record('local_music', 'permission unavailable, directory not scanned: $error', level: AppLogLevel.warning);
         // 权限不足或路径非法：继续走目录扫描。
       }
     }
@@ -288,7 +291,8 @@ class LocalMusicScanner {
             }
           }
         }
-      } catch (_) {
+      } catch (error) {
+        AppLog.instance.record('local_music', 'directory unreadable: $error', level: AppLogLevel.warning);
         // 目录不可读：当作没有封面。
       }
     }

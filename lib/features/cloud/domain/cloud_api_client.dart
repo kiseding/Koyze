@@ -455,7 +455,8 @@ class CloudApiClient {
     ]) {
       try {
         await _restorePreference(preferences, entry.$1, entry.$2);
-      } catch (_) {
+      } catch (error) {
+        AppLog.instance.record('cloud', 'best-effort compensation failed: $error', level: AppLogLevel.warning);
         // Best effort compensation cannot mask the operation that failed.
       }
     }

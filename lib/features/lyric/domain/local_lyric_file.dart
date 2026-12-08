@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import '../../../core/logging/app_log.dart';
 
 /// 同名侧车歌词的候选后缀，按优先级排列。
 ///
@@ -35,7 +36,8 @@ Future<String?> readSidecarLyric(String audioPath) async {
       // 只接受明显是歌词的内容（有时间轴，或至少有多行）。
       if (extension.toLowerCase() == 'txt' && !looksLikeLyric(text)) continue;
       return text;
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('lyric', 'lyric read failed, trying next suffix: $error', level: AppLogLevel.warning);
       // 权限不足 / 文件被占用 / 分存存储读不到：换下一个后缀继续试。
     }
   }

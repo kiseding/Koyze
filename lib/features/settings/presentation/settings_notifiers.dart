@@ -15,6 +15,7 @@ import '../../nas/domain/nas_url.dart';
 import '../../player/domain/player_backdrop.dart';
 import '../../player/domain/player_spectrum_settings.dart';
 import 'settings_provider.dart' show AudioQualityOption, audioQualityToken;
+import '../../../core/logging/app_log.dart';
 
 // ---- Notifiers ----
 //
@@ -74,7 +75,8 @@ abstract class _PersistedSettingNotifier<T> extends Notifier<T> {
     // from [value] instead.
     try {
       state = _setting.value;
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('settings', 'state not attached to a ProviderContainer: $error', level: AppLogLevel.warning);
       // Not attached to a ProviderContainer.
     }
   }
@@ -198,7 +200,8 @@ class AudioQualityNotifier
     final token = audioQualityToken(quality);
     try {
       await _applyPreferredQuality(token);
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('settings', 'audio handler not initialized yet: $error', level: AppLogLevel.warning);
       // audioHandler 可能尚未 init（单测）；忽略
     }
   }
@@ -590,7 +593,9 @@ class LiquidGlassNotifier extends _PersistedSettingNotifier<bool> {
     setting.applyCommitted(enabled);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(
       persist(enabled, (storage) => storage.setBool(storageKey, enabled)),
     );
@@ -712,7 +717,8 @@ class PlaybackVolumeNotifier extends _PersistedSettingNotifier<double> {
   void _mirrorVolume() {
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
       // Direct instantiation outside a container.
     }
   }
@@ -743,7 +749,9 @@ class DesktopLyricEnabledNotifier extends _PersistedSettingNotifier<bool> {
     setting.applyCommitted(enabled);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(
       persist(enabled, (storage) => storage.setBool(storageKey, enabled)),
     );
@@ -774,7 +782,9 @@ class DesktopLyricFontSizeNotifier extends _PersistedSettingNotifier<int> {
     setting.applyCommitted(next);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(persist(next, (storage) => storage.setInt(storageKey, next)));
   }
 }
@@ -794,7 +804,9 @@ class DesktopLyricLockedNotifier extends _PersistedSettingNotifier<bool> {
     setting.applyCommitted(locked);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(
       persist(locked, (storage) => storage.setBool(storageKey, locked)),
     );
@@ -817,7 +829,9 @@ class LockScreenLyricNotifier extends _PersistedSettingNotifier<bool> {
     setting.applyCommitted(enabled);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(
       persist(enabled, (storage) => storage.setBool(storageKey, enabled)),
     );
@@ -840,7 +854,9 @@ class ReplayGainNotifier extends _PersistedSettingNotifier<bool> {
     setting.applyCommitted(enabled);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(
       persist(enabled, (storage) => storage.setBool(storageKey, enabled)),
     );
@@ -872,7 +888,9 @@ class PitchSemitonesNotifier extends _PersistedSettingNotifier<double> {
     setting.applyCommitted(next);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(persist(next, (storage) => storage.setDouble(storageKey, next)));
   }
 }
@@ -881,7 +899,8 @@ class PitchSemitonesNotifier extends _PersistedSettingNotifier<double> {
 ///
 /// 不再是 Android 专属：mpv 引擎用 `silenceremove` 滤镜实现，跑 mpv 的
 /// 平台（Android / iOS / macOS / Windows / Linux / 鸿蒙）都生效；只有
-/// 退回 just_audio 引擎时才仍是 Android ExoPlayer 的原生能力。
+/// 直接构造 just_audio 适配层（测试 / 旧调用方）时才仍是 Android
+/// ExoPlayer 的原生能力。
 class SkipSilenceNotifier extends _PersistedSettingNotifier<bool> {
   SkipSilenceNotifier({StorageLoader? storage})
     : super(false, storage: storage) {
@@ -897,7 +916,9 @@ class SkipSilenceNotifier extends _PersistedSettingNotifier<bool> {
     setting.applyCommitted(enabled);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(
       persist(enabled, (storage) => storage.setBool(storageKey, enabled)),
     );
@@ -920,7 +941,9 @@ class PlaybackFadeNotifier extends _PersistedSettingNotifier<bool> {
     setting.applyCommitted(enabled);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(
       persist(enabled, (storage) => storage.setBool(storageKey, enabled)),
     );
@@ -982,7 +1005,8 @@ class PlaybackSpeedNotifier extends _PersistedSettingNotifier<double> {
     setting.applyCommitted(next);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
       // Direct instantiation outside a container.
     }
     unawaited(persist(next, (storage) => storage.setDouble(storageKey, next)));
@@ -1040,7 +1064,9 @@ class PrecacheEnabledNotifier extends _PersistedSettingNotifier<bool> {
     setting.applyCommitted(enabled);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(
       persist(enabled, (storage) => storage.setBool(storageKey, enabled)),
     );
@@ -1069,7 +1095,9 @@ class PrecacheCountNotifier extends _PersistedSettingNotifier<int> {
     setting.applyCommitted(next);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(persist(next, (storage) => storage.setInt(storageKey, next)));
   }
 }
@@ -1127,7 +1155,9 @@ class LyricOffsetNotifier extends _PersistedSettingNotifier<int> {
     setting.applyCommitted(next);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(persist(next, (storage) => storage.setInt(storageKey, next)));
   }
 }
@@ -1156,7 +1186,9 @@ class LyricScaleNotifier extends _PersistedSettingNotifier<double> {
     setting.applyCommitted(next);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(persist(next, (storage) => storage.setDouble(storageKey, next)));
   }
 }
@@ -1185,7 +1217,9 @@ class LyricAlignNotifier extends _PersistedSettingNotifier<double> {
     setting.applyCommitted(next);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(persist(next, (storage) => storage.setDouble(storageKey, next)));
   }
 }
@@ -1219,7 +1253,9 @@ class LyricTextAlignNotifier extends _PersistedSettingNotifier<int> {
     setting.applyCommitted(next);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(persist(next, (storage) => storage.setInt(storageKey, next)));
   }
 }
@@ -1239,7 +1275,9 @@ class LyricTranslationNotifier extends _PersistedSettingNotifier<bool> {
     setting.applyCommitted(enabled);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(
       persist(enabled, (storage) => storage.setBool(storageKey, enabled)),
     );
@@ -1265,7 +1303,9 @@ class CoverThemedAccentNotifier extends _PersistedSettingNotifier<bool> {
     setting.applyCommitted(enabled);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(
       persist(enabled, (storage) => storage.setBool(storageKey, enabled)),
     );
@@ -1305,7 +1345,9 @@ class LyricBlurNotifier extends _PersistedSettingNotifier<double> {
     setting.applyCommitted(next);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(persist(next, (storage) => storage.setDouble(storageKey, next)));
   }
 }
@@ -1333,7 +1375,9 @@ class SingleLineAnimationNotifier extends _PersistedSettingNotifier<int> {
     setting.applyCommitted(next);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(persist(next, (storage) => storage.setInt(storageKey, next)));
   }
 }
@@ -1354,7 +1398,9 @@ class FlowingBackdropNotifier extends _PersistedSettingNotifier<bool> {
     setting.applyCommitted(enabled);
     try {
       if (state != setting.value) state = setting.value;
-    } catch (_) {}
+    } catch (error) {
+      AppLog.instance.record('settings', 'setting state sync failed: $error', level: AppLogLevel.warning);
+    }
     unawaited(
       persist(enabled, (storage) => storage.setBool(storageKey, enabled)),
     );

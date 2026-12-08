@@ -265,7 +265,8 @@ class MpvEngine implements PlaybackEngine {
     try {
       await _player.setAudioStreamSilence(enabled);
       _streamSilence = enabled;
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('mpv_engine', 'placeholder silence unsupported by this libmpv: $error', level: AppLogLevel.warning);
       // 老版本 libmpv 可能没有这个属性；占位静音退化成无声即可，不该
       // 因此让整个换源失败。
     }

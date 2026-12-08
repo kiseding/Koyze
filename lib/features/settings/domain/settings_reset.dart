@@ -1,4 +1,5 @@
 import '../../../core/storage/storage_service.dart';
+import '../../../core/logging/app_log.dart';
 
 /// 「恢复默认设置」要清掉的键。
 ///
@@ -99,7 +100,8 @@ Future<int> resetPreferences(StorageService storage) async {
     try {
       await storage.remove(key);
       if (before[key] != null) removed++;
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('settings', 'delete failed, UI state is authoritative: $error', level: AppLogLevel.warning);
       // 单个键删除失败不影响其它键；最终以 UI 状态为准。
     }
   }

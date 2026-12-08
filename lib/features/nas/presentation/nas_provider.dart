@@ -13,6 +13,7 @@ import '../domain/nas_kind.dart';
 import '../domain/nas_library_cache.dart';
 import '../domain/nas_service.dart';
 import '../domain/self_hosted_kind.dart';
+import '../../../core/logging/app_log.dart';
 
 /// 设置页选中的自建乐库类型。库页只读这个值，不再自己切类型。
 const selfHostedKindStorageKey = 'self_hosted_kind_v1';
@@ -65,7 +66,8 @@ class SelfHostedKindNotifier extends BuildlessNotifier<SelfHostedKind> {
       final raw = (await _storage()).getString(selfHostedKindStorageKey);
       final parsed = SelfHostedKind.tryParse(raw);
       if (parsed != null) publish(parsed);
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('nas', 'provider kept the fallback: $error', level: AppLogLevel.warning);
       // 坏数据按默认 Subsonic 处理，不挡住进页。
     }
   }
@@ -75,7 +77,8 @@ class SelfHostedKindNotifier extends BuildlessNotifier<SelfHostedKind> {
     publish(kind);
     try {
       await (await _storage()).setString(selfHostedKindStorageKey, kind.name);
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('nas', 'cache write failed: $error', level: AppLogLevel.warning);
       // 写失败不影响当前这次切换。
     }
   }

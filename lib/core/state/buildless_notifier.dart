@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/logging/app_log.dart';
 
 /// Base for notifiers that must stay usable outside a `ProviderContainer`.
 ///
@@ -57,7 +58,8 @@ abstract class BuildlessNotifier<T> extends Notifier<T> {
     _value = next;
     try {
       state = next;
-    } catch (_) {
+    } catch (error) {
+      AppLog.instance.record('state', 'state not attached to a ProviderContainer: $error', level: AppLogLevel.warning);
       // Not attached to a `ProviderContainer` (direct instantiation).
     }
     _notifyListeners(previous, next);
