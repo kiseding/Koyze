@@ -5,8 +5,7 @@ typedef RegisterDisposal = void Function() Function(
 );
 
 final class AudioRuntime {
-  AudioRuntime({required Future<void> Function() disposeHandler})
-      : _disposeHandler = disposeHandler;
+  AudioRuntime({required this._disposeHandler});
 
   final Future<void> Function() _disposeHandler;
   Future<void> Function()? _disposeCache;

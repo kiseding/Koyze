@@ -1,4 +1,3 @@
-import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/audio/playback_cache_service.dart';
@@ -205,7 +204,7 @@ void main() {
       final registry = PlaybackLeaseRegistry(trackOperation: (op) => op());
       final lease = _Lease('/tmp/a.mp3').asLease();
       registry.stage(1, _cached(lease), claimLease: true);
-      final generation = () => 9;
+      int generation() => 9;
 
       await registry.commitStaged(
         occurrenceId: 1,

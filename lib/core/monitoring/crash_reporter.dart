@@ -5,11 +5,12 @@
 /// 
 /// Captures uncaught exceptions, provides context,
 /// and integrates with error reporting services.
+library;
+
 
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 
 import '../logging/app_log.dart';
 

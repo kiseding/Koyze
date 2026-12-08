@@ -42,7 +42,7 @@ void main() {
           ),
         ),
         durationProvider.overrideWithValue(
-          AsyncValue.data(const Duration(seconds: 200)),
+          const AsyncValue.data(Duration(seconds: 200)),
         ),
         playModeProvider.overrideWithValue(PlayMode.sequential),
         playerPositionProvider.overrideWith(PositionNotifier.new),

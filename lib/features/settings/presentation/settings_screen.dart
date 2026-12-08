@@ -255,8 +255,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               top: topInset,
                               bottom: bottomInset,
                             ),
-                            children: sectionCards,
                             footer: const SizedBox(height: 40),
+                            children: sectionCards,
                           );
                         },
                       ),
@@ -1395,6 +1395,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _backupData(BuildContext context, WidgetRef ref) async {
+    // context 在首个 await 后可能失效，先取出对话框标题。
+    final exportTitle = S.of(context).exportBackupTitle;
     try {
       final storage = await StorageService.instance;
       final playlists = await ref
@@ -1478,7 +1480,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final fileName =
           'koyze_backup_${DateTime.now().millisecondsSinceEpoch}.json';
       final savedPath = await FilePicker.saveFile(
-        dialogTitle: S.of(context).exportBackupTitle,
+        dialogTitle: exportTitle,
         fileName: fileName,
         type: FileType.custom,
         allowedExtensions: const ['json'],
@@ -2014,7 +2016,7 @@ class _SettingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       constraints: const BoxConstraints(minHeight: kSettingsRowMinHeight),
       child: Row(
         children: [
@@ -2061,6 +2063,7 @@ class _DeviceIdRow extends StatelessWidget {
           ? null
           : () async {
               await setClipboardText(full);
+              if (!context.mounted) return;
               showAppNotification(S.of(context).deviceUuidCopied);
             },
       child: Container(

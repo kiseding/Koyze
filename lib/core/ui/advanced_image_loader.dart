@@ -9,9 +9,10 @@
 /// - Lazy loading + preloading
 /// - Placeholder + blur hash
 /// - Error retry mechanism
+library;
+
 
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -178,7 +179,7 @@ class AdvancedImageLoader {
           url,
           options: Options(
             responseType: ResponseType.bytes,
-            receiveTimeout: Duration(seconds: 10),
+            receiveTimeout: const Duration(seconds: 10),
           ),
         );
 
@@ -279,7 +280,7 @@ class AdvancedImage extends StatefulWidget {
   final Curve fadeInCurve;
 
   const AdvancedImage({
-    Key? key,
+    super.key,
     required this.imageUrl,
     this.width,
     this.height,
@@ -288,7 +289,7 @@ class AdvancedImage extends StatefulWidget {
     this.errorBuilder,
     this.fadeInDuration = const Duration(milliseconds: 300),
     this.fadeInCurve = Curves.easeOut,
-  }) : super(key: key);
+  });
 
   @override
   State<AdvancedImage> createState() => _AdvancedImageState();
@@ -330,7 +331,7 @@ class _AdvancedImageState extends State<AdvancedImage> with SingleTickerProvider
     });
 
     if (result.isSuccess && !result.isFromCache) {
-      _animationController.forward();
+      unawaited(_animationController.forward());
     } else if (result.isFromCache) {
       _animationController.value = 1.0;
     }
@@ -409,11 +410,11 @@ class ShimmerPlaceholder extends StatefulWidget {
   final BorderRadius? borderRadius;
 
   const ShimmerPlaceholder({
-    Key? key,
+    super.key,
     this.width,
     this.height,
     this.borderRadius,
-  }) : super(key: key);
+  });
 
   @override
   State<ShimmerPlaceholder> createState() => _ShimmerPlaceholderState();
@@ -428,7 +429,7 @@ class _ShimmerPlaceholderState extends State<ShimmerPlaceholder>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: Duration(milliseconds: 1500),
+      duration: const Duration(milliseconds: 1500),
     )..repeat();
   }
 
@@ -456,7 +457,7 @@ class _ShimmerPlaceholderState extends State<ShimmerPlaceholder>
                 Colors.grey[100]!,
                 Colors.grey[200]!,
               ],
-              stops: [0.0, 0.5, 1.0],
+              stops: const [0.0, 0.5, 1.0],
             ),
           ),
         );

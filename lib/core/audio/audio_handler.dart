@@ -810,24 +810,21 @@ class LxAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     AudioPlayer? player,
     AudioPlayer Function()? playerFactory,
     PlaybackEngine? engine,
-    PrepareForPlayback? prepareForPlayback,
+    this._prepareForPlayback,
     this.beginAutoNextBackgroundTask,
-    Duration outputRouteRecoveryTimeout = const Duration(milliseconds: 1200),
-    Duration resolveTimeout = _defaultResolveTimeout,
+    this._outputRouteRecoveryTimeout = const Duration(milliseconds: 1200),
+    this._resolveTimeout = _defaultResolveTimeout,
     bool? useSilenceKeepalive,
     bool? streamLocalFiles,
     EqualizerBridge? equalizer,
   }) : assert(player == null || playerFactory == null),
        assert(engine == null || (player == null && playerFactory == null)),
-       _prepareForPlayback = prepareForPlayback,
        _useSilenceKeepalive =
            useSilenceKeepalive ??
            AudioHandlerPlatformDefaults.current.useSilenceKeepalive,
        _streamLocalFiles =
            streamLocalFiles ??
-           AudioHandlerPlatformDefaults.current.streamLocalFiles,
-       _outputRouteRecoveryTimeout = outputRouteRecoveryTimeout,
-       _resolveTimeout = resolveTimeout {
+           AudioHandlerPlatformDefaults.current.streamLocalFiles {
     // 均衡器要在播放前就绪：just_audio 的音效只能经 AudioPipeline 在构造
     // 时注入，不支持事后追加；mpv 侧则是一串 `af` 属性，随时可写。
     _equalizer = equalizer ?? _equalizerFor(engine);

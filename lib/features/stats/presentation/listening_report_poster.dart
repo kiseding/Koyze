@@ -421,7 +421,7 @@ class _HourBars extends StatelessWidget {
                         : accent.withValues(
                             alpha: 0.45 + 0.55 * (hours[i] / top),
                           ),
-                    borderRadius: BorderRadius.vertical(
+                    borderRadius: const BorderRadius.vertical(
                       top: Radius.circular(2),
                     ),
                   ),

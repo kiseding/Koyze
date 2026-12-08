@@ -67,7 +67,7 @@ class _DefaultErrorWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: EdgeInsets.all(24),
+        padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -79,7 +79,7 @@ class _DefaultErrorWidget extends StatelessWidget {
                 shape: BoxShape.circle,
                 border: Border.all(color: AppColors.error.withAlpha(60)),
               ),
-              child: Icon(Icons.error_outline, size: 34, color: AppColors.error),
+              child: const Icon(Icons.error_outline, size: 34, color: AppColors.error),
             ),
             const SizedBox(height: 16),
             Text(
@@ -107,9 +107,9 @@ class _DefaultErrorWidget extends StatelessWidget {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
                 ),
-                child: Text(S.of(context).retry, style: TextStyle(fontWeight: FontWeight.w600)),
+                child: Text(S.of(context).retry, style: const TextStyle(fontWeight: FontWeight.w600)),
               ),
             ),
           ],

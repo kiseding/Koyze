@@ -173,7 +173,7 @@ void main() {
 
   group('签名', () {
     test('md5 十六进制大写，写进查询参数', () {
-      final sign = PlatformApiSign(
+      final sign = const PlatformApiSign(
         algorithm: PlatformApiSignAlgorithm.md5,
         template: '{keyword}{now}',
         field: 'sign',
@@ -192,7 +192,7 @@ void main() {
     });
 
     test('hmac-sha1 base64 写进请求头，签名原文来自 {signQuery}', () {
-      final sign = PlatformApiSign(
+      final sign = const PlatformApiSign(
         algorithm: PlatformApiSignAlgorithm.hmacSha1,
         template: '{signQuery}',
         field: 'X-Sign',
@@ -216,7 +216,7 @@ void main() {
     });
 
     test('签名写进 JSON 请求体时保持字符串', () {
-      final sign = PlatformApiSign(
+      final sign = const PlatformApiSign(
         algorithm: PlatformApiSignAlgorithm.sha256,
         template: '{signBody}',
         field: 'sign',

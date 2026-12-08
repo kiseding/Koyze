@@ -480,7 +480,7 @@ void main() {
       final pausesBefore = player.pauseCalls;
 
       // 'New' has no cached URL, forcing a real resolution round-trip.
-      final newItem = MediaItem(
+      final newItem = const MediaItem(
         id: 'New',
         title: 'New',
         extras: {'requestedQuality': '320k'},
@@ -810,7 +810,7 @@ void main() {
   });
 
   test('removing sole item clears authoritative queue state', () async {
-    final item = MediaItem(id: 'A', title: 'A');
+    final item = const MediaItem(id: 'A', title: 'A');
     await handler.updateQueue([item]);
 
     await handler.removeQueueItem(item);

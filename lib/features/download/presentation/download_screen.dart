@@ -93,14 +93,14 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
                   value: 'clear_completed',
                   child: Text(
                     S.of(context).deleteFinishedDownloads,
-                    style: TextStyle(color: AppColors.error),
+                    style: const TextStyle(color: AppColors.error),
                   ),
                 ),
                 PopupMenuItem(
                   value: 'clear_failed',
                   child: Text(
                     S.of(context).clearFailedTasks,
-                    style: TextStyle(color: AppColors.error),
+                    style: const TextStyle(color: AppColors.error),
                   ),
                 ),
               ],
@@ -385,7 +385,7 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
                       ),
                       child: Text(
                         S.of(context).deleteFinishedDownloads,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                           color: AppColors.error,
@@ -428,7 +428,7 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
       S.of(context).all,
     ];
     return Container(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: AppColors.cardBorder(context)),
@@ -491,8 +491,8 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
           : null,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        margin: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
           color: isDownloading ? AppColors.fill(context) : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
@@ -614,7 +614,7 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
     final action = ref.read(downloadActionProvider);
     switch (task.status) {
       case DownloadStatus.completed:
-        return Icon(Icons.check_circle, color: AppColors.success, size: 18);
+        return const Icon(Icons.check_circle, color: AppColors.success, size: 18);
       case DownloadStatus.downloading:
         return SizedBox(
           width: 18,
@@ -627,7 +627,7 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
         );
       case DownloadStatus.paused:
         return FxIconButton(
-          icon: Icon(
+          icon: const Icon(
             Icons.play_circle_filled,
             color: AppColors.success,
             size: 20,
@@ -646,7 +646,7 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
         return TextButton(
           onPressed: () => action('retry', task.id),
           style: TextButton.styleFrom(
-            padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             minimumSize: Size.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             side: BorderSide(color: AppColors.accentOf(context).withAlpha(77)),
@@ -754,7 +754,7 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
             },
             child: Text(
               S.of(context).deleteFiles,
-              style: TextStyle(color: AppColors.error),
+              style: const TextStyle(color: AppColors.error),
             ),
           ),
         ],
@@ -799,7 +799,7 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
             },
             child: Text(
               S.of(context).clearFailedAction,
-              style: TextStyle(color: AppColors.error),
+              style: const TextStyle(color: AppColors.error),
             ),
           ),
         ],

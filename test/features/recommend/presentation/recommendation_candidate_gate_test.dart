@@ -4,7 +4,6 @@
 // 五个常听歌手、四个平台就是 20 条请求。全部并发发出去，在弱网下不是更快，
 // 而是所有连接挤在同一条链路上集体超时，十秒后又同一毫秒一起失败返回，
 // 把 20 个异常砸在同一帧的 UI isolate 上（实测 371ms 停顿）。
-import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/built_in_source_manager.dart';

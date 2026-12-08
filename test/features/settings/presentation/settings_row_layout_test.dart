@@ -40,12 +40,12 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(
+        child: const MaterialApp(
           // 用户看到的是中文界面，排版也按中文文案来验。
-          locale: const Locale('zh'),
+          locale: Locale('zh'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: const SettingsScreen(),
+          home: SettingsScreen(),
         ),
       ),
     );

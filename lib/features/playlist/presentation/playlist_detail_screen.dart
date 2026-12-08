@@ -470,6 +470,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                         );
                     if (mounted) setState(() => _isEditing = false);
                   } catch (error) {
+                    if (!context.mounted) return;
                     _showMutationError(S.of(context).saveFailed, error);
                   }
                 },
@@ -497,7 +498,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                         final added = await ref
                             .read(playlistServiceProvider)
                             .addAllSongsToFavorites(playlist.id);
-                        if (mounted) {
+                        if (context.mounted) {
                           showAppNotification(
                             added > 0
                                 ? S.of(context).favoritedSongs(added)
@@ -568,6 +569,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                         _showDeleteDialog(context, ref, playlist);
                     }
                   } catch (error) {
+                    if (!context.mounted) return;
                     _showMutationError(S.of(context).actionFailedShort, error);
                   }
                 },
@@ -953,7 +955,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                                                     songIndex,
                                                   );
                                             } catch (error) {
-                                              if (mounted) {
+                                              if (context.mounted) {
                                                 _showMutationError(
                                                   S.of(context).removeFailed,
                                                   error,
@@ -1115,6 +1117,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         },
       );
     } catch (error) {
+      // State.context 需用 State 自身的 mounted 守护（见 linter 说明）。
+      if (!mounted) return;
       _showMutationError(S.of(context).loadSongsFailed, error);
     }
   }
@@ -1202,8 +1206,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                         description: descController.text,
                       );
                 } catch (error) {
-                  if (mounted)
+                  if (context.mounted) {
                     _showMutationError(S.of(context).saveFailed, error);
+                  }
                   return;
                 }
                 if (!ctx.mounted) return;
@@ -1278,6 +1283,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
           force: true,
         );
       });
+      if (!context.mounted) return;
       showAppNotification(
         removed > 0
             ? S.of(context).unfavoritedSongs(removed)
@@ -1285,6 +1291,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         type: AppNotificationType.success,
       );
     } catch (error) {
+      if (!context.mounted) return;
       _showMutationError(S.of(context).unfavoriteFailed, error);
     }
   }
@@ -1387,8 +1394,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                     .read(playlistServiceProvider)
                     .deletePlaylist(playlist.id);
               } catch (error) {
-                if (mounted)
+                if (context.mounted) {
                   _showMutationError(S.of(context).deleteFailed, error);
+                }
                 return;
               }
               if (!ctx.mounted || !context.mounted) return;

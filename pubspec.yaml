@@ -28,15 +28,14 @@ dependencies:
   # 路由
   go_router: ^14.8.1
   
-  # 音频播放
+  # 音频播放：生产只用 libmpv；just_audio 仍被 handler 的类型与测试引用。
   just_audio: ^0.9.42
   just_audio_windows: ^0.2.2
   audio_service: ^0.18.17
   audio_session: ^0.1.25
   rxdart: ^0.28.0
   # mpv 播放引擎。纯 FFI 包：Dart 直接 dlopen libmpv，不经 ArkTS/napi。
-  # 用来替换 HarmonyOS 上有缓冲/时序问题的 AVPlayer；其它平台暂不启用，
-  # 由 playback_engine_factory.dart 按平台决定。
+  # 所有平台统一使用的播放引擎；鸿蒙从 HAP 内置库加载，其它平台用包自带的 libmpv。
   mpv_audio_kit: ^0.4.9
   # 鸿蒙上要自己 dlopen("libc.so") 调 setlocale(LC_NUMERIC, "C")——
   # libmpv 的 API 契约，不设 mpv_create() 会直接 abort。
@@ -77,6 +76,8 @@ dependencies:
   animations: ^2.2.0
   pinyin: ^3.3.0
 
+  # lib/l10n/generated/ 的生成代码直接 import package:intl，须为直接依赖。
+  intl: any
 dev_dependencies:
   flutter_test:
     sdk: flutter

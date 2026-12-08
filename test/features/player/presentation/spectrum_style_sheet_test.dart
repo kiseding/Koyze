@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/features/player/presentation/widgets/spectrum_style_sheet.dart';
-import 'package:koyze/features/settings/presentation/settings_notifiers.dart';
 import 'package:koyze/features/settings/presentation/settings_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

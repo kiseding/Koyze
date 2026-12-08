@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/features/lyric/presentation/lyric_preview.dart';
 import 'package:koyze/features/lyric/presentation/lyric_text_align.dart';
-import 'package:koyze/features/settings/presentation/settings_notifiers.dart';
 import 'package:koyze/features/settings/presentation/settings_provider.dart';
 
 Future<StorageService> _freshStorage() async {

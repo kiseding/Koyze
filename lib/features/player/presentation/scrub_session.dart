@@ -27,14 +27,11 @@ final class ScrubSession {
   bool _disposed = false;
 
   ScrubSession({
-    required BeginScrub begin,
-    required FinishScrub finish,
-    required CancelScrub cancel,
+    required this._begin,
+    required this._finish,
+    required this._cancel,
     ScrubErrorHandler? onError,
-  })  : _begin = begin,
-        _finish = finish,
-        _cancel = cancel,
-        _observer = FireAndForgetObserver(onError: onError);
+  })  : _observer = FireAndForgetObserver(onError: onError);
 
   ScrubOperation begin() {
     final previous = _current;

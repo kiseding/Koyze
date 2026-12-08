@@ -160,6 +160,7 @@ class NasPlaylistDetailScreen extends ConsumerWidget {
           .read(playerServiceProvider)
           .playPlaylist(songs, index: index, manualPlayName: songs[index].name);
     } catch (error) {
+      if (!context.mounted) return;
       showAppNotification(
         '${S.of(context).playFailed}: $error',
         type: AppNotificationType.error,

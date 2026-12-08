@@ -43,14 +43,14 @@ void main() {
   group('模糊包装', () {
     testWidgets('半径接近 0 时不额外套一层', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(home: lyricBlurredProbe(sigma: 0)),
+        const MaterialApp(home: LyricBlurredProbe(sigma: 0)),
       );
       expect(find.byType(ImageFiltered), findsNothing);
       expect(find.text('内容'), findsOneWidget);
     });
 
     testWidgets('有半径时套上 ImageFiltered', (tester) async {
-      await tester.pumpWidget(MaterialApp(home: lyricBlurredProbe(sigma: 2.5)));
+      await tester.pumpWidget(const MaterialApp(home: LyricBlurredProbe(sigma: 2.5)));
       expect(find.byType(ImageFiltered), findsOneWidget);
     });
   });
@@ -170,8 +170,8 @@ void main() {
 }
 
 /// 测试用的最小宿主：只关心「有没有套 ImageFiltered」。
-class lyricBlurredProbe extends StatelessWidget {
-  const lyricBlurredProbe({super.key, required this.sigma});
+class LyricBlurredProbe extends StatelessWidget {
+  const LyricBlurredProbe({super.key, required this.sigma});
 
   final double sigma;
 

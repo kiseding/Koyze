@@ -8,7 +8,7 @@ import 'nas_config.dart';
 import 'nas_kind.dart';
 
 class AudioStationNasClient extends NasClient {
-  AudioStationNasClient({Dio? dio}) : super(dio: dio);
+  AudioStationNasClient({super.dio});
 
   @override
   NasKind get kind => NasKind.audiostation;

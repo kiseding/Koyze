@@ -339,7 +339,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                               : AppColors.accentOf(context).withValues(
                                   alpha: 0.35 + 0.65 * (count / maxCount),
                                 ),
-                          borderRadius: BorderRadius.vertical(
+                          borderRadius: const BorderRadius.vertical(
                             top: Radius.circular(3),
                           ),
                         ),
@@ -404,7 +404,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                               : AppColors.accentOf(context).withValues(
                                   alpha: 0.45 + 0.55 * (hours[i] / peak),
                                 ),
-                          borderRadius: BorderRadius.vertical(
+                          borderRadius: const BorderRadius.vertical(
                             top: Radius.circular(2),
                           ),
                         ),

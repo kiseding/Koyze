@@ -15,9 +15,9 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(
+        child: const MaterialApp(
           home: AppNotificationHost(
-            child: const PlayerMessageListener(
+            child: PlayerMessageListener(
               child: Scaffold(body: SizedBox.expand()),
             ),
           ),

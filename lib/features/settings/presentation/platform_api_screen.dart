@@ -330,7 +330,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
                       ? 'Import a platform API configuration to search and browse charts. One file can bundle several platforms.'
                       : '导入平台接口配置后即可搜索与查看榜单，一份配置可带多个平台。',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.textSecondary),
+                  style: const TextStyle(color: AppColors.textSecondary),
                 ),
                 if (widget.apis == null) ...[
                   const SizedBox(height: 20),
@@ -464,7 +464,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
                         const SizedBox(height: 4),
                         Text(
                           s.platformApiImportBundleHint,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 12,
                             color: AppColors.textSecondary,
                           ),

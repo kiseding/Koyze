@@ -9,7 +9,6 @@ import 'package:koyze/features/download/presentation/download_folder_screen.dart
 import 'package:koyze/features/download/presentation/download_provider.dart';
 import 'package:koyze/features/local_music/domain/local_file_system.dart';
 import 'package:koyze/features/local_music/presentation/local_file_manager_provider.dart';
-import 'package:koyze/features/settings/presentation/settings_notifiers.dart';
 import 'package:koyze/features/settings/presentation/settings_provider.dart';
 import 'package:koyze/l10n/generated/app_localizations.dart';
 
@@ -64,13 +63,13 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(
+        child: const MaterialApp(
           // 裸 MaterialApp 的 supportedLocales 只有 en_US，localeOf 会回落到
           // 英文，下面按中文断言就全找不到。注册真实委托并锁定中文。
-          locale: const Locale('zh'),
+          locale: Locale('zh'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const DownloadFolderScreen(),
+          home: DownloadFolderScreen(),
         ),
       ),
     );
@@ -142,11 +141,11 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(
-          locale: const Locale('zh'),
+        child: const MaterialApp(
+          locale: Locale('zh'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const DownloadFolderScreen(),
+          home: DownloadFolderScreen(),
         ),
       ),
     );

@@ -184,11 +184,11 @@ class HomeScreen extends ConsumerWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
+                  const Expanded(
                     flex: 5,
                     child: ListEntrance(
                       index: 0,
-                      child: const HomeHeroCard(height: null),
+                      child: HomeHeroCard(height: null),
                     ),
                   ),
                   const SizedBox(width: 18),

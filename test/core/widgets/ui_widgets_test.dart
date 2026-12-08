@@ -69,9 +69,9 @@ void main() {
   group('ErrorBoundary', () {
     testWidgets('renders child when no error', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: ErrorBoundary(
-            child: const Text('Normal Content'),
+            child: Text('Normal Content'),
           ),
         ),
       );

@@ -439,8 +439,8 @@ final class CloudSyncCoordinator {
 
   Future<({String hash, int revision})?> _readStateBaseline() async {
     final prefs = await SharedPreferences.getInstance();
-    final hash = prefs.getString('$_statePrefix\_hash');
-    final revision = prefs.getInt('$_statePrefix\_revision');
+    final hash = prefs.getString('${_statePrefix}_hash');
+    final revision = prefs.getInt('${_statePrefix}_revision');
     return hash == null || revision == null
         ? null
         : (hash: hash, revision: revision);
@@ -448,7 +448,7 @@ final class CloudSyncCoordinator {
 
   Future<void> _writeStateBaseline(String hash, int revision) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('$_statePrefix\_hash', hash);
-    await prefs.setInt('$_statePrefix\_revision', revision);
+    await prefs.setString('${_statePrefix}_hash', hash);
+    await prefs.setInt('${_statePrefix}_revision', revision);
   }
 }

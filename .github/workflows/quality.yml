@@ -61,7 +61,10 @@ jobs:
         run: flutter pub get
 
       - name: Analyze
-        run: flutter analyze --no-fatal-infos
+        # --fatal-infos：info 级诊断（含全部 lint 违例）也当失败。
+        # 以前 --no-fatal-infos 只挡 error/warning，lint 越积越多没人拦；
+        # 现在合并前必须零 info——新增违例在 PR 里就会被挡下。
+        run: flutter analyze --fatal-infos
 
   test:
     name: Flutter test (${{ matrix.shard }}/${{ matrix.total }})

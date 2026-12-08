@@ -1,5 +1,4 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show StackParentData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -66,7 +65,7 @@ void main() {
           ),
         ),
         durationProvider.overrideWithValue(
-          AsyncValue.data(const Duration(seconds: 200)),
+          const AsyncValue.data(Duration(seconds: 200)),
         ),
         playModeProvider.overrideWithValue(playMode),
         playerPositionProvider.overrideWith(PositionNotifier.new),

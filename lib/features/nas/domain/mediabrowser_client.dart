@@ -10,10 +10,9 @@ import '../../../core/logging/app_log.dart';
 class MediaBrowserNasClient extends NasClient {
   MediaBrowserNasClient({
     required this.kind,
-    Dio? dio,
+    super.dio,
     String? deviceId,
-  })  : _deviceId = deviceId ?? 'koyze-${kind.id}',
-        super(dio: dio);
+  })  : _deviceId = deviceId ?? 'koyze-${kind.id}';
 
   @override
   final NasKind kind;
@@ -462,11 +461,11 @@ class MediaBrowserNasClient extends NasClient {
 }
 
 class EmbyNasClient extends MediaBrowserNasClient {
-  EmbyNasClient({Dio? dio, String? deviceId})
-      : super(kind: NasKind.emby, dio: dio, deviceId: deviceId);
+  EmbyNasClient({super.dio, super.deviceId})
+      : super(kind: NasKind.emby);
 }
 
 class JellyfinNasClient extends MediaBrowserNasClient {
-  JellyfinNasClient({Dio? dio, String? deviceId})
-      : super(kind: NasKind.jellyfin, dio: dio, deviceId: deviceId);
+  JellyfinNasClient({super.dio, super.deviceId})
+      : super(kind: NasKind.jellyfin);
 }

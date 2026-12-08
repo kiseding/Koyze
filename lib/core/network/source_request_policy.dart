@@ -48,8 +48,8 @@ class SourceTransportResponse {
     this.statusMessage = '',
     required this.headers,
     required this.body,
-    void Function()? close,
-  }) : _close = close;
+    this._close,
+  });
 
   void close() {
     final close = _close;
@@ -111,8 +111,8 @@ class SourceStreamResponse {
     required this.statusMessage,
     required this.headers,
     required this.body,
-    required void Function() close,
-  }) : _close = close;
+    required void Function() this._close,
+  });
 
   void close() {
     final close = _close;

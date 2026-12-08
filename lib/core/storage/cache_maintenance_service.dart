@@ -18,11 +18,10 @@ typedef PlaybackCacheClearer = Future<int> Function();
 
 class CacheMaintenanceService {
   CacheMaintenanceService({
-    PlaybackCacheClearer? clearPlaybackCache,
+    this._clearPlaybackCache,
     Future<void> Function()? clearArtworkCache,
     Future<void> Function()? clearTemporaryFiles,
-  })  : _clearPlaybackCache = clearPlaybackCache,
-        _clearArtworkCache =
+  })  : _clearArtworkCache =
             clearArtworkCache ?? ArtworkDiskCache.instance.clear,
         _clearTemporaryFiles = clearTemporaryFiles ?? _clearTemporaryDirectory;
 

@@ -9,11 +9,10 @@ import '../../../core/logging/app_log.dart';
 
 class NasStore {
   NasStore({
-    required NasKind kind,
+    required this.kind,
     StorageLoader? storage,
     SecureTokenStore? tokenStore,
-  })  : kind = kind,
-        _storage = storage ?? (() => StorageService.instance),
+  })  : _storage = storage ?? (() => StorageService.instance),
         _tokenStore = tokenStore ?? FlutterSecureTokenStore();
 
   final NasKind kind;

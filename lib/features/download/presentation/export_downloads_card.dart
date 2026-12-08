@@ -187,7 +187,7 @@ class _ExportDownloadsCardState extends ConsumerState<ExportDownloadsCard> {
               const SizedBox(height: 6),
               Text(
                 _error!,
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 12,
                   height: 1.4,
                   color: AppColors.error,

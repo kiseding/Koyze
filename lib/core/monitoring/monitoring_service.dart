@@ -6,6 +6,8 @@
 /// Provides a single entry point to initialize all monitoring services:
 /// - Crash reporting
 /// - Performance monitoring
+library;
+
 
 import 'package:flutter/foundation.dart';
 import 'crash_reporter.dart';

@@ -113,12 +113,10 @@ typedef _EnumParser<T extends Enum> = T? Function(String? raw);
 class _PersistentEnumNotifier<T extends Enum> extends BuildlessNotifier<T> {
   _PersistentEnumNotifier({
     required T initial,
-    required String key,
-    required _EnumParser<T> parse,
+    required this._key,
+    required this._parse,
     StorageLoader? storage,
-  }) : _key = key,
-       _parse = parse,
-       _storage = storage ?? (() => StorageService.instance),
+  }) : _storage = storage ?? (() => StorageService.instance),
        super(initial) {
     _load();
   }
@@ -164,12 +162,11 @@ class _PersistentEnumNotifier<T extends Enum> extends BuildlessNotifier<T> {
 }
 
 class HomeHeroCardNotifier extends _PersistentEnumNotifier<HomeHeroCardId> {
-  HomeHeroCardNotifier({StorageLoader? storage})
+  HomeHeroCardNotifier({super.storage})
     : super(
         initial: HomeHeroCardId.favorites,
         key: 'home_hero_card_v1',
         parse: HomeHeroCardIdX.tryParse,
-        storage: storage,
       );
 }
 
@@ -211,12 +208,11 @@ final homeHeroPlayModeProvider =
 
 class HomeHeroPlayModeNotifier
     extends _PersistentEnumNotifier<HomeHeroPlayMode> {
-  HomeHeroPlayModeNotifier({StorageLoader? storage})
+  HomeHeroPlayModeNotifier({super.storage})
     : super(
         initial: HomeHeroPlayMode.shuffle,
         key: 'home_hero_play_mode_v1',
         parse: HomeHeroPlayModeX.tryParse,
-        storage: storage,
       );
 }
 
@@ -827,6 +823,7 @@ class HomeHeroCard extends ConsumerWidget {
         queue = await ref.read(subsonicServiceProvider).getLibrarySongs();
       }
       if (queue.isEmpty) {
+        if (!context.mounted) return;
         showAppNotification(
           S.of(context).noSongsOnServer,
           type: AppNotificationType.info,

@@ -3,7 +3,6 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:koyze/core/accessibility/a11y_helpers.dart';
 
 void main() {
@@ -24,24 +23,24 @@ void main() {
 
     test('should validate WCAG AA compliance (4.5:1)', () {
       // Black on white passes
-      expect(A11yHelper.meetsWCAG_AA(Colors.black, Colors.white), isTrue);
+      expect(A11yHelper.meetsWcagAa(Colors.black, Colors.white), isTrue);
 
       // Light grey on white fails
-      expect(A11yHelper.meetsWCAG_AA(Colors.grey[300]!, Colors.white), isFalse);
+      expect(A11yHelper.meetsWcagAa(Colors.grey[300]!, Colors.white), isFalse);
 
       // Dark blue on white passes
-      expect(A11yHelper.meetsWCAG_AA(Color(0xFF0000AA), Colors.white), isTrue);
+      expect(A11yHelper.meetsWcagAa(const Color(0xFF0000AA), Colors.white), isTrue);
     });
 
     test('should validate WCAG AAA compliance (7:1)', () {
       // Black on white passes
-      expect(A11yHelper.meetsWCAG_AAA(Colors.black, Colors.white), isTrue);
+      expect(A11yHelper.meetsWcagAaa(Colors.black, Colors.white), isTrue);
 
       // Medium grey on white fails
-      expect(A11yHelper.meetsWCAG_AAA(Colors.grey[600]!, Colors.white), isFalse);
+      expect(A11yHelper.meetsWcagAaa(Colors.grey[600]!, Colors.white), isFalse);
 
       // Very dark text on white passes
-      expect(A11yHelper.meetsWCAG_AAA(Colors.grey[900]!, Colors.white), isTrue);
+      expect(A11yHelper.meetsWcagAaa(Colors.grey[900]!, Colors.white), isTrue);
     });
 
     testWidgets('should scale text based on accessibility settings', (tester) async {
@@ -74,7 +73,7 @@ void main() {
             body: AccessibleButton(
               semanticLabel: '播放音乐',
               onPressed: () {},
-              child: Text('Play'),
+              child: const Text('Play'),
             ),
           ),
         ),
@@ -96,7 +95,7 @@ void main() {
             body: AccessibleButton(
               semanticLabel: 'Test Button',
               onPressed: () {},
-              child: Text('Click me'),
+              child: const Text('Click me'),
             ),
           ),
         ),
@@ -105,14 +104,14 @@ void main() {
       await tester.pumpAndSettle();
 
       final semantics = tester.getSemantics(find.bySemanticsLabel('Test Button'));
-      expect(semantics.hasFlag(SemanticsFlag.isButton), isTrue);
+      expect(semantics.flagsCollection.isButton, isTrue);
     });
   });
 
   group('AccessibleTextField', () {
     testWidgets('should have semantic label', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: Scaffold(
             body: AccessibleTextField(
               labelText: '用户名',
@@ -237,7 +236,7 @@ void main() {
   group('Contrast checking', () {
     test('should detect insufficient contrast', () {
       // Light text on light background
-      final passes = A11yHelper.meetsWCAG_AA(
+      final passes = A11yHelper.meetsWcagAa(
         Colors.grey[400]!,
         Colors.white,
       );
@@ -247,13 +246,13 @@ void main() {
 
     test('should validate Material theme colors', () {
       final colorScheme = ColorScheme.fromSeed(
-        seedColor: Color(0xFF6750A4),
+        seedColor: const Color(0xFF6750A4),
         brightness: Brightness.light,
       );
 
       // Primary text on surface
       expect(
-        A11yHelper.meetsWCAG_AA(
+        A11yHelper.meetsWcagAa(
           colorScheme.onSurface,
           colorScheme.surface,
         ),
@@ -262,7 +261,7 @@ void main() {
 
       // Primary text on primary container
       expect(
-        A11yHelper.meetsWCAG_AA(
+        A11yHelper.meetsWcagAa(
           colorScheme.onPrimaryContainer,
           colorScheme.primaryContainer,
         ),

@@ -494,11 +494,11 @@ void main() {
             ),
           ]),
         ],
-        child: MaterialApp(
-          locale: const Locale('en'),
+        child: const MaterialApp(
+          locale: Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const LocalMusicScreen(),
+          home: LocalMusicScreen(),
         ),
       ),
     );
@@ -530,11 +530,11 @@ void main() {
           localMusicLibraryProvider.overrideWith((ref) async => library),
           playlistServiceProvider.overrideWithValue(playlistService),
         ],
-        child: MaterialApp(
-          locale: const Locale('en'),
+        child: const MaterialApp(
+          locale: Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const LocalMusicScreen(),
+          home: LocalMusicScreen(),
         ),
       ),
     );

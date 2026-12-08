@@ -231,6 +231,7 @@ class _AndroidFloatingPlayerHostState
     final playing = ref.read(playbackStateProvider).value?.playing ?? false;
     _lastProgressPush = DateTime.now();
     _lastPositionMs = position.inMilliseconds;
+    if (!mounted) return;
     await _player.update({
       'title': '${music!.name} · ${music.singer}',
       'lyric': line,

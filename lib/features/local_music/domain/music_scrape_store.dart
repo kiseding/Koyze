@@ -7,7 +7,7 @@ import '../../player/domain/music_item.dart';
 /// `source` / `platform` / `id` / `songmid`。本地库要改播放身份时
 /// 自己读 [identityOf]，不要走 overlay。
 class MusicScrapeStore {
-  MusicScrapeStore({required StorageService storage}) : _storage = storage;
+  MusicScrapeStore({required this._storage});
 
   static const storageKey = 'music_scrape_v1';
   static const legacyLocalKey = 'local_music_scrape_v1';

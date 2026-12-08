@@ -18,9 +18,8 @@ class PlexPinSession {
 }
 
 class PlexNasClient extends NasClient {
-  PlexNasClient({Dio? dio, String? clientId})
-      : _clientId = clientId ?? 'koyze-plex',
-        super(dio: dio);
+  PlexNasClient({super.dio, String? clientId})
+      : _clientId = clientId ?? 'koyze-plex';
 
   /// PIN 登录拿到的 clientId 要沿用到后续请求，否则 plex.tv 那边
   /// 会认为是另一台设备，token 的授权关系对不上。

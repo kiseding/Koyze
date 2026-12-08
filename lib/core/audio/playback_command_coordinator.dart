@@ -100,23 +100,13 @@ class PlaybackCommandCoordinator {
 
   PlaybackCommandCoordinator(
     this._player, {
-    VoidCallback? onStateChanged,
-    PlaybackMutationError? onError,
-    PrepareForPlayback? prepareForPlayback,
-    Duration sourceLoadTimeout = const Duration(seconds: 20),
-    // just_audio.play() is a no-op while playing is still true. After a
-    // completed/silence source change the native player can keep playing=true
-    // (especially on iOS). Kick native playback again, but never pause on iOS:
-    // a background pause ends the audio session and freezes the Dart isolate
-    // so the follow-up play() never reaches native.
-    bool restartPlayAfterSourceChange = true,
-    bool pauseToRestartNativePlay = false,
-  }) : _onStateChanged = onStateChanged,
-       _onError = onError,
-       _prepareForPlayback = prepareForPlayback,
-       _sourceLoadTimeout = sourceLoadTimeout,
-       _restartPlayAfterSourceChange = restartPlayAfterSourceChange,
-       _pauseToRestartNativePlay = pauseToRestartNativePlay;
+    this._onStateChanged,
+    this._onError,
+    this._prepareForPlayback,
+    this._sourceLoadTimeout = const Duration(seconds: 20),
+    this._restartPlayAfterSourceChange = true,
+    this._pauseToRestartNativePlay = false,
+  });
 
   int get sourceToken => _sourceToken;
   int? get desiredSourceToken => _desiredSource?.token;

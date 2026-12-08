@@ -43,7 +43,7 @@ void main() {
           ),
         ),
         durationProvider.overrideWithValue(
-          AsyncValue.data(const Duration(seconds: 200)),
+          const AsyncValue.data(Duration(seconds: 200)),
         ),
         playModeProvider.overrideWithValue(PlayMode.sequential),
         playerPositionProvider.overrideWith(PositionNotifier.new),
@@ -64,12 +64,12 @@ void main() {
           ),
           scaffoldBackgroundColor: Colors.white,
         ),
-        home: Scaffold(
+        home: const Scaffold(
           body: Stack(
             fit: StackFit.expand,
             children: [
-              const ColoredBox(color: Color(0xFFB8D4FF)),
-              const PlayerScreen(),
+              ColoredBox(color: Color(0xFFB8D4FF)),
+              PlayerScreen(),
             ],
           ),
         ),

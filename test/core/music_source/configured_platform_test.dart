@@ -211,7 +211,7 @@ void main() {
 
   test('榜单歌曲请求只带平台内的裸 id', () async {
     final adapter = _QueueAdapter([
-      _FakeResponse('{"data":{"songs":[{"id":"1","name":"晴天"}]}}'),
+      const _FakeResponse('{"data":{"songs":[{"id":"1","name":"晴天"}]}}'),
     ]);
     final api = parsePlatformApiMap({
       'platform': 'demo3',
@@ -587,8 +587,8 @@ void main() {
 
     test('两步搜索：先取 token，再拿 token 查详情', () async {
       final adapter = _QueueAdapter([
-        _FakeResponse('{"data":{"token":"tk-1"}}'),
-        _FakeResponse(
+        const _FakeResponse('{"data":{"token":"tk-1"}}'),
+        const _FakeResponse(
           '{"result":{"list":[{"sid":"9","sname":"晴天","singer":"周杰伦"}]}}',
         ),
       ]);
@@ -610,8 +610,8 @@ void main() {
 
     test('上一步的值可以从响应头里取', () async {
       final adapter = _QueueAdapter([
-        _FakeResponse('{"ok":true}', headers: {'X-Lyric-Token': 'tk-9'}),
-        _FakeResponse(
+        const _FakeResponse('{"ok":true}', headers: {'X-Lyric-Token': 'tk-9'}),
+        const _FakeResponse(
           '[00:00.00]故事的小黄花',
           contentType: 'text/plain; charset=utf-8',
         ),
@@ -752,7 +752,7 @@ void main() {
 
     test('字段候选路径按顺序回退', () async {
       final adapter = _QueueAdapter([
-        _FakeResponse('{"data":{"songs":[{"id":1,"title":"只有备选字段"}]}}'),
+        const _FakeResponse('{"data":{"songs":[{"id":1,"title":"只有备选字段"}]}}'),
       ]);
       final platform = _platformWith(
         _queueApi([_minimalSearchCall(), _fallbackCall()]),

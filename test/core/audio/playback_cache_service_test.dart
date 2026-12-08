@@ -951,7 +951,7 @@ void main() {
     final sibling = Directory('${tempDir.path}_sibling')..createSync();
     addTearDown(() => sibling.deleteSync(recursive: true));
     final escapedPath =
-        '${tempDir.path}${separator}..${separator}escape_${tempDir.path.hashCode}.mp3';
+        '${tempDir.path}$separator..${separator}escape_${tempDir.path.hashCode}.mp3';
     final escaped = File(escapedPath)
       ..writeAsBytesSync(List<int>.filled(32, 1));
     addTearDown(() => escaped.deleteSync());
@@ -1571,7 +1571,8 @@ void main() {
         platform: 'tx',
         songId: 'metadata-race',
         quality: '320k',
-      )..whenComplete(() => newerCompleted = true);
+      );
+      unawaited(newerHit.whenComplete(() => newerCompleted = true));
       await Future<void>.delayed(Duration.zero);
       expect(newerCompleted, isFalse);
       store.releaseBlockedWrite.complete();
@@ -2390,8 +2391,8 @@ void main() {
     await store.blockedWriteStarted.future;
     now = now.add(const Duration(minutes: 60));
     var purgeCompleted = false;
-    final purge = cache.purgeExpired()
-      ..whenComplete(() => purgeCompleted = true);
+    final purge = cache.purgeExpired();
+    unawaited(purge.whenComplete(() => purgeCompleted = true));
     await Future<void>.delayed(Duration.zero);
     expect(purgeCompleted, isFalse);
     store.releaseBlockedWrite.complete();
@@ -2428,8 +2429,8 @@ void main() {
       );
       await store.blockedWriteStarted.future;
       var purgeCompleted = false;
-      final purge = cache.purgeExpired()
-        ..whenComplete(() => purgeCompleted = true);
+      final purge = cache.purgeExpired();
+      unawaited(purge.whenComplete(() => purgeCompleted = true));
       await Future<void>.delayed(Duration.zero);
       expect(purgeCompleted, isFalse);
       store.releaseBlockedWrite.complete();

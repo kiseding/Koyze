@@ -176,7 +176,7 @@ void main() {
   test('fresh-link download resolves once when the first link succeeds',
       () async {
     var resolveCalls = 0;
-    final result = PlayUrlResult(
+    final result = const PlayUrlResult(
       url: 'https://media.example/one.mp3',
       requestedQuality: 'flac',
       actualQuality: '320k',
@@ -237,7 +237,7 @@ void main() {
       downloadWithFreshLinkRetry(
         resolve: () async {
           resolveCalls++;
-          return PlayUrlResult(
+          return const PlayUrlResult(
             url: 'https://media.example/one.mp3',
             requestedQuality: 'flac',
             actualQuality: '320k',

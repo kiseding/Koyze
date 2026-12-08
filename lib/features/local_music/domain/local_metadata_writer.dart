@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:flutter/services.dart';
@@ -45,7 +44,7 @@ Future<bool> writeScrapedMetadata(
         if (noTagMp3 && metadata is Mp3Metadata) {
           Id3v4Writer().write(temporary, metadata);
         } else {
-          writeMetadata(temporary, metadata);
+          replaceMetadata(temporary, metadata);
         }
         final bytes = await temporary.readAsBytes();
         final channel = const MethodChannel('koyze/android_file_access');
@@ -58,7 +57,7 @@ Future<bool> writeScrapedMetadata(
           if (noTagMp3 && metadata is Mp3Metadata) {
             Id3v4Writer().write(file, metadata);
           } else {
-            writeMetadata(file, metadata);
+            replaceMetadata(file, metadata);
           }
           verified = readMetadata(file, getImage: artwork != null);
         } else {
@@ -79,7 +78,7 @@ Future<bool> writeScrapedMetadata(
       Id3v4Writer().write(file, metadata);
       verified = readMetadata(file, getImage: artwork != null);
     } else {
-      writeMetadata(file, metadata);
+      replaceMetadata(file, metadata);
       verified = readMetadata(file, getImage: artwork != null);
     }
     // Verify the writer actually produced readable metadata. Some containers

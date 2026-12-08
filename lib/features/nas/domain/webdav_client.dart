@@ -20,7 +20,7 @@ class WebDavDirectory {
 }
 
 class WebDavNasClient extends NasClient {
-  WebDavNasClient({Dio? dio}) : super(dio: dio);
+  WebDavNasClient({super.dio});
 
   static const _propfindBody = '''<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:">

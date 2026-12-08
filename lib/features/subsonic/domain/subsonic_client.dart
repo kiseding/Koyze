@@ -20,7 +20,7 @@ class SubsonicApiException implements Exception {
 class SubsonicClient {
   SubsonicClient({
     Dio? dio,
-    String Function()? saltGenerator,
+    this._saltGenerator,
   })  : _dio = dio ??
             AppHttpClient.create(
               options: BaseOptions(
@@ -28,8 +28,7 @@ class SubsonicClient {
                 receiveTimeout: const Duration(seconds: 20),
               ),
             ),
-        _ownsDio = dio == null,
-        _saltGenerator = saltGenerator;
+        _ownsDio = dio == null;
 
   final Dio _dio;
   final bool _ownsDio;

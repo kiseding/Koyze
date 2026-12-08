@@ -42,7 +42,7 @@ class _Opener extends StatelessWidget {
           child: ElevatedButton(
             onPressed: () async {
               await captureCardExpandOrigin(anchor.currentContext!);
-              if (context.mounted) context.push(path);
+              if (context.mounted) unawaited(context.push(path));
             },
             child: Text(label),
           ),
@@ -104,7 +104,7 @@ void main() {
       await tester.runAsync(
         () => captureCardExpandOrigin(anchor.currentContext!),
       );
-      router.push(path);
+      unawaited(router.push(path));
       await tester.pump();
       await tester.pump();
       expect(

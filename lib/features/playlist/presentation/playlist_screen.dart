@@ -1423,7 +1423,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                                     padding: const EdgeInsets.all(12),
                                     child: Text(
                                       S.of(context).playlistImportNoPlatforms,
-                                      style: TextStyle(
+                                      style: const TextStyle(
                                         color: AppColors.error,
                                         fontSize: 12,
                                       ),

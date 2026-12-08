@@ -50,13 +50,13 @@ void main() {
         userAgent: 'QQMusic/1.0',
         hosts: ['gtimg.cn'],
         upgrades: [
-          PlatformApiArtworkRule(
+          const PlatformApiArtworkRule(
             pattern: 'R(?:300x300|500x500)',
             replace: 'R1000x1000',
           ),
         ],
         fallbacks: [
-          PlatformApiArtworkRule(
+          const PlatformApiArtworkRule(
             pattern: 'R(?:1000x1000|800x800)',
             replace: 'R500x500',
           ),
@@ -68,11 +68,11 @@ void main() {
         userAgent: 'Mozilla/5.0 (Macintosh) NeteaseMusic',
         hosts: ['126.net'],
         upgrades: [
-          PlatformApiArtworkRule(pattern: r'(\?.*)?$', replace: '?param=1000y1000'),
+          const PlatformApiArtworkRule(pattern: r'(\?.*)?$', replace: '?param=1000y1000'),
         ],
         fallbacks: [
-          PlatformApiArtworkRule(pattern: r'(\?.*)?$', replace: '?param=500y500'),
-          PlatformApiArtworkRule(pattern: r'\?.*$', replace: ''),
+          const PlatformApiArtworkRule(pattern: r'(\?.*)?$', replace: '?param=500y500'),
+          const PlatformApiArtworkRule(pattern: r'\?.*$', replace: ''),
         ],
       ),
       platform(
@@ -80,10 +80,10 @@ void main() {
         referer: 'https://www.kuwo.cn/',
         userAgent: 'Mozilla/5.0 (Linux) KuwoMusic',
         hosts: ['kuwo.cn'],
-        upgrades: [PlatformApiArtworkRule(pattern: '/120/', replace: '/500/')],
+        upgrades: [const PlatformApiArtworkRule(pattern: '/120/', replace: '/500/')],
         fallbacks: [
-          PlatformApiArtworkRule(pattern: '/500/', replace: '/300/'),
-          PlatformApiArtworkRule(pattern: '/500/', replace: '/120/'),
+          const PlatformApiArtworkRule(pattern: '/500/', replace: '/300/'),
+          const PlatformApiArtworkRule(pattern: '/500/', replace: '/120/'),
         ],
       ),
     ]);
@@ -267,7 +267,7 @@ void main() {
       qqUrl,
       loader: ArtworkBytesLoader(createClient: FakeArtworkClient.new),
     );
-    final b = ArtworkNetworkImage(qqUrl);
+    final b = const ArtworkNetworkImage(qqUrl);
     expect(a, b);
     expect(a.hashCode, b.hashCode);
   });
@@ -362,8 +362,8 @@ class _FakeHttpClientResponse extends Stream<List<int>>
   _FakeHttpClientResponse({
     required this.statusCode,
     required this.contentLength,
-    required List<List<int>> chunks,
-  }) : _chunks = chunks;
+    required this._chunks,
+  });
 
   @override
   final int statusCode;

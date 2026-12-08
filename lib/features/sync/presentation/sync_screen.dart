@@ -471,7 +471,7 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
         leading: const Icon(Icons.logout, color: AppColors.error),
         title: Text(
           S.of(context).logOut,
-          style: TextStyle(color: AppColors.error),
+          style: const TextStyle(color: AppColors.error),
         ),
         subtitle: Text(
           S.of(context).logOutHint,

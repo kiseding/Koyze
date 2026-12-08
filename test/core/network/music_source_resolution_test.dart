@@ -14,6 +14,7 @@ import 'package:koyze/features/player/domain/music_item.dart';
 class _FakeCustomSourceService extends CustomSourceService {
   _FakeCustomSourceService(this.sources);
 
+  @override
   final List<CustomSource> sources;
 
   @override

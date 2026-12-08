@@ -568,8 +568,9 @@ final class SyncPhase1Service {
       throw StateError('同步目标尚未初始化');
     }
     final rawPlaylists = snapshot['playlists'];
-    if (rawPlaylists is! List)
+    if (rawPlaylists is! List) {
       throw const FormatException('sync snapshot playlists invalid');
+    }
     final playlists = <Playlist>[];
     for (final raw in rawPlaylists) {
       if (raw is! Map) continue;
@@ -679,12 +680,13 @@ final class SyncPhase1Service {
     final all = <Map<String, dynamic>>[];
     while (true) {
       final result = await pull();
-      if (result['events'] is List)
+      if (result['events'] is List) {
         all.addAll(
           (result['events'] as List).whereType<Map>().map(
             Map<String, dynamic>.from,
           ),
         );
+      }
       if (result['hasMore'] != true) return all;
     }
   }
@@ -867,8 +869,9 @@ final class SyncPhase1Service {
         if (service == null) return;
         final playlistId = data['playlistId']?.toString() ?? '';
         final songId = data['songId']?.toString() ?? '';
-        if (playlistId.isNotEmpty)
+        if (playlistId.isNotEmpty) {
           await service.removeSongFromPlaylist(playlistId, songId);
+        }
       case 'playlist_item.move':
         if (service == null) return;
         final playlistId = data['playlistId']?.toString() ?? '';
@@ -879,12 +882,13 @@ final class SyncPhase1Service {
           final old = playlist.songs.indexWhere(
             (song) => song.identityKey == songId,
           );
-          if (old >= 0)
+          if (old >= 0) {
             await service.sortSongsInPlaylist(
               playlistId,
               oldIndex: old,
               newIndex: target,
             );
+          }
         }
       case 'rating.set':
         final rating = (data['rating'] as num?)?.toInt();

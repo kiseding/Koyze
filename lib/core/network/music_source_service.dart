@@ -67,21 +67,16 @@ class MusicSourceService {
   MusicSourceService(
     this._customSourceService, {
     this.sourceCheckPolicy,
-    bool Function()? hasEnabledCustomSources,
-    List<String> Function()? enabledCustomSourceIds,
-    QualityResolver? customQualityResolver,
-    CustomSourceQualityResolver? customSourceQualityResolver,
+    this._hasEnabledCustomSources,
+    this._enabledCustomSourceIds,
+    this._customQualityResolver,
+    this._customSourceQualityResolver,
     PlatformManager? platformManager,
-    SubsonicService? subsonicService,
+    this._subsonicService,
     Map<NasKind, NasService>? nasServices,
     this.playUrlResolutionTimeout = const Duration(seconds: 30),
     this.lyricSourceTimeout = const Duration(seconds: 18),
-  }) : _hasEnabledCustomSources = hasEnabledCustomSources,
-       _enabledCustomSourceIds = enabledCustomSourceIds,
-       _customQualityResolver = customQualityResolver,
-       _customSourceQualityResolver = customSourceQualityResolver,
-       _platforms = platformManager ?? PlatformManager(),
-       _subsonicService = subsonicService,
+  }) : _platforms = platformManager ?? PlatformManager(),
        _nasServices = nasServices ?? const {};
 
   PlatformManager get platformManager => _platforms;

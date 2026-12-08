@@ -43,7 +43,7 @@ void main() {
     });
 
     test('peaking boost peaks at its own centre frequency', () {
-      final filter = AutoEqFilter(
+      final filter = const AutoEqFilter(
         type: 'PK',
         frequencyHz: 1000,
         gainDb: 6,

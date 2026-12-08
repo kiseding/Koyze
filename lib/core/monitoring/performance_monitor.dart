@@ -8,6 +8,8 @@
 /// - Memory usage
 /// - Frame rendering performance
 /// - Network request timing
+library;
+
 
 import 'dart:async';
 import 'dart:io';

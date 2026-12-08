@@ -58,7 +58,7 @@ void main() {
 
     test('should measure asynchronous operation', () async {
       int result = await monitor.measureAsync('async_op', () async {
-        await Future.delayed(Duration(milliseconds: 10));
+        await Future.delayed(const Duration(milliseconds: 10));
         return 42;
       });
 
@@ -171,7 +171,7 @@ void main() {
     test('should track elapsed time', () async {
       final trace = PerformanceTrace('test_trace');
       
-      await Future.delayed(Duration(milliseconds: 50));
+      await Future.delayed(const Duration(milliseconds: 50));
       
       expect(trace.elapsedMs, greaterThanOrEqualTo(40));
     });

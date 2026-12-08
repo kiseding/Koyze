@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/motion/transition_snapshot.dart';
@@ -13,7 +15,7 @@ void main() {
       final deferred = TransitionStart.of(controller);
 
       TransitionStart.hold();
-      controller.forward();
+      unawaited(controller.forward());
       await tester.pump();
       // 模拟首帧很重：动画已经走了 120ms，但页面还没画出来。
       TransitionStart.hold();
@@ -35,7 +37,7 @@ void main() {
       final deferred = TransitionStart.of(controller);
 
       TransitionStart.hold();
-      controller.forward();
+      unawaited(controller.forward());
       await tester.pump();
       TransitionStart.hold();
       await tester.pump(const Duration(milliseconds: 120));
@@ -76,7 +78,7 @@ void main() {
       final deferred = TransitionStart.of(controller);
 
       TransitionStart.hold();
-      controller.reverse();
+      unawaited(controller.reverse());
       await tester.pump();
       expect(deferred.value, controller.value, reason: '反向不该被推迟，否则松手瞬间会跳');
       await tester.pump(const Duration(milliseconds: 100));
@@ -105,10 +107,10 @@ void main() {
         ),
       );
 
-      controller.forward();
+      unawaited(controller.forward());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
-      controller.reverse();
+      unawaited(controller.reverse());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
@@ -142,7 +144,7 @@ void main() {
       );
       expect(find.byType(SnapshotWidget), findsOneWidget);
 
-      controller.forward();
+      unawaited(controller.forward());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
       expect(tester.takeException(), isNull, reason: '截图不该在真机/测试环境抛异常');

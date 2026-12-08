@@ -12,20 +12,14 @@ import 'desktop_lyric_window_channel.dart';
 
 final class DesktopLyricWindowController {
   DesktopLyricWindowController({
-    required DesktopLyricWindowChannel channel,
-    required StorageLoader storage,
-    required Lyrics Function() lyrics,
-    required Duration Function() position,
-    required Future<void> Function(bool enabled) onEnabledChanged,
-    required Future<void> Function(int fontSize) onFontSizeChanged,
-    Duration refreshInterval = const Duration(milliseconds: 200),
-  }) : _channel = channel,
-       _storage = storage,
-       _lyrics = lyrics,
-       _position = position,
-       _onEnabledChanged = onEnabledChanged,
-       _onFontSizeChanged = onFontSizeChanged,
-       _refreshInterval = refreshInterval;
+    required this._channel,
+    required this._storage,
+    required this._lyrics,
+    required this._position,
+    required this._onEnabledChanged,
+    required this._onFontSizeChanged,
+    this._refreshInterval = const Duration(milliseconds: 200),
+  });
 
   static const String _xKey = 'desktop_lyric_x';
   static const String _yKey = 'desktop_lyric_y';

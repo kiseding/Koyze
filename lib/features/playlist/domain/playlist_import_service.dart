@@ -21,8 +21,7 @@ class ImportedPlaylist {
 /// 平台 JSON 声明。这里不保留任何平台特判，也不接收 Cookie 或账号凭据，
 /// 因此链接导入只能访问平台脚本公开声明的能力。
 class PlaylistImportService {
-  PlaylistImportService({required PlatformManager platforms})
-    : _platforms = platforms;
+  PlaylistImportService({required this._platforms});
 
   final PlatformManager _platforms;
 

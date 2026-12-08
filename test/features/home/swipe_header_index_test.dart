@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/features/home/presentation/main_scaffold.dart';
@@ -71,7 +73,7 @@ void main() {
     );
     await tester.pump();
 
-    key.currentState!.select(2);
+    unawaited(key.currentState!.select(2));
     await tester.pump();
 
     expect(rootHeaderBranchIndex.value, 2);

@@ -10,6 +10,8 @@
 /// - Focus management
 /// - Contrast ratio checking
 /// - Text scaling support
+library;
+
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -23,7 +25,7 @@ class A11yHelper {
 
   /// Announce message to screen reader
   static void announce(BuildContext context, String message) {
-    SemanticsService.announce(message, TextDirection.ltr);
+    SemanticsService.sendAnnouncement(View.of(context), message, TextDirection.ltr);
   }
 
   /// Check color contrast ratio (WCAG AA requires 4.5:1 for normal text)
@@ -38,18 +40,19 @@ class A11yHelper {
   }
 
   /// Check if contrast meets WCAG AA standard (4.5:1)
-  static bool meetsWCAG_AA(Color foreground, Color background) {
+  static bool meetsWcagAa(Color foreground, Color background) {
     return calculateContrastRatio(foreground, background) >= 4.5;
   }
 
   /// Check if contrast meets WCAG AAA standard (7:1)
-  static bool meetsWCAG_AAA(Color foreground, Color background) {
+  static bool meetsWcagAaa(Color foreground, Color background) {
     return calculateContrastRatio(foreground, background) >= 7.0;
   }
 
   /// Get accessible text size based on user preferences
   static double getAccessibleTextSize(BuildContext context, double baseSize) {
-    final textScaleFactor = MediaQuery.of(context).textScaleFactor;
+    // scale(1.0) 返回线性缩放因子，语义与旧的 textScaleFactor 一致。
+    final textScaleFactor = MediaQuery.textScalerOf(context).scale(1.0);
     return baseSize * textScaleFactor.clamp(1.0, 2.0); // Max 2x scaling
   }
 }
@@ -62,12 +65,12 @@ class AccessibleButton extends StatelessWidget {
   final String? tooltip;
 
   const AccessibleButton({
-    Key? key,
+    super.key,
     required this.child,
     required this.semanticLabel,
     this.onPressed,
     this.tooltip,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -102,12 +105,12 @@ class AccessibleIconButton extends StatelessWidget {
   final String? tooltip;
 
   const AccessibleIconButton({
-    Key? key,
+    super.key,
     required this.icon,
     required this.semanticLabel,
     this.onPressed,
     this.tooltip,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -140,10 +143,10 @@ class KeyboardNavigationScope extends StatefulWidget {
   final List<FocusNode>? focusNodes;
 
   const KeyboardNavigationScope({
-    Key? key,
+    super.key,
     required this.child,
     this.focusNodes,
-  }) : super(key: key);
+  });
 
   @override
   State<KeyboardNavigationScope> createState() => _KeyboardNavigationScopeState();
@@ -179,7 +182,7 @@ class AccessibleTextField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
 
   const AccessibleTextField({
-    Key? key,
+    super.key,
     this.controller,
     required this.labelText,
     required this.semanticLabel,
@@ -188,7 +191,7 @@ class AccessibleTextField extends StatelessWidget {
     this.obscureText = false,
     this.keyboardType,
     this.onChanged,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -216,10 +219,10 @@ class ScreenReaderAnnouncement extends StatefulWidget {
   final Widget child;
 
   const ScreenReaderAnnouncement({
-    Key? key,
+    super.key,
     required this.message,
     required this.child,
-  }) : super(key: key);
+  });
 
   @override
   State<ScreenReaderAnnouncement> createState() => _ScreenReaderAnnouncementState();
@@ -247,11 +250,11 @@ class LiveRegion extends StatelessWidget {
   final bool assertive;
 
   const LiveRegion({
-    Key? key,
+    super.key,
     required this.child,
     this.liveRegionLabel,
     this.assertive = false,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -272,13 +275,13 @@ class AccessibleMusicPlayerControls extends StatelessWidget {
   final String currentSongTitle;
 
   const AccessibleMusicPlayerControls({
-    Key? key,
+    super.key,
     required this.isPlaying,
     required this.onPlayPause,
     required this.onNext,
     required this.onPrevious,
     required this.currentSongTitle,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -294,14 +297,14 @@ class AccessibleMusicPlayerControls extends StatelessWidget {
             tooltip: '播放上一曲',
             onPressed: onPrevious,
           ),
-          SizedBox(width: 16),
+          const SizedBox(width: 16),
           AccessibleIconButton(
             icon: isPlaying ? Icons.pause : Icons.play_arrow,
             semanticLabel: isPlaying ? '暂停' : '播放',
             tooltip: isPlaying ? '暂停播放' : '开始播放',
             onPressed: onPlayPause,
           ),
-          SizedBox(width: 16),
+          const SizedBox(width: 16),
           AccessibleIconButton(
             icon: Icons.skip_next,
             semanticLabel: '下一曲',
@@ -324,14 +327,14 @@ class AccessibleListItem extends StatelessWidget {
   final String semanticLabel;
 
   const AccessibleListItem({
-    Key? key,
+    super.key,
     required this.title,
     required this.semanticLabel,
     this.subtitle,
     this.leading,
     this.trailing,
     this.onTap,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -353,7 +356,7 @@ class AccessibleListItem extends StatelessWidget {
 class FocusTrap extends StatefulWidget {
   final Widget child;
 
-  const FocusTrap({Key? key, required this.child}) : super(key: key);
+  const FocusTrap({super.key, required this.child});
 
   @override
   State<FocusTrap> createState() => _FocusTrapState();
@@ -392,18 +395,18 @@ class ContrastChecker extends StatelessWidget {
   final Widget child;
 
   const ContrastChecker({
-    Key? key,
+    super.key,
     required this.foreground,
     required this.background,
     required this.child,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
     assert(() {
       final ratio = A11yHelper.calculateContrastRatio(foreground, background);
-      final meetsAA = A11yHelper.meetsWCAG_AA(foreground, background);
-      final meetsAAA = A11yHelper.meetsWCAG_AAA(foreground, background);
+      final meetsAA = A11yHelper.meetsWcagAa(foreground, background);
+      final meetsAAA = A11yHelper.meetsWcagAaa(foreground, background);
       
       debugPrint(
         '🎨 Contrast ratio: ${ratio.toStringAsFixed(2)}:1 '

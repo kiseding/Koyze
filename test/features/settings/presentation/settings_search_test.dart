@@ -112,13 +112,13 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpWidget(
-      MaterialApp(
+      const MaterialApp(
         home: Scaffold(
           resizeToAvoidBottomInset: true,
           body: RootShellLayout(
             usesSideNavigation: false,
             obscuredBottom: 96,
-            child: const SettingsSearchLayer(
+            child: SettingsSearchLayer(
               sections: [
                 SettingsSectionSpec(
                   title: 'Playback',

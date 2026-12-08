@@ -261,7 +261,7 @@ void main() {
       resumeAfter: false,
     );
     var firstFinished = false;
-    firstFinish.whenComplete(() => firstFinished = true);
+    unawaited(firstFinish.whenComplete(() => firstFinished = true));
     await pumpEventQueue();
 
     expect(firstFinished, isTrue);

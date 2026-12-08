@@ -79,8 +79,8 @@ void main() {
 
   test('growth loop is reported separately and does not block', () {
     const growth =
-        "for(let i=0,n=items.length;i<n;i++){items.push(1);n=items.length;}"
-        "lx.send(lx.EVENT_NAMES.inited,{status:true,sources:{}});";
+        'for(let i=0,n=items.length;i<n;i++){items.push(1);n=items.length;}'
+        'lx.send(lx.EVENT_NAMES.inited,{status:true,sources:{}});';
     expect(hasSynchronousGrowthLoop(growth), isTrue);
     expect(hasUnsafeSynchronousLoop(growth), isFalse);
   });
@@ -109,8 +109,8 @@ function isBuffer(obj) {
     expect(isCustomSourceExecutionSupported, isTrue);
     expect(
       hasUnsafeSynchronousLoop(
-        "lx.on(lx.EVENT_NAMES.request, async () => null); "
-        "lx.send(lx.EVENT_NAMES.inited, { status: true, sources: {} });",
+        'lx.on(lx.EVENT_NAMES.request, async () => null); '
+        'lx.send(lx.EVENT_NAMES.inited, { status: true, sources: {} });',
       ),
       isFalse,
     );

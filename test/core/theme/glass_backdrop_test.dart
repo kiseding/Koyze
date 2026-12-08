@@ -68,8 +68,8 @@ void main() {
         _host(
           BackdropGroup(
             backdropKey: groupKey,
-            child: Column(
-              children: const [
+            child: const Column(
+              children: [
                 GlassBackdrop(
                   sigma: 8,
                   allowBlur: true,

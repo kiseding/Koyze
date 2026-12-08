@@ -167,10 +167,10 @@ void main() {
 
       await tester.pumpWidget(
         _host(
-          Scaffold(
+          const Scaffold(
             extendBodyBehindAppBar: true,
-            appBar: const KoyzePageAppBar(title: 'Title'),
-            body: const SizedBox.expand(),
+            appBar: KoyzePageAppBar(title: 'Title'),
+            body: SizedBox.expand(),
           ),
         ),
       );

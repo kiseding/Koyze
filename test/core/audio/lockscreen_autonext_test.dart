@@ -245,7 +245,7 @@ void main() {
     () async {
       final resolverStarted = Completer<void>();
       final releaseResolver = Completer<void>();
-      final next = MediaItem(id: 'B', title: 'B');
+      final next = const MediaItem(id: 'B', title: 'B');
       handler.urlResolver = (id, [extras]) async {
         if (id == 'B') {
           resolverStarted.complete();
