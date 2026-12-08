@@ -33,11 +33,6 @@ on:
         type: choice
         options: [debug, release]
         default: release
-      playback_engine:
-        description: '默认使用 libmpv；选 mpv 为验证包文件名添加 -mpv 后缀'
-        type: choice
-        options: ['', mpv]
-        default: ''
   push:
     branches: [main]
     paths:
@@ -89,7 +84,6 @@ jobs:
       # 必须用 tag 而不是分支：引擎工件只在这个 commit 上是完整的。
       FLUTTER_OHOS_REF: 3.44.9+ohos-0.0.1-canary1
       HAP_BUILD_MODE: ${{ inputs.mode || 'release' }}
-      PLAYBACK_ENGINE_INPUT: ${{ inputs.playback_engine || '' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -281,9 +275,6 @@ jobs:
           # release 在 Windows 上还要绕开图标 tree-shaker：patched_sdk 与 dart-sdk
           # 的 SDK hash 不匹配，否则报 "Invalid SDK hash"
           [ "$mode" = "release" ] && extra="$extra --no-tree-shake-icons"
-          # 正式包和验证包都使用 libmpv，不回退到 just_audio。
-          engine="${PLAYBACK_ENGINE_INPUT:-}"
-          [ -n "$engine" ] && extra="$extra --dart-define=KOYZE_PLAYBACK_ENGINE=$engine"
           version="$(awk '/^version:/{print $2; exit}' pubspec.yaml)"
           version="${version%%+*}"
           test -n "$version"
@@ -324,10 +315,7 @@ jobs:
               printf '%s\n' "${haps[@]}"
               exit 1
             fi
-            # 验证包带 -mpv 后缀，避免和正式产物同名混淆。
-            suffix=""
-            [ -n "${PLAYBACK_ENGINE_INPUT:-}" ] && suffix="-${PLAYBACK_ENGINE_INPUT}"
-            dst="$out/Koyze-${version}-ohos-$arch$suffix-unsigned.hap"
+            dst="$out/Koyze-${version}-ohos-$arch-unsigned.hap"
             cp "${haps[0]}" "$dst"
             echo "ohos-$arch HAP："
             ls -lh "$dst"

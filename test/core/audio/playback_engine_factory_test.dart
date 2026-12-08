@@ -14,37 +14,21 @@ String _codeOnly(String path) => File(path)
     .join('\n');
 
 void main() {
-  group('parsePlaybackEngineOverride', () {
-    test('recognises mpv', () {
-      expect(parsePlaybackEngineOverride('mpv'), PlaybackEngineKind.mpv);
-      // 构建脚本里多打一个空格很常见，不该因此退回默认引擎。
-      expect(parsePlaybackEngineOverride(' MPV '), PlaybackEngineKind.mpv);
-    });
+  test('没有可切换的引擎类型或编译期开关', () {
+    // 播放引擎只有 mpv：均衡器 / 交叉馈送 / 限幅 / 频谱全部挂在 mpv 上，
+    // 静默回退只会得到半个播放器。旧的 KOYZE_PLAYBACK_ENGINE 开关已删除，
+    // 别再让构建脚本或工厂重新长出第二条路径。
+    final factory = _codeOnly('lib/core/audio/playback_engine_factory.dart');
+    expect(factory, isNot(contains('PlaybackEngineKind')));
+    expect(factory, isNot(contains('hostPlaybackEngineKind')));
+    expect(factory, isNot(contains('parsePlaybackEngineOverride')));
+    expect(factory, isNot(contains('KOYZE_PLAYBACK_ENGINE')));
 
-    test('recognises just_audio in both spellings', () {
-      for (final raw in ['just_audio', 'JustAudio', 'justaudio', 'JUST_AUDIO']) {
-        expect(
-          parsePlaybackEngineOverride(raw),
-          PlaybackEngineKind.justAudio,
-          reason: '"$raw"',
-        );
-      }
-    });
-
-    test('returns null for empty or unknown values', () {
-      // 拼错的 --dart-define 既不该让应用起不来，也不该悄悄切到另一个引擎。
-      for (final raw in ['', '   ', 'vlc', 'mpv2', 'libmpv']) {
-        expect(parsePlaybackEngineOverride(raw), isNull, reason: '"$raw"');
-      }
-    });
-  });
-
-  test('mpv 是默认引擎', () {
-    // 默认值已从 just_audio 切到 mpv。切之前做过的验证：鸿蒙模拟器
-    // （x86_64 / API 26）上装 debug HAP，日志确认 libmpv 自检返回
-    // `mpv v0.41.0-dev`，随后歌曲进度从 00:52 走到 01:19、歌词同步滚动，
-    // 说明 dlopen 与 ao_ohaudio 都真的在工作。
-    expect(hostPlaybackEngineKind(), PlaybackEngineKind.mpv);
+    final workflow = File(
+      '.github/workflows/build-harmonyos-online.yml',
+    ).readAsStringSync();
+    expect(workflow, isNot(contains('KOYZE_PLAYBACK_ENGINE')));
+    expect(workflow, isNot(contains('playback_engine')));
   });
 
   test('鸿蒙按 soname 找库，不写绝对路径', () {
@@ -85,19 +69,20 @@ void main() {
     expect(code, isNot(contains('Future<PlaybackEngine?>')));
     expect(code, contains("getRawProperty('mpv-version')"));
     expect(code, contains('await player.dispose()'));
-    // 均衡器 / 限幅 / 频谱全挂在 mpv 上，静默退回 just_audio 会让它们集体失效。
+    // 均衡器 / 限幅 / 频谱全挂在 mpv 上，静默退回其它引擎会让它们集体失效。
     expect(code, contains('throw PlaybackEngineUnavailable'));
   });
 
-  test('main 直接 await 引擎，不再按 kind 分支', () {
-    final code = _codeOnly('lib/main.dart');
+  test('启动路径直接 await 引擎，没有引擎选型分支', () {
+    // 引擎装配从 main.dart 拆到了 startup_audio_stack.dart。
+    final code = _codeOnly('lib/startup_audio_stack.dart');
     expect(code, contains('await createMpvPlaybackEngine()'));
     expect(code, contains('engine: engine'));
     // 旧实现是「工厂返回 null 就继续走 just_audio」；那条路已经去掉了。
     expect(code, isNot(contains('失败返回 null')));
-    // 也别留下 `hostPlaybackEngineKind() == ... ? ... : null` 这种
-    // 「引擎可能不存在」的三元分支——引擎只有一个来源。
-    expect(code, isNot(contains('hostPlaybackEngineKind() ==')));
+    // 也没有编译期引擎开关或按 kind 取引擎的分支。
+    expect(code, isNot(contains('PlaybackEngineKind')));
+    expect(code, isNot(contains('KOYZE_PLAYBACK_ENGINE')));
   });
 
   test('生产代码只通过 engine 访问播放器', () {

@@ -80,7 +80,7 @@ class EngineAudioSource {
 
   /// 引擎私有的音源对象，目前是 `just_audio` 的 `AudioSource`。
   ///
-  /// `just_audio` 适配器直接转发它，从而保证现网行为与重构前逐字节相同；
+  /// `just_audio` 适配器直接转发它，从而保证适配层行为与重构前一致；
   /// mpv 适配器忽略它，只用上面的通用字段。
   final Object? nativeSource;
 

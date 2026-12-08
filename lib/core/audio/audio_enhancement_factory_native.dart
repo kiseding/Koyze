@@ -5,9 +5,9 @@ import 'playback_engine.dart';
 
 /// 原生侧的工厂。
 ///
-/// 只有引擎真的是 mpv 时才有 `af` 链可写；just_audio 回退路径上这些
-/// 增强项全部不可用（它没有等价的音效通道），返回空实现让界面把开关
-/// 置灰，而不是让用户拨了没反应。
+/// 只有引擎真的是 mpv 时才有 `af` 链可写；just_audio 适配层没有等价的
+/// 音效通道，这些增强项全部不可用，返回空实现让界面把开关置灰，而不是
+/// 让用户拨了没反应。
 AudioEnhancementSink buildAudioEnhancementSink(PlaybackEngine? engine) {
   if (engine is MpvEngine) return MpvAudioEnhancementSink(engine);
   return const NoopAudioEnhancementSink();

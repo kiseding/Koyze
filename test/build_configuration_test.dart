@@ -392,8 +392,8 @@ void main() {
 
     // `ohos/entry/libs` 是构建输出目录，切换架构前会被整个删掉。预编译的
     // libmpv 放在 third_party 下，必须在删完之后、构建之前重新铺回去——
-    // 漏了这一步 HAP 里就没有 libmpv.so，而且**不会有任何报错**，只是
-    // 播放引擎静默退回 just_audio。
+    // 漏了这一步 HAP 里就没有 libmpv.so；现在播放引擎只有 mpv 一条路，
+    // 应用会停在启动失败页，而不是静默退回另一个引擎。
     final wipe = workflow.indexOf(
       'rm -rf build/ohos ohos/entry/build ohos/entry/libs',
     );
@@ -721,10 +721,11 @@ void main() {
       File('lib/l10n/app_zh.arb').readAsStringSync(),
       contains('注入tag（实验性）'),
     );
-    final main = File('lib/main.dart').readAsStringSync();
-    expect(main, contains('Permission.notification.request()'));
-    expect(main, contains('androidStopForegroundOnPause: false'));
-    expect(main, contains('androidNotificationOngoing: false'));
+    // 启动音频装配拆到了 startup_audio_stack.dart。
+    final audioStack = File('lib/startup_audio_stack.dart').readAsStringSync();
+    expect(audioStack, contains('Permission.notification.request()'));
+    expect(audioStack, contains('androidStopForegroundOnPause: false'));
+    expect(audioStack, contains('androidNotificationOngoing: false'));
     final iosInfo = File('ios/Runner/Info.plist').readAsStringSync();
     expect(iosInfo, contains('<key>UIBackgroundModes</key>'));
     expect(iosInfo, contains('<string>audio</string>'));
@@ -1006,10 +1007,10 @@ void main() {
 
   test('build workflows gate a release tag on the pubspec version', () {
     final guard = RegExp(
-      r"name: Verify release tag matches pubspec version\n"
+      r'name: Verify release tag matches pubspec version\n'
       r"\s+if: startsWith\(github\.ref, 'refs/tags/v'\)\n"
-      r"\s+shell: bash\n"
-      r"\s+run: \|",
+      r'\s+shell: bash\n'
+      r'\s+run: \|',
     );
     for (final platform in ['android', 'ios', 'linux', 'macos', 'windows']) {
       // Windows CI checks out the workflow as CRLF; normalize before matching.

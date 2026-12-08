@@ -4,7 +4,8 @@
 
 > 状态：**双架构 HAP 已在 x86_64 模拟器完成安装、启动与自定义音源启用验证**。
 > `ohos/` 目录基于 Flutter 3.44.9-ohos，目标 SDK 为 API 26（HarmonyOS 7.0）。
-> 音频链路使用现有鸿蒙移植方案（见第 4 节），运行时仍需持续进行真机回归。
+> 播放引擎使用随 HAP 内置的 libmpv，其余音频依赖沿用现有鸿蒙移植方案
+> （见第 4 节），运行时仍需持续进行真机回归。
 
 ## 1. 版本矩阵
 
@@ -178,6 +179,10 @@ AArch64 与 x86_64。
 `just_audio` / `audio_service` / `audio_session` 在 pub 上的官方包都没有
 ohos 实现。社区 TPC 仓库提供完整移植；`just_audio` 已 vendor 到
 `third_party/just_audio`，并通过本地依赖覆盖，便于维护 AVPlayer 专项修复。
+
+> 实际播放已改用 libmpv（`mpv_audio_kit`，见 `playback_engine_factory.dart`）；
+> 这里的 `just_audio` 覆盖只用于让仍引用其类型的代码可编译、并支撑既有测试，
+> 不再承担生产播放。
 
 ```yaml
 dependencies:

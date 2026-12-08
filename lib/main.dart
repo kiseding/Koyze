@@ -1,17 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:audio_service/audio_service.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:koyze/app.dart';
-import 'package:koyze/core/audio/audio_handler.dart';
-import 'package:koyze/core/audio/audio_runtime.dart';
-import 'package:koyze/core/audio/audio_session_config.dart';
-import 'package:koyze/core/audio/playback_cache_service.dart';
-import 'package:koyze/core/audio/playback_engine_factory.dart';
 import 'package:koyze/core/logging/app_log.dart';
-import 'package:koyze/core/logging/ohos_hilog.dart';
 import 'package:koyze/core/monitoring/monitoring_service.dart';
 import 'package:koyze/core/performance/low_memory.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
@@ -28,28 +20,24 @@ import 'package:koyze/features/custom_source/presentation/custom_source_provider
 import 'package:koyze/features/local_music/presentation/local_music_provider.dart';
 import 'package:koyze/features/local_music/domain/android_directory_access.dart';
 import 'package:koyze/features/local_music/domain/security_scoped_directory.dart';
-import 'package:koyze/features/search/presentation/search_provider.dart';
 import 'package:koyze/features/playlist/presentation/playlist_provider.dart';
 import 'package:koyze/features/download/domain/download_task.dart';
 import 'package:koyze/features/download/presentation/download_provider.dart';
-import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/settings/presentation/settings_provider.dart';
 import 'package:koyze/features/player/presentation/player_provider.dart';
-import 'package:koyze/features/player/presentation/precache_provider.dart';
 import 'package:koyze/features/player/presentation/lock_screen_sync.dart';
 import 'package:koyze/features/lyric/presentation/lyric_provider.dart';
-import 'package:audio_session/audio_session.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:dio/dio.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:koyze/features/playlist/data/file_playlist_repository.dart';
 import 'package:koyze/features/sync/data/sync_identity_store.dart';
 import 'package:koyze/router/app_router.dart';
+import 'package:koyze/startup_audio_stack.dart';
 import 'package:koyze/startup_lifecycle.dart';
+import 'package:koyze/startup_playback_pipeline.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -187,189 +175,28 @@ Future<void> _bootstrapUnsafe(
           );
         }
 
-        final session = await AudioSession.instance;
-        await session.configure(musicAudioSessionConfiguration());
-        AppLog.instance.record('audio.session', 'audio session configured');
-        // 引擎只有 mpv 一条路：均衡器 / 交叉馈送 / 限幅 / 实时频谱全挂在
-        // mpv 的滤镜链与 FFT 管线上，退回 just_audio 等于让它们集体失效，
-        // 用户看到的只是「均衡器不可用」。libmpv 起不来就直接抛，由
-        // `_bootstrap` 落到启动失败页并给出具体原因；不再静默降级。
-        final engine = await createMpvPlaybackEngine();
-        // 引擎选型只记一行：鸿蒙上出问题时要第一眼看出走的是 mpv 还是
-        // just_audio，而 AppLog 只在诊断面板打开时收集，这里额外进 hilog。
-        ohosLog('KoyzeMpv', 'playback engine = ${engine.runtimeType}');
-        final lxHandler = LxAudioHandler(
-          engine: engine,
-          beginAutoNextBackgroundTask: Platform.isIOS
-              ? () async {
-                  const channel = MethodChannel(
-                    'koyze/auto_next_background_task',
-                  );
-                  final token = await channel.invokeMethod<String>('begin');
-                  if (token == null) return null;
-                  return () => channel.invokeMethod<void>('end', token);
-                }
-              : null,
-          prepareForPlayback: () async {
-            AppLog.instance.record(
-              'audio.session',
-              'audio session activation requested',
-            );
-            final activated = await session.setActive(true);
-            AppLog.instance.record(
-              'audio.session',
-              'audio session activation result=$activated',
-              level: activated ? AppLogLevel.info : AppLogLevel.warning,
-            );
-            if (!activated) {
-              throw StateError('Audio session activation was denied');
-            }
-          },
+        // 播放栈装配：音频会话、mpv 引擎、AudioService、中断与输出
+        // 路由接线（细节见 startup_audio_stack.dart）。
+        final stack = await configurePlaybackStack(
+          disposals: disposals,
+          persistedAudioQuality: persistedAudioQuality,
         );
-        lxHandler.preferredQuality = audioQualityToken(persistedAudioQuality);
-        final runtime = await initializeOwnedAudioRuntime(
-          registerDisposal: disposals.register,
-          disposeHandler: lxHandler.dispose,
-          initialize: (_) async {},
-        );
-        audioHandler = await AudioService.init(
-          builder: () => lxHandler,
-          config: const AudioServiceConfig(
-            androidNotificationChannelId: 'com.koyze.app.audio',
-            androidNotificationChannelName: 'Koyze Playback',
-            androidNotificationOngoing: false,
-            androidStopForegroundOnPause: false,
-            androidNotificationIcon: 'mipmap/ic_launcher',
-            fastForwardInterval: Duration(seconds: 10),
-            rewindInterval: Duration(seconds: 10),
-          ),
-        );
-        AppLog.instance.record('audio.service', 'audio service initialized');
-        // Android 13+ 需动态申请通知权限，否则后台播放通知/媒体控制不可见。
-        // 放到 AudioService.init 之后，静默异步请求，不阻塞启动（iOS 无需此权限）。
-        if (Platform.isAndroid) {
-          unawaited(_requestNotificationPermission());
-        }
-        AudioProcessingState? previousProcessingState;
-        bool? previousPlaying;
-        int? previousQueueIndex;
-        final playbackStateSubscription = lxHandler.playbackState.listen((
-          state,
-        ) {
-          if (state.processingState == previousProcessingState &&
-              state.playing == previousPlaying &&
-              state.queueIndex == previousQueueIndex) {
-            return;
-          }
-          previousProcessingState = state.processingState;
-          previousPlaying = state.playing;
-          previousQueueIndex = state.queueIndex;
-          AppLog.instance.record(
-            'audio.state',
-            'processing=${state.processingState.name} playing=${state.playing} '
-                'queueIndex=${state.queueIndex}',
-            level:
-                state.processingState == AudioProcessingState.idle &&
-                    state.playing
-                ? AppLogLevel.warning
-                : AppLogLevel.info,
-          );
-        });
-        disposals.register(playbackStateSubscription.cancel);
-        String? previousMediaId;
-        final mediaItemSubscription = lxHandler.mediaItem.listen((item) {
-          if (item?.id == previousMediaId) return;
-          previousMediaId = item?.id;
-          AppLog.instance.record(
-            'audio.media',
-            item == null
-                ? 'current media cleared'
-                : 'current media id=${item.id}',
-          );
-        });
-        disposals.register(mediaItemSubscription.cancel);
-        runtime.attachAudioSession<AudioInterruptionEvent>(
-          interruptionEvents: session.interruptionEventStream,
-          noisyEvents: session.becomingNoisyEventStream,
-          onInterruption: (event) async {
-            final ignored = event.type == AudioInterruptionType.unknown;
-            AppLog.instance.record(
-              'audio.interruption',
-              'type=${event.type.name} begin=${event.begin} ignored=$ignored',
-              level: ignored
-                  ? AppLogLevel.info
-                  : (event.begin ? AppLogLevel.warning : AppLogLevel.info),
-            );
-            if (ignored) return;
-            if (event.begin) {
-              await lxHandler.beginAudioInterruption(
-                duck: event.type == AudioInterruptionType.duck,
-              );
-            } else {
-              await lxHandler.endAudioInterruption(
-                mayResume:
-                    event.type == AudioInterruptionType.pause ||
-                    event.type == AudioInterruptionType.duck,
-              );
-            }
-          },
-          onNoisy: () {
-            AppLog.instance.record(
-              'audio.route',
-              'audio output became noisy',
-              level: AppLogLevel.warning,
-            );
-            return lxHandler.handleBecomingNoisy();
-          },
-        );
-        runtime.attachAudioDeviceChanges<AudioDevicesChangedEvent>(
-          deviceEvents: session.devicesChangedEventStream,
-          onDeviceChanged: (event) {
-            final addedOutputs = event.devicesAdded
-                .where((device) => device.isOutput)
-                .toList(growable: false);
-            final removedOutputs = event.devicesRemoved
-                .where((device) => device.isOutput)
-                .toList(growable: false);
-            String outputDeviceSummary(Iterable devices) {
-              final summaries = devices.map(
-                (device) =>
-                    'id=${device.id} name=${device.name} type=${device.type}',
-              );
-              return summaries.isEmpty ? 'none' : summaries.join('; ');
-            }
+        final lxHandler = stack.lxHandler;
 
-            AppLog.instance.record(
-              'audio.route',
-              'outputs added=[${outputDeviceSummary(addedOutputs)}] '
-                  'removed=[${outputDeviceSummary(removedOutputs)}]',
-              level: AppLogLevel.warning,
-            );
-            if (addedOutputs.isEmpty && removedOutputs.isEmpty) {
-              AppLog.instance.record(
-                'audio.route',
-                'device change ignored because no audio output changed',
-              );
-              return Future<void>.value();
-            }
-            return lxHandler.handleAudioOutputRouteChanged();
-          },
-        );
-
-        // 3. 初始化自定义音源
+        // 1. 初始化自定义音源
         await container.read(customSourceServiceProvider).init();
 
-        // 3.5 初始化歌单持久化
+        // 2. 初始化歌单持久化
         await container.read(playlistServiceProvider).init();
 
-        // 3.58 iOS：先把用户授权过的 security-scoped 目录重新激活，再让下载
+        // 3. iOS：先把用户授权过的 security-scoped 目录重新激活，再让下载
         // 服务去读自定义下载目录。
         //
         // 顺序是关键。用户可以在「设置 → 下载目录」里选 iOS「文件」App 里的
         // 目录（路径形如 .../AppGroup/[uuid]/File Provider Storage/Music/）。
         // 那种目录只有拿到 security-scoped 授权才可读写，而授权要在每次进程
         // 启动时从 bookmark 恢复。恢复动作原来只藏在
-        // LocalMusicLibrary.init() 里（3.55），比下载服务（3.6）还晚——于是
+        // LocalMusicLibrary.init() 里（5），比下载服务（4）还晚——于是
         // 下载服务一上来就 `create()` / `list()` 一个还没授权的目录，直接
         // PathAccessException 把整个启动流程打断。
         //
@@ -379,10 +206,10 @@ Future<void> _bootstrapUnsafe(
         // 由下载服务自己降级到默认目录。
         await SecurityScopedDirectory.restore();
 
-        // 3.6 初始化下载服务持久化（downloadDirectory 需在 init 后可用）
+        // 4. 初始化下载服务持久化（downloadDirectory 需在 init 后可用）
         await container.read(downloadServiceProvider).init();
 
-        // 3.55 初始化本地音乐索引（启动时校验并清理失效文件），
+        // 5. 初始化本地音乐索引（启动时校验并清理失效文件），
         // 并默认纳入下载目录，下载完成后自动刷新本地歌单。
         final localMusicInit = container
             .read(localMusicInitProvider)
@@ -494,306 +321,16 @@ Future<void> _bootstrapUnsafe(
           }),
         );
 
-        // 4. 关键：连接 AudioHandler 和 MusicSourceService + 播放缓存
-        final playbackCache = PlaybackCacheService(
-          cacheRootOverride: PortableMode.root == null
-              ? null
-              : '${PortableMode.root!}${Platform.pathSeparator}playback_cache',
+        // 播放缓存与 URL 解析管线：音源服务与播放缓存接进
+        // AudioHandler 和下载服务，常听预缓存复用同一条解析链
+        //（细节见 startup_playback_pipeline.dart）。
+        await wirePlaybackPipeline(
+          container: container,
+          lxHandler: lxHandler,
+          runtime: stack.runtime,
+          disposals: disposals,
+          cacheMaintenance: cacheMaintenance,
         );
-        runtime.ownCache(playbackCache.dispose);
-        await playbackCache.init();
-        container.read(downloadServiceProvider).setPlaybackCache(playbackCache);
-        disposals.register(
-          cacheMaintenance.attachPlaybackCache(playbackCache.clear),
-        );
-
-        {
-          sourceService() => container.read(musicSourceServiceProvider);
-
-          final playbackResolver = PlaybackUrlResolver<MusicItem>(
-            resolvePlayableUrl: (music, {required preferredQuality}) {
-              return sourceService().resolvePlayableUrl(
-                music,
-                preferredQuality: preferredQuality,
-                allowCrossPlatformFallback: false,
-                allowQualityFallback: false,
-              );
-            },
-            resolvePlayableUrlWithCancel:
-                (music, {required preferredQuality, cancelToken}) {
-                  return sourceService().resolvePlayableUrl(
-                    music,
-                    preferredQuality: preferredQuality,
-                    cancelToken: cancelToken,
-                    allowCrossPlatformFallback: false,
-                    allowQualityFallback: false,
-                  );
-                },
-            fallbackPlatformsProvider: () => sourceService().fallbackPlatforms,
-            matchFallbackTrack: (music, platform, cancelToken) =>
-                sourceService().matchPlaybackFallback(
-                  music,
-                  platform,
-                  cancelToken,
-                ),
-            resolveFallbackPlayableUrl:
-                (music, {required platform, required preferredQuality}) {
-                  return sourceService().resolvePlayableUrl(
-                    music.copyWith(source: platform, platform: platform),
-                    allowSamePlatformRefresh: false,
-                    preferredQuality: preferredQuality,
-                    allowCrossPlatformFallback: false,
-                    allowQualityFallback: false,
-                  );
-                },
-            resolveFallbackPlayableUrlWithCancel:
-                (
-                  music, {
-                  required platform,
-                  required preferredQuality,
-                  cancelToken,
-                }) {
-                  return sourceService().resolvePlayableUrl(
-                    music.copyWith(source: platform, platform: platform),
-                    allowSamePlatformRefresh: false,
-                    preferredQuality: preferredQuality,
-                    cancelToken: cancelToken,
-                    allowCrossPlatformFallback: false,
-                    allowQualityFallback: false,
-                  );
-                },
-            acquireOrDownload: playbackCache.acquireOrDownloadForResolution,
-            acquireOrDownloadWithHeaders:
-                ({
-                  required remoteUrl,
-                  required platform,
-                  required songId,
-                  required quality,
-                  required headers,
-                  fromCustomSource = false,
-                  trustedNetwork = false,
-                }) => playbackCache.acquireOrDownloadForResolution(
-                  remoteUrl: remoteUrl,
-                  platform: platform,
-                  songId: songId,
-                  quality: quality,
-                  fromCustomSource: fromCustomSource,
-                  trustedNetwork: trustedNetwork,
-                  headers: headers,
-                ),
-            acquireCustomOrDownload:
-                ({
-                  required remoteUrl,
-                  required platform,
-                  required songId,
-                  required quality,
-                }) => playbackCache.acquireOrDownloadForResolution(
-                  remoteUrl: remoteUrl,
-                  platform: platform,
-                  songId: songId,
-                  quality: quality,
-                  fromCustomSource: true,
-                ),
-            validateStream: playbackCache.validateStream,
-            validateStreamWithHeaders:
-                ({
-                  required remoteUrl,
-                  required platform,
-                  required quality,
-                  required headers,
-                  fromCustomSource = false,
-                  trustedNetwork = false,
-                }) => playbackCache.validateStream(
-                  remoteUrl: remoteUrl,
-                  platform: platform,
-                  quality: quality,
-                  fromCustomSource: fromCustomSource,
-                  trustedNetwork: trustedNetwork,
-                  headers: headers,
-                ),
-            validateCustomStream:
-                ({required remoteUrl, required platform, required quality}) =>
-                    playbackCache.validateStream(
-                      remoteUrl: remoteUrl,
-                      platform: platform,
-                      quality: quality,
-                      fromCustomSource: true,
-                    ),
-            validateCustomStreamWithHeaders:
-                ({
-                  required remoteUrl,
-                  required platform,
-                  required quality,
-                  required headers,
-                  fromCustomSource = true,
-                  trustedNetwork = false,
-                }) => playbackCache.validateStream(
-                  remoteUrl: remoteUrl,
-                  platform: platform,
-                  quality: quality,
-                  fromCustomSource: fromCustomSource,
-                  trustedNetwork: trustedNetwork,
-                  headers: headers,
-                ),
-            cancelCacheKey: playbackCache.cancelKey,
-            songIdFor: (music) {
-              if (music.songmid?.isNotEmpty == true) return music.songmid!;
-              if (music.hash?.isNotEmpty == true) return music.hash!;
-              return music.id;
-            },
-            platformFor: (music) =>
-                music.platform.isNotEmpty ? music.platform : music.source,
-          );
-          lxHandler.attachPlaybackCache(
-            classifyExisting: playbackCache.classifyExisting,
-            acquireExisting: playbackCache.acquireExisting,
-            cancelCacheKey: playbackCache.cancelKey,
-            cancelAllTrackedCacheWork: playbackResolver.cancelAllTracked,
-            discardCacheKey: playbackCache.invalidate,
-          );
-
-          // 设置 URL 解析器：音质一次解析 → 租约缓存或已校验流式 HTTPS
-          lxHandler.urlResolver = (mediaId, [extras]) async {
-            debugPrint('[urlResolver] 开始解析: mediaId=$mediaId');
-            // 优先用调用方传入的 extras（预加载下一首时 mediaItem 仍是当前曲）
-            final Map<String, dynamic>? rawExtras =
-                extras ??
-                (lxHandler.mediaItem.value?.id == mediaId
-                    ? lxHandler.mediaItem.value?.extras
-                    : null) ??
-                () {
-                  // 仅按 id 从队列查找，禁止回落到“当前曲”extras（会播错歌）
-                  if (audioHandler is LxAudioHandler) {
-                    for (final m
-                        in (audioHandler as LxAudioHandler).queueItems) {
-                      if (m.id == mediaId && m.extras != null) {
-                        return Map<String, dynamic>.from(m.extras!);
-                      }
-                    }
-                  }
-                  return null;
-                }();
-            if (rawExtras != null) {
-              final musicItem = MusicItem.fromJson(
-                Map<String, dynamic>.from(rawExtras),
-              );
-              // 本地文件不应进入网络音源解析链；Windows 尤其会因盘符
-              // 路径被当成远程歌曲而解析失败。
-              final localPath = musicItem.meta?['filePath']?.toString();
-              final contentUri = musicItem.meta?['contentUri']?.toString();
-              final localUrl =
-                  musicItem.url ??
-                  ((contentUri != null && contentUri.isNotEmpty)
-                      ? contentUri
-                      : (localPath != null && localPath.isNotEmpty
-                            ? Uri.file(localPath).toString()
-                            : null));
-              if ((musicItem.source == 'local' ||
-                      musicItem.meta?['local'] == true) &&
-                  localUrl != null &&
-                  localUrl.isNotEmpty) {
-                final localUri = Uri.tryParse(localUrl);
-                final localFile = localUri?.scheme == 'file'
-                    ? File(localUri!.toFilePath())
-                    : null;
-                debugPrint(
-                  '[urlResolver] local playback url=$localUrl path=${localFile?.path} '
-                  'exists=${localFile?.existsSync()} contentUri=${localUri?.scheme == 'content'}',
-                );
-                return localUrl;
-              }
-              debugPrint(
-                '[urlResolver] 歌曲信息: platform=${musicItem.platform}, source=${musicItem.source}, songmid=${musicItem.songmid}',
-              );
-              final qualityOption = container.read(audioQualityProvider);
-              const qualityMap = {
-                AudioQualityOption.low: '128k',
-                AudioQualityOption.high: '320k',
-                AudioQualityOption.lossless: 'flac',
-                AudioQualityOption.lossless24: 'flac24bit',
-                AudioQualityOption.hires: 'hires',
-              };
-              // extras 可携带强制音质（改设置后 re-resolve）；否则读全局设置
-              final forced = rawExtras['requestedQuality']?.toString();
-              final requested = (forced != null && forced.isNotEmpty)
-                  ? forced
-                  : (qualityMap[qualityOption] ?? '320k');
-              if (audioHandler is LxAudioHandler) {
-                (audioHandler as LxAudioHandler).preferredQuality = requested;
-              }
-              final resolutionGeneration = rawExtras['_playbackGeneration'];
-              final preloadRequestToken = rawExtras['_preloadRequestToken'];
-              final resolutionCancelToken =
-                  rawExtras['_playbackResolutionCancelToken'];
-              final resolution = await playbackResolver.resolve(
-                musicItem,
-                preferredQuality: requested,
-                exclusive: resolutionGeneration is int,
-                cancelToken: resolutionCancelToken is CancelToken
-                    ? resolutionCancelToken
-                    : null,
-                // 缓存下载阶段单独计时：整首落盘可能要几十秒到几分钟，
-                // 不能和「音源多久给出地址」共用一个预算。
-                onCacheDownloadStarted: () {
-                  final notify = rawExtras['_playbackCacheDownloadStarted'];
-                  if (notify is void Function()) notify();
-                },
-              );
-              if (resolution == null) {
-                debugPrint('[urlResolver] 源未返回可播地址(q=$requested)');
-                if (!container
-                    .read(musicSourceServiceProvider)
-                    .hasEnabledCustomSource) {
-                  lxHandler.onError?.call('未启用任何音源，请先在「设置 → 高级 → 自定义源」导入并启用音源');
-                }
-                return null;
-              }
-              if (resolutionGeneration is int) {
-                final accepted = lxHandler.acceptResolvedPlayback(
-                  mediaId: mediaId,
-                  generation: resolutionGeneration,
-                  resolution: resolution,
-                );
-                if (!accepted) return null;
-              } else if (preloadRequestToken is int) {
-                final accepted = lxHandler.acceptPreloadedPlayback(
-                  mediaId: mediaId,
-                  requestToken: preloadRequestToken,
-                  resolution: resolution,
-                );
-                if (!accepted) return null;
-              } else {
-                // Resolutions without handler authority retain no playback lease.
-                await resolution.leaseOrNull?.release();
-              }
-              return resolution.playableUrl;
-            }
-            debugPrint(
-              '[urlResolver] 无法获取歌曲信息: mediaId=$mediaId hasExtras=${rawExtras != null}',
-            );
-            return null;
-          };
-
-          // 设置错误消息回调
-          lxHandler.onError = (message) {
-            container.read(playerMessageProvider.notifier).state = message;
-          };
-
-          // 常听预缓存要复用同一条解析链（音源服务 + 播放缓存都在这里装配），
-          // 所以把解析器接进 provider 侧的可写钩子。租约用完即释放：预取的
-          // 目的是把文件留在缓存目录里，而不是长期占住它。
-          container.read(playbackPrewarmProvider).wire((
-            song, {
-            required quality,
-          }) async {
-            final resolution = await playbackResolver.resolve(
-              song,
-              preferredQuality: quality,
-            );
-            await resolution?.leaseOrNull?.release();
-            return resolution?.playableUrl;
-          });
-        }
 
         // 恢复上次播放会话：默认只加载队列并暂停，自动恢复由设置控制。
         // 异步执行，不阻塞 runApp：否则音源不可用时 URL 解析会卡住首帧
@@ -923,17 +460,4 @@ Future<void> _bootstrapUnsafe(
         );
         bootstrapStatus.value = StartupBootstrapState.failed(error);
       });
-}
-
-/// Android 13+ 动态申请通知权限（后台播放通知/媒体控制可见所需）。
-Future<void> _requestNotificationPermission() async {
-  try {
-    await Permission.notification.request();
-  } catch (error) {
-    AppLog.instance.record(
-      'android.notification',
-      'notification permission request failed: $error',
-      level: AppLogLevel.warning,
-    );
-  }
 }

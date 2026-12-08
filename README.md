@@ -73,11 +73,11 @@ Koyze 使用 Flutter 构建，把在线音乐平台的**元数据**（搜索、�
 
 ### 播放与歌词
 
-- 基于 `just_audio` 与 `audio_service`，支持后台播放、媒体通知和系统媒体控制。
+- 基于 `libmpv` 与 `audio_service`，支持后台播放、媒体通知和系统媒体控制。
 - 支持顺序播放、随机播放、单曲循环、播放队列、进度拖动与前后 10 秒跳转。
 - 自动预取后续歌曲并保存播放会话，可按设置在下次启动时恢复。
 - 支持 LRC、逐字歌词、翻译歌词、腾讯 QRC 与网易 YRC，逐字歌词可显示 KTV 填充效果。
-- 内置均衡器，提供预设与自定义频段调节；目前仅在 Android 上生效，iOS、macOS 与 Windows 的播放引擎未开放音频特效通道。
+- 内置均衡器，提供预设与自定义频段调节；由 libmpv 的音频滤镜链实现，在所有使用该引擎的原生平台可用。
 - 提供 128 kbps、320 kbps、FLAC、FLAC 24-bit 和 Hi-Res 目标音质；实际音质取决于音源返回的结果，界面显示最终值。
 - 支持 10、15、30、60、90 分钟睡眠定时。
 
@@ -468,7 +468,7 @@ flowchart LR
     Sources --> Custom[自定义 JavaScript 音源]
     Sources --> Nas[NAS 媒体库]
     State --> Player[播放器与队列]
-    Player --> Audio[audio_service / just_audio]
+    Player --> Audio[audio_service / libmpv]
     Player --> Cache[播放缓存与下载]
     State --> Local[本地曲库、歌单与偏好]
     State --> Sync[可选同步客户端]

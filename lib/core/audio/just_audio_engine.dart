@@ -6,10 +6,11 @@ import 'playback_engine.dart';
 
 /// 把 `just_audio` 的 [AudioPlayer] 适配成 [PlaybackEngine]。
 ///
-/// 这是默认引擎，也是所有现存平台的引擎。适配层刻意保持「薄」：
+/// 生产入口只创建 mpv 引擎（见 `playback_engine_factory.dart`）；这个适配器
+/// 仅服务于注入 [AudioPlayer] 的既有测试与旧调用方。适配层刻意保持「薄」：
 /// 每个方法都是对 [AudioPlayer] 的直接转发，不加缓存、不加状态机、
-/// 不在 Dart 侧推导任何内容。理由是下方的 455 个测试全部针对
-/// `just_audio` 的具体行为编写，任何额外的中间层都会改变时序。
+/// 不在 Dart 侧推导任何内容。理由是大量既有测试全部针对 `just_audio`
+/// 的具体行为编写，任何额外的中间层都会改变时序。
 ///
 /// 唯一有实际逻辑的是音源翻译（[EngineAudioSource] → `AudioSource`）：
 /// 原来这段逻辑长在 `audio_handler.dart` 里，搬到适配器后 handler 就

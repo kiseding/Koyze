@@ -9,59 +9,9 @@ import '../logging/ohos_hilog.dart';
 import 'mpv_engine.dart';
 import 'playback_engine.dart';
 
-/// 播放引擎的类型。
-///
-/// 同一进程内只应该有一种引擎：两套音频后端同时存在会各自抢音频焦点，
-/// 表现为「播放时另一路在后台空转」。
-enum PlaybackEngineKind {
-  /// `just_audio`。所有平台的默认值，也是重构前的行为基线。
-  justAudio,
-
-  /// libmpv（`mpv_audio_kit`）。HarmonyOS 的目标引擎。
-  mpv,
-}
-
-/// 本机默认引擎。
-///
-/// 默认走 [PlaybackEngineKind.mpv]。这个结论有实测支撑：在鸿蒙模拟器
-/// （x86_64，`Mate 90 Pro`，API 26）上装 debug HAP，日志确认
-/// `libmpv 就绪：mpv v0.41.0-dev`，随后《我不难过》从 00:52 播到 01:19、
-/// 歌词同步滚动 —— `dlopen` 与 `ao_ohaudio` 都是真实可用的。
-///
-/// **鸿蒙上没有回退**：均衡器、交叉馈送、限幅、实时频谱全部挂在 mpv 的
-/// 滤镜链 / FFT 管线上，退回 `just_audio` 等于让这一整套功能集体失效，
-/// 用户看到的就是「均衡器不可用」。宁可显式报错，也不静默降级到半个
-/// 播放器。桌面/移动端同理——它们本来就该带 libmpv。
-///
-/// 临时只跑某一条路径时可以用编译期开关覆盖：
-///
-/// ```bash
-/// flutter build hap --dart-define=KOYZE_PLAYBACK_ENGINE=just_audio
-/// ```
-PlaybackEngineKind hostPlaybackEngineKind() {
-  const override = String.fromEnvironment('KOYZE_PLAYBACK_ENGINE');
-  return parsePlaybackEngineOverride(override) ?? _defaultPlaybackEngineKind();
-}
-
-/// 把 `--dart-define=KOYZE_PLAYBACK_ENGINE=...` 的原始值解析成引擎类型。
-///
-/// 返回 null 表示「没指定 / 不认识」，由调用方退回默认值。无法识别的值
-/// **不抛异常**：一个拼错的构建参数不该让应用起不来，退回默认引擎即可。
-///
-/// 单独抽成纯函数是为了能测——`String.fromEnvironment` 是编译期常量，
-/// 测试里没法改它。
-PlaybackEngineKind? parsePlaybackEngineOverride(String raw) {
-  switch (raw.trim().toLowerCase()) {
-    case 'mpv':
-      return PlaybackEngineKind.mpv;
-    case 'just_audio':
-    case 'justaudio':
-      return PlaybackEngineKind.justAudio;
-  }
-  return null;
-}
-
-PlaybackEngineKind _defaultPlaybackEngineKind() => PlaybackEngineKind.mpv;
+// 播放引擎只有 mpv 一条路径：不提供 just_audio 回退，也不提供
+// --dart-define 切换开关。libmpv 起不来时由 createMpvPlaybackEngine
+// 抛出 PlaybackEngineUnavailable，由启动流程落到失败页。
 
 /// HAP 里 libmpv 的 soname。
 ///
