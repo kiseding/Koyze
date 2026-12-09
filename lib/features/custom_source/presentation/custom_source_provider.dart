@@ -103,6 +103,14 @@ class CustomSourcesNotifier extends BuildlessNotifier<List<CustomSource>> {
     return result;
   }
 
+  /// 链接导入的源按原链接重新下载脚本并原地更新。
+  Future<bool> updateSourceFromUrl(String id) async {
+    final generation = ++_generation;
+    final result = await _service.updateSourceFromUrl(id);
+    if (generation == _generation) publish(_service.sources);
+    return result;
+  }
+
   Future<void> replaceAllSources(List<CustomSource> sources) async {
     final generation = ++_generation;
     await _service.replaceAllSources(sources);
@@ -116,20 +124,11 @@ class CustomSourcesNotifier extends BuildlessNotifier<List<CustomSource>> {
   String exportAllSources() {
     return _service.exportAllSources();
   }
-
-  Stream<Map<String, dynamic>> getEventStream(String sourceId) {
-    return _service.getEventStream(sourceId);
-  }
 }
 
 final importCustomSourceFromUrlProvider =
     Provider<Future<bool> Function(String)>((ref) {
       return ref.read(customSourcesProvider.notifier).importSourceFromUrl;
-    });
-
-final customSourceEventStreamProvider =
-    Provider.family<Stream<Map<String, dynamic>>, String>((ref, sourceId) {
-      return ref.read(customSourcesProvider.notifier).getEventStream(sourceId);
     });
 
 /// 是否至少启用了一个音源。

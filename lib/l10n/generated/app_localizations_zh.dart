@@ -1573,6 +1573,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importLinkBad => '导入失败，请检查链接或脚本格式';
 
   @override
+  String get update => '更新';
+
+  @override
+  String sourceUpdateOk(String name) {
+    return '$name 已更新';
+  }
+
+  @override
+  String get sourceUpdateFailed => '更新失败，请检查链接后重试';
+
+  @override
   String get directDownloadHint => '请输入脚本文件的直接下载链接';
 
   @override

@@ -20,6 +20,7 @@ class ImportedPlatform {
     required this.importedAt,
     this.source = 'file',
     this.origin = '',
+    this.url = '',
   });
 
   final PlatformApi api;
@@ -31,6 +32,9 @@ class ImportedPlatform {
   /// 文件名或链接主机名。
   final String origin;
 
+  /// 链接导入时的完整链接（「更新」按钮按它重新下载配置）。文件导入为空。
+  final String url;
+
   String get id => api.platformId;
 
   Map<String, dynamic> toJson() => {
@@ -38,6 +42,7 @@ class ImportedPlatform {
     'importedAt': importedAt.toUtc().toIso8601String(),
     'source': source,
     if (origin.isNotEmpty) 'origin': origin,
+    if (url.isNotEmpty) 'url': url,
   };
 
   /// 存储里的单条记录。字段不全或校验不过时返回 null，由调用方跳过。
@@ -52,11 +57,13 @@ class ImportedPlatform {
           DateTime.fromMillisecondsSinceEpoch(0);
       final source = raw['source'] == 'link' ? 'link' : 'file';
       final origin = raw['origin'] is String ? raw['origin'] as String : '';
+      final url = raw['url'] is String ? raw['url'] as String : '';
       return ImportedPlatform(
         api: api,
         importedAt: importedAt,
         source: source,
         origin: origin,
+        url: url,
       );
     } on PlatformApiImportException catch (error) {
       debugPrint('[imported-platform] 跳过一条无效记录: ${error.message}');
@@ -162,9 +169,10 @@ class ImportedPlatformStore {
     String rawJson, {
     required String source,
     String origin = '',
+    String url = '',
   }) async {
     final api = parsePlatformApiJson(rawJson);
-    return importApi(api, source: source, origin: origin);
+    return importApi(api, source: source, origin: origin, url: url);
   }
 
   /// 导入一份已解析的配置。同 id 视为更新。
@@ -172,12 +180,14 @@ class ImportedPlatformStore {
     PlatformApi api, {
     required String source,
     String origin = '',
+    String url = '',
     DateTime? now,
   }) async {
     final outcomes = await importBatch(
       [api],
       source: source,
       origin: origin,
+      url: url,
       now: now,
     );
     return outcomes.single;
@@ -187,6 +197,7 @@ class ImportedPlatformStore {
     List<PlatformApi> apis, {
     required String source,
     String origin = '',
+    String url = '',
     DateTime? now,
   }) => _write(() async {
     final next = {
@@ -200,6 +211,7 @@ class ImportedPlatformStore {
         importedAt: importedAt,
         source: source,
         origin: origin,
+        url: url,
       );
       outcomes.add(
         ImportedPlatformOutcome(
@@ -231,6 +243,7 @@ class ImportedPlatformStore {
                 importedAt: original.importedAt,
                 source: original.source,
                 origin: original.origin,
+                url: original.url,
               )
             else
               item,

@@ -1,6 +1,4 @@
-import 'dart:async';
 import 'package:koyze/l10n/app_strings.dart';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -8,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../core/io/bounded_input.dart';
 import '../../../core/logging/app_log.dart';
-import '../../../core/motion/motion_tokens.dart';
 import '../../../core/platform/app_clipboard.dart';
 import '../../../core/platform/save_file_target.dart';
 import '../../../core/theme/app_colors.dart';
@@ -38,6 +35,7 @@ class CustomSourceScreen extends ConsumerStatefulWidget {
 
 class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
   final Set<String> _initializingSources = {};
+  final Set<String> _updatingSources = {};
 
   @override
   Widget build(BuildContext context) {
@@ -219,11 +217,21 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton.icon(
-                  icon: const Icon(Icons.terminal, size: 16),
-                  label: Text(S.of(context).log),
-                  onPressed: () => _showLogDialog(context, ref, source),
-                ),
+                // 只有链接导入的源才记着原链接，也只有它能「更新」。
+                if (source.sourceUrl != null && source.sourceUrl!.isNotEmpty)
+                  TextButton.icon(
+                    icon: _updatingSources.contains(source.id)
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: AppLoadingIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.system_update_alt, size: 16),
+                    label: Text(S.of(context).update),
+                    onPressed: _updatingSources.contains(source.id)
+                        ? null
+                        : () => _updateFromLink(context, ref, source),
+                  ),
                 TextButton.icon(
                   icon: const Icon(Icons.edit, size: 16),
                   label: Text(S.of(context).edit),
@@ -253,6 +261,32 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// 链接导入的源：按原链接重新下载脚本并原地更新。
+  Future<void> _updateFromLink(
+    BuildContext context,
+    WidgetRef ref,
+    CustomSource source,
+  ) async {
+    setState(() => _updatingSources.add(source.id));
+    bool ok = false;
+    try {
+      ok = await ref
+          .read(customSourcesProvider.notifier)
+          .updateSourceFromUrl(source.id);
+    } finally {
+      if (mounted) {
+        setState(() => _updatingSources.remove(source.id));
+      }
+    }
+    if (!context.mounted) return;
+    showAppNotification(
+      ok
+          ? S.of(context).sourceUpdateOk(source.name)
+          : S.of(context).sourceUpdateFailed,
+      type: ok ? AppNotificationType.success : AppNotificationType.error,
     );
   }
 
@@ -907,17 +941,6 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
     );
   }
 
-  void _showLogDialog(
-    BuildContext context,
-    WidgetRef ref,
-    CustomSource source,
-  ) {
-    showKoyzeDialog(
-      context: context,
-      builder: (context) => _LogConsole(source: source),
-    );
-  }
-
   Widget _buildTextField(
     BuildContext context,
     TextEditingController controller,
@@ -943,193 +966,5 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
         ),
       ),
     );
-  }
-}
-
-class _LogConsole extends ConsumerStatefulWidget {
-  final CustomSource source;
-  const _LogConsole({required this.source});
-
-  @override
-  ConsumerState<_LogConsole> createState() => _LogConsoleState();
-}
-
-class _LogConsoleState extends ConsumerState<_LogConsole> {
-  final List<Map<String, dynamic>> _logs = [];
-  final ScrollController _scrollController = ScrollController();
-  StreamSubscription<Map<String, dynamic>>? _logSubscription;
-
-  @override
-  void initState() {
-    super.initState();
-    _listenLogs();
-  }
-
-  Future<void> _copyLogs() async {
-    final buffer = StringBuffer();
-    for (final log in _logs) {
-      final message = log['message'] ?? log['event'] ?? '';
-      buffer
-        ..write('[${_formatTime(log['timestamp'])}] ')
-        ..writeln(message);
-      final data = log['data'];
-      if (data != null) {
-        buffer.writeln('  ${json.encode(data)}');
-      }
-    }
-    if (buffer.isEmpty) return;
-    await setClipboardText(buffer.toString());
-    if (!mounted) return;
-    showAppNotification(
-      S.of(context).logCopied,
-      type: AppNotificationType.success,
-    );
-  }
-
-  void _listenLogs() {
-    _logSubscription = ref
-        .read(customSourceEventStreamProvider(widget.source.id))
-        .listen((event) {
-          if (!mounted) return;
-          setState(() {
-            _logs.add({...event, 'timestamp': DateTime.now()});
-          });
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || !_scrollController.hasClients) return;
-            if (reduceMotion(context)) {
-              _scrollController.jumpTo(
-                _scrollController.position.maxScrollExtent,
-              );
-            } else {
-              _scrollController.animateTo(
-                _scrollController.position.maxScrollExtent,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOut,
-              );
-            }
-          });
-        });
-  }
-
-  @override
-  void dispose() {
-    _logSubscription?.cancel();
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return KoyzeDialog(
-      backgroundColor: AppColors.dialogBg(context),
-      title: Row(
-        children: [
-          Icon(Icons.terminal, color: AppColors.onScaffold(context), size: 20),
-          const SizedBox(width: 8),
-          Text(
-            S.of(context).sourceLogTitle(widget.source.name),
-            style: TextStyle(
-              color: AppColors.onScaffold(context),
-              fontSize: 16,
-            ),
-          ),
-          const Spacer(),
-          FxIconButton(
-            icon: Icon(
-              Icons.delete_sweep,
-              color: AppColors.mutedText(context),
-              size: 20,
-            ),
-            onPressed: () => setState(() => _logs.clear()),
-          ),
-        ],
-      ),
-      content: Container(
-        width: double.maxFinite,
-        height: 400,
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: AppColors.fill(context),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.cardBorder(context)),
-        ),
-        child: _logs.isEmpty
-            ? Center(
-                child: Text(
-                  S.of(context).noLog,
-                  style: TextStyle(color: AppColors.mutedText(context)),
-                ),
-              )
-            : ListView.builder(
-                controller: _scrollController,
-                itemCount: _logs.length,
-                itemBuilder: (context, index) {
-                  final log = _logs[index];
-                  final type = log['type'];
-                  Color color = AppColors.secondaryText(context);
-                  if (type == 'error') color = AppColors.error;
-                  if (type == 'event') color = AppColors.accentOf(context);
-
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: RichText(
-                      text: TextSpan(
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 12,
-                        ),
-                        children: [
-                          TextSpan(
-                            text: '[${_formatTime(log['timestamp'])}] ',
-                            style: TextStyle(
-                              color: AppColors.mutedText(context),
-                            ),
-                          ),
-                          TextSpan(
-                            text: '${log['message'] ?? log['event'] ?? ''}\n',
-                            style: TextStyle(color: color),
-                          ),
-                          if (log['data'] != null)
-                            TextSpan(
-                              text: '  ${json.encode(log['data'])}\n',
-                              style: TextStyle(
-                                color: AppColors.mutedText(context),
-                                fontSize: 11,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-      ),
-      actions: [
-        Row(
-          children: [
-            TextButton.icon(
-              onPressed: _logs.isEmpty ? null : _copyLogs,
-              icon: const Icon(Icons.copy, size: 16),
-              label: Text(S.of(context).copyLog),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.accentOf(context),
-              ),
-            ),
-            const Spacer(),
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(
-                S.of(context).close,
-                style: TextStyle(color: AppColors.mutedText(context)),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  String _formatTime(DateTime dt) {
-    return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}:${dt.second.toString().padLeft(2, '0')}';
   }
 }

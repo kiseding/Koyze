@@ -43,6 +43,7 @@ Future<PlatformApiInstallBundle> installPlatformApisJson(
   required ImportedPlatformStore importedStore,
   required String source,
   String origin = '',
+  String url = '',
   String? expectedPlatformId,
   Set<String>? platformIds,
   DateTime? now,
@@ -62,6 +63,7 @@ Future<PlatformApiInstallBundle> installPlatformApisJson(
     selected,
     source: source,
     origin: origin,
+    url: url,
     now: now,
   );
   return PlatformApiInstallBundle([
@@ -74,6 +76,7 @@ Future<PlatformApiInstallResult> installPlatformApiJson(
   required ImportedPlatformStore importedStore,
   required String source,
   String origin = '',
+  String url = '',
   String? expectedPlatformId,
   DateTime? now,
 }) async {
@@ -83,6 +86,7 @@ Future<PlatformApiInstallResult> installPlatformApiJson(
     api,
     source: source,
     origin: origin,
+    url: url,
     now: now,
   );
   return PlatformApiInstallResult(outcome);

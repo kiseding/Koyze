@@ -49,7 +49,6 @@ import '../../car_mode/presentation/car_mode_provider.dart';
 import '../../car_mode/presentation/car_mode_sheet.dart';
 import '../../custom_source/presentation/custom_source_provider.dart';
 import '../../lyric/presentation/lyric_font_provider.dart';
-import '../../local_music/presentation/scan_rules_sheet.dart';
 import '../../local_music/presentation/local_music_provider.dart';
 import '../domain/settings_reset.dart';
 import 'settings_entry.dart';
@@ -442,16 +441,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
       SettingsSectionSpec(
         title: s.musicLibrary,
-        // 顺序就是「文件 → 规则 → 视图」：先定文件放哪（读的一端本地目录、
-        // 写的一端下载目录），再定扫什么，最后才是歌单这种派生出来的视图。
+        // 顺序就是「文件 → 视图」：先定文件放哪（读的一端本地目录、写的一端
+        // 下载目录），最后才是歌单这种派生出来的视图。
         //
-        // 「下载目录」不再单独占一行：它已经进了「本地音乐目录」页面（那一页
-        // 列出的正是"这个库由哪些目录组成"，下载目录本来就在里面，而且不能
-        // 手动移除）。设置页这层再摆一行，等于同一个目录有两个入口，用户还得
-        // 猜哪个才是"真正的"设置。
+        // 「下载目录」和「扫描规则」都不再单独占一行：它们都已经进了
+        // 「本地音乐设置」页面（那一页列出的正是"这个库由哪些目录组成、
+        // 扫描时过滤什么"）。设置页这层再摆一行，等于同一个设置有两个入口，
+        // 用户还得猜哪个才是"真正的"设置。
         entries: [
           SettingsEntry(
-            title: s.localLibrary,
+            title: s.localMusicSettings,
             subtitle: s.localLibrarySubtitle,
             keywords: const [
               '本地',
@@ -462,8 +461,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               'folder',
               '音乐库',
               'library',
-              // 下载目录已经收进这一页，搜「下载目录 / 保存位置」也应该能找到
-              // 入口，否则从设置页删掉那一行之后它就彻底搜不到了。
+              // 下载目录、扫描规则都收进了这一页，搜「下载目录 / 保存位置 /
+              // 扫描规则 / 过滤」也应该能找到入口，否则从设置页删掉那些行
+              // 之后它们就彻底搜不到了。
               '下载',
               'download',
               '目录',
@@ -471,26 +471,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               '路径',
               'path',
               '保存位置',
-            ],
-            onTap: () => context.push('/local-music'),
-            captureExpandOrigin: true,
-          ),
-          SettingsEntry(
-            title: s.scanRules,
-            subtitle: s.scanRulesSubtitle,
-            keywords: const [
-              '扫描',
-              'scan',
+              '规则',
+              'rule',
               '过滤',
               'filter',
               '重复',
               'duplicate',
-              '时长',
-              'duration',
-              '排除',
-              'exclude',
             ],
-            onTap: () => showScanRulesSheet(context, ref),
+            onTap: () => context.push('/local-music'),
+            captureExpandOrigin: true,
           ),
           SettingsEntry(
             title: s.smartPlaylists,

@@ -91,97 +91,97 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('closing log dialog cancels its event subscription', (
+  testWidgets('link-imported source offers Update, others do not', (
     tester,
   ) async {
-    final stream = _TrackingStream<Map<String, dynamic>>();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           customSourceServiceProvider.overrideWithValue(_NoopService()),
-          customSourceEventStreamProvider.overrideWith(
-            (ref, sourceId) => stream,
+        ],
+        child: const MaterialApp(home: CustomSourceScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // 文件/手动导入的源没有原链接，不该出现「更新」。
+    expect(find.text('Update'), findsNothing);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          customSourceServiceProvider.overrideWithValue(
+            _NoopService(listed: [_linkedSource()]),
           ),
         ],
         child: const MaterialApp(home: CustomSourceScreen()),
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('Update'), findsOneWidget);
+  });
 
-    await tester.tap(find.text('Log'));
+  testWidgets('Update re-downloads the script from the stored link', (
+    tester,
+  ) async {
+    final updated = <String>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          customSourceServiceProvider.overrideWithValue(
+            _NoopService(listed: [_linkedSource()], onUpdate: updated.add),
+          ),
+        ],
+        child: const MaterialApp(home: CustomSourceScreen()),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(stream.listenCount, 1);
-
-    await tester.tap(find.text('Close'));
+    await tester.tap(find.text('Update'));
     await tester.pumpAndSettle();
-    expect(stream.cancelCount, 1);
+    expect(updated, ['linked']);
+    expect(tester.takeException(), isNull);
   });
 }
 
 class _NoopService extends CustomSourceService {
+  _NoopService({this.listed, this.onUpdate});
+
+  final List<CustomSource>? listed;
+  final void Function(String id)? onUpdate;
+
   @override
-  List<CustomSource> get sources => [
-    CustomSource(
-      id: 'source',
-      name: 'Source',
-      description: '',
-      version: '1',
-      author: 'Tester',
-      script: '',
-      createdAt: DateTime.utc(2026),
-      updatedAt: DateTime.utc(2026),
-    ),
-  ];
+  List<CustomSource> get sources =>
+      listed ??
+      [
+        CustomSource(
+          id: 'source',
+          name: 'Source',
+          description: '',
+          version: '1',
+          author: 'Tester',
+          script: '',
+          createdAt: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026),
+        ),
+      ];
 
   @override
   Future<void> init() async {}
-}
-
-class _TrackingStream<T> extends Stream<T> {
-  final _controller = StreamController<T>.broadcast();
-  int listenCount = 0;
-  int cancelCount = 0;
 
   @override
-  StreamSubscription<T> listen(
-    void Function(T)? onData, {
-    Function? onError,
-    void Function()? onDone,
-    bool? cancelOnError,
-  }) {
-    listenCount++;
-    final inner = _controller.stream.listen(
-      onData,
-      onError: onError,
-      onDone: onDone,
-      cancelOnError: cancelOnError,
-    );
-    return _TrackingSubscription<T>(inner, () => cancelCount++);
+  Future<bool> updateSourceFromUrl(String id) async {
+    onUpdate?.call(id);
+    return true;
   }
 }
 
-class _TrackingSubscription<T> implements StreamSubscription<T> {
-  _TrackingSubscription(this._inner, this._onCancel);
-  final StreamSubscription<T> _inner;
-  final void Function() _onCancel;
-  @override
-  Future<void> cancel() {
-    _onCancel();
-    return _inner.cancel();
-  }
-
-  @override
-  void onData(void Function(T data)? handleData) => _inner.onData(handleData);
-  @override
-  void onError(Function? handleError) => _inner.onError(handleError);
-  @override
-  void onDone(void Function()? handleDone) => _inner.onDone(handleDone);
-  @override
-  void pause([Future<void>? resumeSignal]) => _inner.pause(resumeSignal);
-  @override
-  void resume() => _inner.resume();
-  @override
-  bool get isPaused => _inner.isPaused;
-  @override
-  Future<E> asFuture<E>([E? futureValue]) => _inner.asFuture(futureValue);
-}
+CustomSource _linkedSource() => CustomSource(
+  id: 'linked',
+  name: 'Linked',
+  description: '',
+  version: '1',
+  author: 'Tester',
+  script: '/* @name Linked */\n// v2',
+  sourceUrl: 'https://example.com/a.js',
+  createdAt: DateTime.utc(2026),
+  updatedAt: DateTime.utc(2026),
+);

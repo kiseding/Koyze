@@ -1616,6 +1616,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importLinkBad => 'Import failed. Check the link or the script.';
 
   @override
+  String get update => 'Update';
+
+  @override
+  String sourceUpdateOk(String name) {
+    return '$name updated';
+  }
+
+  @override
+  String get sourceUpdateFailed =>
+      'Update failed. Check the link and try again.';
+
+  @override
   String get directDownloadHint => 'Paste a direct link to the script file';
 
   @override

@@ -5,6 +5,10 @@ class CustomSource {
   final String version;
   final String author;
   final String? homepage;
+
+  /// 导入时用的直接下载链接。只有「链接导入」的源才有；有它卡片上才会
+  /// 出现「更新」按钮（按原链接重新下载脚本）。
+  final String? sourceUrl;
   final String script;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -17,6 +21,7 @@ class CustomSource {
     required this.version,
     required this.author,
     this.homepage,
+    this.sourceUrl,
     required this.script,
     required this.createdAt,
     required this.updatedAt,
@@ -30,6 +35,7 @@ class CustomSource {
     String? version,
     String? author,
     String? homepage,
+    String? sourceUrl,
     String? script,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -42,6 +48,7 @@ class CustomSource {
       version: version ?? this.version,
       author: author ?? this.author,
       homepage: homepage ?? this.homepage,
+      sourceUrl: sourceUrl ?? this.sourceUrl,
       script: script ?? this.script,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -57,6 +64,7 @@ class CustomSource {
       'version': version,
       'author': author,
       'homepage': homepage,
+      if (sourceUrl != null) 'sourceUrl': sourceUrl,
       'script': script,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
@@ -72,6 +80,7 @@ class CustomSource {
       version: json['version'] ?? '1.0.0',
       author: json['author'] ?? '',
       homepage: json['homepage'],
+      sourceUrl: json['sourceUrl'] as String?,
       script: json['script'],
       createdAt: DateTime.parse(json['createdAt']),
       updatedAt: DateTime.parse(json['updatedAt']),
@@ -87,5 +96,6 @@ class CustomSource {
       version == other.version &&
       author == other.author &&
       homepage == other.homepage &&
+      sourceUrl == other.sourceUrl &&
       script == other.script;
 }

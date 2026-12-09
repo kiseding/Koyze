@@ -704,6 +704,9 @@ class S {
   String get httpsLinkRequired => _l10n.httpsLinkRequired;
   String get importOk => _l10n.importOk;
   String get importLinkBad => _l10n.importLinkBad;
+  String get update => _l10n.update;
+  String sourceUpdateOk(String name) => _l10n.sourceUpdateOk(name);
+  String get sourceUpdateFailed => _l10n.sourceUpdateFailed;
   String get directDownloadHint => _l10n.directDownloadHint;
   String get clipboardEmpty => _l10n.clipboardEmpty;
   String get clipboardPermissionDenied => _l10n.clipboardPermissionDenied;

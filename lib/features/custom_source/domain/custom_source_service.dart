@@ -357,10 +357,6 @@ class CustomSourceService {
     return _engines[sourceId]!;
   }
 
-  Stream<Map<String, dynamic>> getEventStream(String sourceId) {
-    return _getEngine(sourceId).eventStream;
-  }
-
   Future<String?> effectiveMusicQuality(
     String sourceId,
     String platform,
@@ -469,6 +465,7 @@ class CustomSourceService {
     String script, {
     bool autoEnable = true,
     bool forceDisable = false,
+    String? sourceUrl,
   }) async {
     AppLog.instance.record(
       'custom_source.import',
@@ -506,6 +503,7 @@ class CustomSourceService {
           description: description,
           version: version,
           author: author,
+          sourceUrl: sourceUrl,
           script: script,
           createdAt: now,
           updatedAt: now,
@@ -521,6 +519,9 @@ class CustomSourceService {
           current[existingIndex] = old.copyWith(
             description: description,
             version: version,
+            // 没带链接的导入（比如手动粘贴同一份源）保留原链接，
+            // 「更新」按钮才不会被一次粘贴弄丢。
+            sourceUrl: sourceUrl,
             script: script,
             updatedAt: now,
             isEnabled: forceDisable ? false : old.isEnabled || shouldEnable,
@@ -582,47 +583,99 @@ class CustomSourceService {
     return CustomSourceImportResult.failed(reason);
   }
 
+  /// 下载 [url] 处的脚本。链接不合法、返回非 200、超时或不是合法 UTF-8
+  /// 时返回 null；超时与取消由 [cancel] 处理。
+  Future<String?> _downloadScript(
+    String url,
+    SourceRequestCancellation cancel,
+  ) {
+    return () async {
+      final parsedUri = Uri.tryParse(url.trim());
+      if (parsedUri == null ||
+          parsedUri.scheme.toLowerCase() != 'https' ||
+          parsedUri.host.isEmpty ||
+          parsedUri.userInfo.isNotEmpty) {
+        return null;
+      }
+      final importUri = normalizeCustomSourceScriptUrl(parsedUri);
+      final response = await _importSandbox.request(importUri, const {
+        'method': 'GET',
+        'timeout': 15000,
+        'httpsOnly': true,
+      }, cancellation: cancel);
+      return withSourceResponseLease(response, (owned) async {
+        if (owned.statusCode != 200) return null;
+        return utf8.decode(owned.bytes, allowMalformed: false);
+      });
+    }().timeout(
+      importTimeout,
+      onTimeout: () {
+        cancel.cancel('import timeout');
+        return null;
+      },
+    );
+  }
+
   Future<bool> importSourceFromUrl(
     String url, {
     SourceRequestCancellation? cancellation,
   }) async {
     final cancel = cancellation ?? SourceRequestCancellation();
     try {
-      final parsedUri = Uri.tryParse(url.trim());
-      if (parsedUri == null ||
-          parsedUri.scheme.toLowerCase() != 'https' ||
-          parsedUri.host.isEmpty ||
-          parsedUri.userInfo.isNotEmpty) {
-        return false;
-      }
-      final importUri = normalizeCustomSourceScriptUrl(parsedUri);
-      return await () async {
-        final response = await _importSandbox.request(importUri, const {
-          'method': 'GET',
-          'timeout': 15000,
-          'httpsOnly': true,
-        }, cancellation: cancel);
-        final script = await withSourceResponseLease(response, (owned) async {
-          if (owned.statusCode != 200) return null;
-          return utf8.decode(owned.bytes, allowMalformed: false);
-        });
-        if (script == null || !validateScript(script)) return false;
-        // Remote scripts remain disabled even when this is the first source,
-        // and replacing an existing source also requires explicit re-enable.
-        return await importLxMusicScript(
-          script,
-          autoEnable: false,
-          forceDisable: true,
-        );
-      }().timeout(
-        importTimeout,
-        onTimeout: () {
-          cancel.cancel('import timeout');
-          return false;
-        },
+      final script = await _downloadScript(url, cancel);
+      if (script == null || !validateScript(script)) return false;
+      // Remote scripts remain disabled even when this is the first source,
+      // and replacing an existing source also requires explicit re-enable.
+      // 链接记在源上：卡片「更新」按钮之后按它重新下载。
+      final result = await importLxMusicScriptWithResult(
+        script,
+        autoEnable: false,
+        forceDisable: true,
+        sourceUrl: url.trim(),
       );
+      return result.success;
     } catch (_) {
       if (!cancel.isCancelled) cancel.cancel('import failed');
+      return false;
+    }
+  }
+
+  /// 按导入时记下的链接重新下载脚本，原地更新这个源。
+  ///
+  /// id、创建时间与启用状态保持不变；名称/描述/版本/作者/脚本以新脚本
+  /// 文件头为准。没有链接、下载失败或脚本头无效时返回 false，提示由
+  /// 调用方负责。
+  Future<bool> updateSourceFromUrl(String id) async {
+    final int index = _sources.indexWhere((source) => source.id == id);
+    if (index < 0) return false;
+    final url = _sources[index].sourceUrl;
+    if (url == null || url.trim().isEmpty) return false;
+    final cancel = SourceRequestCancellation();
+    try {
+      final script = await _downloadScript(url, cancel);
+      if (script == null || !validateScript(script)) return false;
+      final header = parseSourceScriptHeader(script);
+      if (header == null) return false;
+      final now = _clock();
+      // 不过 _dedupeSources：同名不同 id 的云端源必须保留（见
+      // replaceAllSources），按 name|author 去重会把刚更新的源顶掉。
+      await _mutate<void>((current) {
+        final position = current.indexWhere((source) => source.id == id);
+        if (position < 0) return _SourceMutation(current, null);
+        final old = current[position];
+        current[position] = old.copyWith(
+          name: header['name'] ?? old.name,
+          description: header['description'] ?? '',
+          version: header['version'] ?? old.version,
+          author: header['author'] ?? old.author,
+          script: script,
+          updatedAt: now,
+        );
+        return _SourceMutation(current, null, invalidateEngines: {id});
+      });
+      return true;
+    } catch (_) {
+      if (!cancel.isCancelled) cancel.cancel('update failed');
       return false;
     }
   }

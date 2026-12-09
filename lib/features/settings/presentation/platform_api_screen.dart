@@ -41,6 +41,9 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
   String? _selectedId;
   final Set<String> _expanded = <String>{};
 
+  /// 正在按原链接重新下载配置的平台 id（「更新」按钮的转圈状态）。
+  String? _updatingPlatformId;
+
   List<PlatformApi> _apisOf(List<ImportedPlatform> imported) {
     final injected = widget.apis;
     if (injected != null) return injected;
@@ -102,6 +105,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     String json, {
     required String source,
     String origin = '',
+    String url = '',
     String? expectedPlatformId,
   }) async {
     final parsed = _parseForImport(json, expectedPlatformId);
@@ -111,6 +115,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
       parsed,
       source: source,
       origin: origin,
+      url: url,
       expectedPlatformId: expectedPlatformId,
     );
   }
@@ -121,6 +126,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     List<PlatformApi> parsed, {
     required String source,
     String origin = '',
+    String url = '',
     String? expectedPlatformId,
   }) async {
     // 「换 API」只有目标平台一个，不弹勾选——入口本身已经把范围说到那一
@@ -138,6 +144,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
       json,
       source: source,
       origin: origin,
+      url: url,
       expectedPlatformId: expectedPlatformId,
       platformIds: selected,
     );
@@ -270,6 +277,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     String json, {
     required String source,
     String origin = '',
+    String url = '',
     String? expectedPlatformId,
     Set<String>? platformIds,
   }) {
@@ -278,6 +286,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
       importedStore: ref.read(importedPlatformStoreProvider),
       source: source,
       origin: origin,
+      url: url,
       expectedPlatformId: expectedPlatformId,
       platformIds: platformIds,
     );
@@ -298,6 +307,45 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
           : s.platformApiImportOk(item.name),
       type: AppNotificationType.success,
     );
+  }
+
+  /// 链接导入的平台：按原链接重新下载配置，走一遍常规导入流程。
+  ///
+  /// 取回来的仍是这个平台的单平台配置时直接更新、不再弹勾选框；是合集
+  /// （或别的平台）时走勾选确认——合集可能带着没装过的平台，不能悄悄
+  /// 替用户加进来。
+  Future<void> _updateFromLink(ImportedPlatform entry) async {
+    final s = S.of(context);
+    setState(() => _updatingPlatformId = entry.id);
+    try {
+      final json = await ref
+          .read(platformApiImportSourceProvider)
+          .fetch(entry.url);
+      if (!mounted) return;
+      final parsed = _parseForImport(json, null);
+      if (parsed == null) return;
+      final host = Uri.tryParse(entry.url)?.host ?? entry.origin;
+      final updatesItself =
+          parsed.length == 1 && parsed.single.platformId == entry.id;
+      final outcome = await _commitImport(
+        json,
+        parsed,
+        source: 'link',
+        origin: host,
+        url: entry.url,
+        expectedPlatformId: updatesItself ? entry.id : null,
+      );
+      if (!mounted || outcome == null) return;
+      _afterInstall(outcome);
+    } catch (error) {
+      if (!mounted) return;
+      showAppNotification(
+        s.platformApiImportFailed(_reasonOf(error)),
+        type: AppNotificationType.error,
+      );
+    } finally {
+      if (mounted) setState(() => _updatingPlatformId = null);
+    }
   }
 
   @override
@@ -407,6 +455,13 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
               imported: importedEntry,
               // 导入平台可用文件或链接整份换掉自己的接口。
               onReplace: editable ? () => _showImportSheet(target: api) : null,
+              // 链接导入的平台记着原链接，可以一键「更新」。
+              onUpdate: importedEntry != null &&
+                      importedEntry.source == 'link' &&
+                      importedEntry.url.isNotEmpty
+                  ? () => _updateFromLink(importedEntry)
+                  : null,
+              updating: _updatingPlatformId == api.platformId,
             ),
             const SizedBox(height: 8),
             for (final call in api.calls)
@@ -617,6 +672,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
                   parsed,
                   source: 'link',
                   origin: uri.host,
+                  url: url,
                   expectedPlatformId: expectedPlatformId,
                 );
                 if (!mounted || outcome == null) return;
@@ -1011,11 +1067,19 @@ class _PlatformChip extends StatelessWidget {
 }
 
 class _PlatformSummary extends StatelessWidget {
-  const _PlatformSummary({required this.api, this.imported, this.onReplace});
+  const _PlatformSummary({
+    required this.api,
+    this.imported,
+    this.onReplace,
+    this.onUpdate,
+    this.updating = false,
+  });
 
   final PlatformApi api;
   final ImportedPlatform? imported;
   final VoidCallback? onReplace;
+  final VoidCallback? onUpdate;
+  final bool updating;
 
   @override
   Widget build(BuildContext context) {
@@ -1067,11 +1131,25 @@ class _PlatformSummary extends StatelessWidget {
                   ],
                 ),
               ),
-              if (onReplace != null) ...[
+              if (onUpdate != null || onReplace != null) ...[
                 const SizedBox(width: 8),
-                _ReplaceButton(
-                  label: s.platformApiReplace,
-                  onPressed: onReplace!,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (onUpdate != null) ...[
+                      _UpdateButton(
+                        label: s.update,
+                        busy: updating,
+                        onPressed: onUpdate!,
+                      ),
+                      if (onReplace != null) const SizedBox(width: 4),
+                    ],
+                    if (onReplace != null)
+                      _ReplaceButton(
+                        label: s.platformApiReplace,
+                        onPressed: onReplace!,
+                      ),
+                  ],
                 ),
               ],
             ],
@@ -1134,6 +1212,44 @@ class _ReplaceButton extends StatelessWidget {
     return TextButton.icon(
       onPressed: onPressed,
       icon: const Icon(Icons.swap_horiz_rounded, size: 15),
+      label: Text(label),
+      style: TextButton.styleFrom(
+        foregroundColor: accent,
+        backgroundColor: accent.withValues(alpha: 0.08),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+  }
+}
+
+/// 「换接口」旁边的「更新」按钮：按链接导入时记下的原链接重新下载配置。
+class _UpdateButton extends StatelessWidget {
+  const _UpdateButton({
+    required this.label,
+    required this.busy,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    return TextButton.icon(
+      onPressed: busy ? null : onPressed,
+      icon: busy
+          ? SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2, color: accent),
+            )
+          : const Icon(Icons.system_update_alt, size: 15),
       label: Text(label),
       style: TextButton.styleFrom(
         foregroundColor: accent,

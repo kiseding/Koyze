@@ -23,6 +23,7 @@ import 'package:koyze/features/local_music/domain/local_music_debug_log.dart';
 import 'package:koyze/features/local_music/domain/security_scoped_directory.dart';
 import 'package:koyze/features/local_music/presentation/local_file_manager_provider.dart';
 import 'package:koyze/features/local_music/presentation/local_music_provider.dart';
+import 'package:koyze/features/local_music/presentation/scan_rules_sheet.dart';
 import 'package:koyze/features/playlist/presentation/playlist_provider.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
@@ -88,6 +89,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
           ),
           children: [
             _buildRescanEntry(context),
+            _buildScanRulesEntry(context),
             _buildHeader(context, dirs, downloadDir, mediaStoreEnabled),
             if (_scanning || _scraping || _tagWriting) _buildProgress(context),
             Padding(
@@ -185,6 +187,79 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
                       Icons.chevron_right_rounded,
                       color: AppColors.mutedText(context),
                     ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 「扫描规则」：扫描时过滤时长/体积/重复曲目。从设置页搬进来——它和上面
+  /// 的「重新扫描」是同一件事的两面（一个定规则、一个动手扫），也都属于
+  /// 「本地音乐设置」这个入口。
+  Widget _buildScanRulesEntry(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: GlassSurface(
+        style: AppGlassStyle.regular,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.fromBorderSide(
+          AppGlass.hairline(context, emphasized: false),
+        ),
+        padding: EdgeInsets.zero,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => showScanRulesSheet(context, ref),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(Icons.tune_rounded, color: accent),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          S.of(context).scanRules,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.onScaffold(context),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          S.of(context).scanRulesSubtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.mutedText(context),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.mutedText(context),
+                  ),
                 ],
               ),
             ),

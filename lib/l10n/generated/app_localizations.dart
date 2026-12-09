@@ -3152,6 +3152,24 @@ abstract class AppLocalizations {
   /// **'Import failed. Check the link or the script.'**
   String get importLinkBad;
 
+  /// No description provided for @update.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get update;
+
+  /// No description provided for @sourceUpdateOk.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} updated'**
+  String sourceUpdateOk(String name);
+
+  /// No description provided for @sourceUpdateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Update failed. Check the link and try again.'**
+  String get sourceUpdateFailed;
+
   /// No description provided for @directDownloadHint.
   ///
   /// In en, this message translates to:
