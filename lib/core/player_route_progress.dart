@@ -2,7 +2,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 /// 全屏播放器路由过渡进度（0 = 未打开，1 = 完全打开）。
-/// MainScaffold 据此联动：底栏向下挤出、Tab 内容向上挤出、迷你栏扩张渐隐。
+/// 播放器页与迷你播放条据此做展开/收拢的 morph；主壳不跟随它移动顶栏，
+/// 打开时 Tab 栏留在原位，避免末段上滑淡出时闪一下。
 /// 拖拽关闭时也直接写该值，让整页元素跟手 morph，松手后由 API 收敛。
 final ValueNotifier<double> playerRouteProgress = ValueNotifier<double>(0);
 

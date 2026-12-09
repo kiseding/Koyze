@@ -9,7 +9,6 @@ import 'package:go_router/go_router.dart';
 import '../../../core/animations/micro_animations.dart';
 import '../../../core/motion/motion_tokens.dart';
 import '../../../l10n/app_strings.dart';
-import '../../../core/player_route_progress.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/effect_policy.dart';
 import '../../car_mode/presentation/car_mode_provider.dart';
@@ -55,10 +54,6 @@ final rootBranchIndex = ValueNotifier<int>(0);
 final rootHeaderBranchIndex = ValueNotifier<int>(0);
 
 class _MainScaffoldState extends ConsumerState<MainScaffold> {
-  // 上一帧 progress：判定方向——下滑/关闭（progress 下降）时 chrome
-  // 全程立即显示，迷你栏绝不"消失一下"；打开（上升）保留退场窗口。
-  double _prevProgress = 0;
-
   /// 页面玻璃共用的背景捕获 key，必须跨帧稳定。
   final BackdropKey _pageBackdropKey = BackdropKey();
 
@@ -137,129 +132,102 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
       }
     }
 
+    final shell = GlassScrollObserver(
+      child: RootShellLayout(
+        usesSideNavigation: usesSideNavigation,
+        // 底部 chrome 不再"占位"：页面一直画到屏幕底边，dock 是浮在上面
+        // 的一层液态玻璃，滚动内容从它后面经过并透出来。各根页面用这个
+        // 高度给自己的滚动列表留出底部安全距离。
+        obscuredBottom: chromeBottom,
+        child: navigationShell,
+      ),
+    );
+
+    // 顶部栏固定在壳层里，不跟着页面走。四个根页面只把标题和动作
+    // 发布到 rootHeaderController，栏本身在这里渲染一次——切 tab 时
+    // 页面在下面横移，栏原地不动，只有文字和药丸换位置。
+    // 页面内所有玻璃共用一次背景捕获（见 GlassBackdrop 的类注释）。
+    // key 必须跨帧稳定：每次 build 新建 BackdropKey 等于每帧换一组，
+    // 引擎就又要重新分组，反而更贵。
+    //
+    // 迷你条刻意留在这个 group 之外——它浮在页面之上，会压到页面玻璃，
+    // 重叠的玻璃共用同一个捕获会丢掉一层模糊。
+    final chrome = BackdropGroup(
+      backdropKey: _pageBackdropKey,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          shell,
+          if (!usesSideNavigation)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: ValueListenableBuilder<int>(
+                // 顶栏跟的是「视觉上的当前页」，不是路由索引：过渡一旦
+                // 决定去目标页就换过来，右上角的动作按钮和页面同一帧
+                // 到位，落地的瞬间就能点。
+                valueListenable: rootHeaderBranchIndex,
+                builder: (context, chromeIndex, _) {
+                  return ListenableBuilder(
+                    listenable: rootHeaderController,
+                    builder: (context, _) {
+                      final header = rootHeaderController.headerFor(
+                        chromeIndex,
+                      );
+                      return FrostedTabHeader(
+                        // 竖屏里标题不再渲染：选中的那个 tab 展开后就是
+                        // 这一页的名字，再写一遍大标题只是重复。title 仍
+                        // 传过去，回退标题栏（推送页）才用得到。
+                        title: header?.title ?? '',
+                        titleKey: header?.titleKey,
+                        actions: header?.actions ?? const [],
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+
+    // 全屏播放器打开/关闭时这里整块不动：顶栏与迷你条留在原位，展开与
+    // 收拢的 morph 由播放器路由自己负责。早先按播放器进度在最后 8% 把
+    // chrome 上移并淡出，只有两帧就走完，肉眼就是 Tab 栏「唰」地闪一下
+    // 消失在顶上——用户不要这个隐藏动作。
+    final content = Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.only(
+              right: contentRightInset,
+              top: contentTopInset,
+            ),
+            child: chrome,
+          ),
+        ),
+        Positioned(
+          left: usesSideNavigation ? miniInset : kMiniBarSideMargin,
+          right: usesSideNavigation
+              ? contentRightInset + miniInset
+              : kMiniBarSideMargin,
+          bottom: miniBottom,
+          child: MiniPlayer(floating: usesSideNavigation, alwaysShow: true),
+        ),
+      ],
+    );
+
     return Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: ValueListenableBuilder<double>(
-        valueListenable: playerRouteProgress,
-        builder: (context, progress, _) {
-          final descending = progress < _prevProgress;
-          _prevProgress = progress;
-          final visibleProgress = descending || progress <= 0.92
-              ? 0.0
-              : ((progress - 0.92) / 0.08).clamp(0.0, 1.0);
-          final eased = reduceMotion(context)
-              ? (visibleProgress == 0 ? 0.0 : 1.0)
-              : Curves.easeOutCubic.transform(visibleProgress);
-          final chromeOpacity = 1 - visibleProgress;
-          final tabPush = chromeBottom * 0.6;
-          final shell = GlassScrollObserver(
-            child: RootShellLayout(
-              usesSideNavigation: usesSideNavigation,
-              // 底部 chrome 不再"占位"：页面一直画到屏幕底边，dock 是浮在上面
-              // 的一层液态玻璃，滚动内容从它后面经过并透出来。各根页面用这个
-              // 高度给自己的滚动列表留出底部安全距离。
-              obscuredBottom: chromeBottom,
-              child: navigationShell,
-            ),
-          );
-
-          // 顶部栏固定在壳层里，不跟着页面走。四个根页面只把标题和动作
-          // 发布到 rootHeaderController，栏本身在这里渲染一次——切 tab 时
-          // 页面在下面横移，栏原地不动，只有文字和药丸换位置。
-          // 页面内所有玻璃共用一次背景捕获（见 GlassBackdrop 的类注释）。
-          // key 必须跨帧稳定：每次 build 新建 BackdropKey 等于每帧换一组，
-          // 引擎就又要重新分组，反而更贵。
-          //
-          // 迷你条刻意留在这个 group 之外——它浮在页面之上，会压到页面玻璃，
-          // 重叠的玻璃共用同一个捕获会丢掉一层模糊。
-          final chrome = BackdropGroup(
-            backdropKey: _pageBackdropKey,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                shell,
-                if (!usesSideNavigation)
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: ValueListenableBuilder<int>(
-                      // 顶栏跟的是「视觉上的当前页」，不是路由索引：过渡一旦
-                      // 决定去目标页就换过来，右上角的动作按钮和页面同一帧
-                      // 到位，落地的瞬间就能点。
-                      valueListenable: rootHeaderBranchIndex,
-                      builder: (context, chromeIndex, _) {
-                        return ListenableBuilder(
-                          listenable: rootHeaderController,
-                          builder: (context, _) {
-                            final header = rootHeaderController.headerFor(
-                              chromeIndex,
-                            );
-                            return FrostedTabHeader(
-                              // 竖屏里标题不再渲染：选中的那个 tab 展开后就是
-                              // 这一页的名字，再写一遍大标题只是重复。title 仍
-                              // 传过去，回退标题栏（推送页）才用得到。
-                              title: header?.title ?? '',
-                              titleKey: header?.titleKey,
-                              actions: header?.actions ?? const [],
-                            );
-                          },
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          );
-
-          final content = Stack(
-            children: [
-              Positioned.fill(
-                child: Opacity(
-                  opacity: chromeOpacity,
-                  child: Transform.translate(
-                    offset: Offset(0, -tabPush * eased),
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        right: contentRightInset,
-                        top: contentTopInset,
-                      ),
-                      child: chrome,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: usesSideNavigation ? miniInset : kMiniBarSideMargin,
-                right: usesSideNavigation
-                    ? contentRightInset + miniInset
-                    : kMiniBarSideMargin,
-                bottom: miniBottom,
-                child: Transform.scale(
-                  alignment: Alignment.bottomCenter,
-                  scale: 1 + 0.035 * eased,
-                  child: Opacity(
-                    opacity: chromeOpacity,
-                    child: MiniPlayer(
-                      floating: usesSideNavigation,
-                      alwaysShow: true,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-
-          return RootTabScope(
-            selectedIndex: selectedIndex,
-            onTap: onBranchTap,
-            child: RootHeaderScope(
-              controller: rootHeaderController,
-              child: content,
-            ),
-          );
-        },
+      body: RootTabScope(
+        selectedIndex: selectedIndex,
+        onTap: onBranchTap,
+        child: RootHeaderScope(
+          controller: rootHeaderController,
+          child: content,
+        ),
       ),
     );
   }
