@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../../support/source_text.dart';
 
-/// 榜单页布局的护栏（方案 A：竖屏极简单列 / 横屏按平台三列）。
+/// 榜单页布局的护栏（竖屏主卡 + 紧凑行分级 / 横屏按平台三列）。
 ///
 /// 这些结构一旦被改回去，就会退回「一进页面把几十个榜一次建完、并发几十个
 /// 详情请求」，或者丢掉卡片展开转场。
@@ -13,7 +13,7 @@ void main() {
   test('竖屏用 SliverList 按行懒构建', () {
     final portrait = source.substring(
       source.indexOf('Widget _buildPortraitBrowse'),
-      source.indexOf('List<LeaderboardCategory> _flattenCharts'),
+      source.indexOf('Map<String, int> _chartCountByPlatform'),
     );
     // 只有按行懒构建，才会「建一行订阅一次 songs provider」；退回
     // SliverToBoxAdapter + Column 就是几十个榜同时发请求。
@@ -24,10 +24,12 @@ void main() {
     expect(source, isNot(contains('SliverGrid(')));
   });
 
-  test('分段被摊平成一串榜单', () {
+  test('分段被摊平进主卡区与紧凑行', () {
     // 分组标题已经去掉：平台由吸顶的胶囊表示，列表里再挂一条「QQ音乐 ·
-    // 8 个榜单」是把同一句话说第二遍。摊平后 SliverList 仍然只建可见行。
-    expect(source, contains('List<LeaderboardCategory> _flattenCharts('));
+    // 8 个榜单」是把同一句话说第二遍。分段摊平成 heroes（主卡区）与
+    // rest（紧凑行）两串，SliverList 仍然只建可见行。
+    expect(source, contains('...section.heroes'));
+    expect(source, contains('...section.cards'));
     expect(source, isNot(contains('_BrowseRow')));
     expect(source, isNot(contains('_buildGroupLabel')));
   });

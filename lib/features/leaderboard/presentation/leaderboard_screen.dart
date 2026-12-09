@@ -230,7 +230,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     );
   }
 
-  /// 方案 A「极简列表」：竖屏单列按平台分段，横屏按平台三列并排。
+  /// 竖屏单列（主卡 + 紧凑行分级），横屏按平台三列并排。
   Widget _buildLeaderboardList(
     BuildContext context,
     List<LeaderboardLayoutItem> visible,
@@ -261,7 +261,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     return _buildPortraitBrowse(context, sections, contentWidth, names);
   }
 
-  /// 竖屏：方案 B 的极简单列。
+  /// 竖屏：分级单列——主卡区（热歌榜大卡 + 新歌/飙升半宽卡）在前，
+  /// 「其他榜单」紧凑行在后。
   ///
   /// 顶栏标题由根壳层发布（26px「榜单」），页面内不再重复大标题，也不再写
   /// 「CHARTS / N 个榜单」——榜单数量已经进了各自的平台胶囊，列表里那条
@@ -274,7 +275,12 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     Map<String, String> names,
   ) {
     final shown = _filteredSections(sections);
-    final charts = _flattenCharts(shown);
+    final heroes = [
+      for (final section in shown) ...section.heroes,
+    ];
+    final rest = [
+      for (final section in shown) ...section.cards,
+    ];
     final platforms = _platformsOf(sections);
     final counts = _chartCountByPlatform(sections);
     final selected = _resolvePlatformFilter(platforms);
@@ -317,7 +323,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                   setState(() => _platformFilter = platform),
             ),
           ),
-        if (charts.isEmpty)
+        if (heroes.isEmpty && rest.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
             child: Center(
@@ -329,13 +335,39 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
             ),
           )
         else
+          // 主卡最多三张（[kHeroChartNames]），一次构建不会引发全量请求；
+          // 其余榜单交给 SliverList.builder 只构建可见范围（含 cacheExtent），
+          // 四十多个榜不会一进页面就发四十多个请求——旧实现用
+          // SliverToBoxAdapter + Column 一次性构建全段，正是担心的场景。
           SliverPadding(
             // 顶部只留 2：胶囊下沿自带 8 的间距，再给 12 会空出一条断层。
             padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
             sliver: SliverList.builder(
-              itemCount: charts.length,
+              itemCount:
+                  (heroes.isEmpty ? 0 : 1) +
+                  (heroes.isEmpty || rest.isEmpty ? 0 : 1) +
+                  rest.length,
               itemBuilder: (context, index) {
-                final chart = charts[index];
+                var offset = 0;
+                if (heroes.isNotEmpty) {
+                  if (index == offset) {
+                    return _HeroChartArea(
+                      heroes: heroes,
+                      onOpen: (chart) => _openCategory(context, chart),
+                      onPlay: (chart) => _playLeaderboard(ref, chart),
+                    );
+                  }
+                  offset++;
+                }
+                // 分节标签只夹在主卡区和紧凑行之间：没有主卡时整页都是
+                // 紧凑行，再写「其他」就没有所指了。
+                if (offset == 1 && rest.isNotEmpty) {
+                  if (index == offset) {
+                    return _OtherChartsLabel(label: S.of(context).otherCharts);
+                  }
+                  offset++;
+                }
+                final chart = rest[index - offset];
                 return _LeaderboardChartTile(
                   category: chart,
                   onOpen: () => _openCategory(context, chart),
@@ -347,16 +379,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
         SliverToBoxAdapter(child: SizedBox(height: 20 + bottomInset)),
       ],
     );
-  }
-
-  /// 把分段摊平成一串榜单，交给 SliverList 懒构建。
-  ///
-  /// 让一行榜单决定「要不要拉详情」的是 [_LeaderboardChartTile] 自己的
-  /// build，而 SliverList 只构建可见范围（含 cacheExtent），所以四十多个榜
-  /// 不会一进页面就发四十多个请求——旧实现用 SliverToBoxAdapter + Column
-  /// 一次性构建全段，正是那段注释里担心的场景。
-  List<LeaderboardCategory> _flattenCharts(List<_LeaderboardSection> sections) {
-    return [for (final section in sections) ...section.allCards];
   }
 
   /// 每个平台有多少个榜。按平台累加而不是取第一条：布局里同一个平台被
@@ -776,14 +798,72 @@ Widget _leaderboardCover(
   );
 }
 
-/// 竖屏的一行榜单：封面 + 榜名 + 数量 + 前三首 + 播放键（方案 A 单列）。
+/// 竖屏主卡区：头牌榜大卡 + 新歌/飙升半宽卡。
 ///
-/// 做成 ConsumerWidget 而不是在 SliverList.builder 的 itemBuilder 里
-/// `ref.watch`——itemBuilder 是在布局阶段跑的，在那里注册依赖会被 Riverpod
-/// 判成「build 之外改状态」。放进自己的 build 后还有个好处：只有真正被
-/// 构建出来的行才订阅 songs provider，四十多个榜不会一进页面就全量请求。
-class _LeaderboardChartTile extends ConsumerWidget {
-  const _LeaderboardChartTile({
+/// 主卡最多三张（[kHeroChartNames]），一次构建不会引发全量详情请求；
+/// 其余榜单仍交给 SliverList 懒构建（见 [_buildPortraitBrowse]）。
+class _HeroChartArea extends StatelessWidget {
+  const _HeroChartArea({
+    required this.heroes,
+    required this.onOpen,
+    required this.onPlay,
+  });
+
+  final List<LeaderboardCategory> heroes;
+  final ValueChanged<LeaderboardCategory> onOpen;
+  final ValueChanged<LeaderboardCategory> onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = heroes.first;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _HeroChartCard(
+          category: first,
+          onOpen: () => onOpen(first),
+          onPlay: () => onPlay(first),
+        ),
+        if (heroes.length > 1) ...[
+          // IntrinsicHeight 是必需的：sliver 给的纵向约束无界，Row 直接
+          // stretch 会把「无限高」塞给子卡；先按内容算出内在高度再拉齐。
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _HalfChartCard(
+                    category: heroes[1],
+                    onOpen: () => onOpen(heroes[1]),
+                    onPlay: () => onPlay(heroes[1]),
+                  ),
+                ),
+                if (heroes.length > 2) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _HalfChartCard(
+                      category: heroes[2],
+                      onOpen: () => onOpen(heroes[2]),
+                      onPlay: () => onPlay(heroes[2]),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+}
+
+/// 主卡区的大卡：当期头牌榜（热歌榜）的全宽放大形态。
+///
+/// 封面是榜首三首的拼贴；榜单目录接口多数不给封面字段，拼贴里每张都走
+/// [SongArtwork] 补图链路。右上角一圈平台品牌色光晕点出归属。
+class _HeroChartCard extends ConsumerWidget {
+  const _HeroChartCard({
     required this.category,
     required this.onOpen,
     required this.onPlay,
@@ -806,46 +886,378 @@ class _LeaderboardChartTile extends ConsumerWidget {
             for (var index = 0; index < topSongs.length; index++)
               '${index + 1} ${topSongs[index].name}',
           ].join('   ');
+    final cardFill = _leaderboardCardFill(context);
+    final brand = platformBrandColor(context, platform);
 
     return Pressable(
       // 与首页、设置页同一套卡片展开转场：记下这一行的屏幕矩形，
       // 详情页由 expandablePage 做矩形 morph，关闭时沿原路收拢回来。
       captureExpandRect: true,
-      // 卡片规格对齐「歌单」页的 _PresetCard：圆角 18、内边距 12、
-      // 封面 48 圆角 14、标题 14.5。两个 tab 来回切时同一条目不该有两种
-      // 行高、两种字号，更不该有两种底色。
       borderRadius: BorderRadius.circular(18),
       onTap: onOpen,
       semanticLabel: category.name,
       child: Padding(
         padding: const EdgeInsets.only(bottom: 10),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: cardFill,
+              border: Border.fromBorderSide(AppGlass.hairline(context)),
+            ),
+            child: Stack(
+              children: [
+                // 品牌色光晕：大半藏在卡片外，Stack 的硬边裁剪会把它
+                // 修成卡片内的一弧亮色。
+                Positioned(
+                  right: -40,
+                  top: -60,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 180,
+                      height: 180,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            brand.withValues(alpha: 0.26),
+                            brand.withValues(alpha: 0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      _HeroCollage(
+                        category: category,
+                        platform: platform,
+                        songs: topSongs,
+                        cardFill: cardFill,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              category.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.2,
+                                height: 1.2,
+                                color: AppColors.onScaffold(context),
+                              ),
+                            ),
+                            if (songs != null && songs.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                S.of(context).chartSongCount(songs.length),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  height: 1.2,
+                                  color: AppColors.mutedText(context),
+                                ),
+                              ),
+                            ],
+                            if (songLine != null) ...[
+                              const SizedBox(height: 5),
+                              Text(
+                                songLine,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  height: 1.2,
+                                  color: AppColors.secondaryText(context),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      _TilePlayButton(
+                        category: category,
+                        onPressed: onPlay,
+                        diameter: 44,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 大卡封面的三连拼贴：榜首三首各占一格，错落叠放。
+/// 歌曲还没加载出来时退成一格（榜单自带封面或占位图）。
+class _HeroCollage extends StatelessWidget {
+  const _HeroCollage({
+    required this.category,
+    required this.platform,
+    required this.songs,
+    required this.cardFill,
+  });
+
+  final LeaderboardCategory category;
+  final String platform;
+  final List<MusicItem> songs;
+  final Color cardFill;
+
+  static const double _boxWidth = 96;
+  static const double _boxHeight = 72;
+  static const double _cover = 56;
+  static const double _step = 20;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = songs.isEmpty ? 1 : (songs.length > 3 ? 3 : songs.length);
+    final start = (_boxWidth - (_cover + _step * (count - 1))) / 2;
+    return SizedBox(
+      width: _boxWidth,
+      height: _boxHeight,
+      child: Stack(
+        children: [
+          for (var index = 0; index < count; index++)
+            Positioned(
+              left: start + _step * index,
+              top: index.isEven ? 8 : 0,
+              child: _collageCover(
+                context,
+                song: index < songs.length ? songs[index] : null,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _collageCover(BuildContext context, {required MusicItem? song}) {
+    // 每格封面下垫 2 点卡片色：相邻两格叠放处才有一条分隔缝。
+    return DecoratedBox(
+      decoration: BoxDecoration(color: cardFill),
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+            width: _cover - 4,
+            height: _cover - 4,
+            child: _leaderboardCover(
+              context,
+              song: song,
+              coverUrl: category.coverUrl,
+              platform: platform,
+              name: category.name,
+              cacheWidth: 120,
+              iconSize: 16,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 主卡区的半宽榜（新歌榜 / 飙升榜）：封面 + 榜名 + 榜首一首。
+class _HalfChartCard extends ConsumerWidget {
+  const _HalfChartCard({
+    required this.category,
+    required this.onOpen,
+    required this.onPlay,
+  });
+
+  final LeaderboardCategory category;
+  final VoidCallback onOpen;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final platform = category.platform ?? 'other';
+    final songs = ref.watch(leaderboardSongsProvider(category.id)).valueOrNull;
+    final topSong = songs == null || songs.isEmpty ? null : songs.first;
+
+    return Pressable(
+      captureExpandRect: true,
+      borderRadius: BorderRadius.circular(18),
+      onTap: onOpen,
+      semanticLabel: category.name,
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: _leaderboardCardFill(context),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.fromBorderSide(AppGlass.hairline(context)),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 50,
+                height: 50,
+                child: _leaderboardCover(
+                  context,
+                  song: topSong,
+                  coverUrl: category.coverUrl,
+                  platform: platform,
+                  name: category.name,
+                  cacheWidth: 120,
+                  iconSize: 18,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    category.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.1,
+                      height: 1.2,
+                      color: AppColors.onScaffold(context),
+                    ),
+                  ),
+                  if (topSong != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      topSong.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        height: 1.2,
+                        color: AppColors.mutedText(context),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            _TilePlayButton(
+              category: category,
+              onPressed: onPlay,
+              diameter: 32,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 「其他榜单」分节标签，只夹在主卡区和紧凑行之间。
+class _OtherChartsLabel extends StatelessWidget {
+  const _OtherChartsLabel({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 1.6,
+          color: AppColors.mutedText(context),
+        ),
+      ),
+    );
+  }
+}
+
+/// 竖屏「其他榜单」的紧凑行：36 封面 + 榜名 + 前两首 + 播放键。
+///
+/// 主卡升级后这一档只承载非主榜：比主卡区矮一档，把首屏让给热歌 / 新歌 /
+/// 飙升。
+///
+/// 做成 ConsumerWidget 而不是在 SliverList.builder 的 itemBuilder 里
+/// `ref.watch`——itemBuilder 是在布局阶段跑的，在那里注册依赖会被 Riverpod
+/// 判成「build 之外改状态」。放进自己的 build 后还有个好处：只有真正被
+/// 构建出来的行才订阅 songs provider，四十多个榜不会一进页面就全量请求。
+class _LeaderboardChartTile extends ConsumerWidget {
+  const _LeaderboardChartTile({
+    required this.category,
+    required this.onOpen,
+    required this.onPlay,
+  });
+
+  final LeaderboardCategory category;
+  final VoidCallback onOpen;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final platform = category.platform ?? 'other';
+    final songs = ref.watch(leaderboardSongsProvider(category.id)).valueOrNull;
+    final topSongs = songs == null
+        ? const <MusicItem>[]
+        : songs.take(2).toList(growable: false);
+    final songLine = topSongs.isEmpty
+        ? null
+        : [
+            for (var index = 0; index < topSongs.length; index++)
+              '${index + 1} ${topSongs[index].name}',
+          ].join('   ');
+
+    return Pressable(
+      captureExpandRect: true,
+      borderRadius: BorderRadius.circular(14),
+      onTap: onOpen,
+      semanticLabel: category.name,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 8),
         child: Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             color: _leaderboardCardFill(context),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(14),
             border: Border.fromBorderSide(AppGlass.hairline(context)),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               ClipRRect(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(10),
                 child: SizedBox(
-                  width: 48,
-                  height: 48,
+                  width: 36,
+                  height: 36,
                   child: _leaderboardCover(
                     context,
                     song: songs == null || songs.isEmpty ? null : songs.first,
                     coverUrl: category.coverUrl,
                     platform: platform,
                     name: category.name,
-                    cacheWidth: 144,
-                    iconSize: 20,
+                    cacheWidth: 108,
+                    iconSize: 14,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -856,39 +1268,34 @@ class _LeaderboardChartTile extends ConsumerWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                         letterSpacing: -0.1,
                         height: 1.2,
                         color: AppColors.onScaffold(context),
                       ),
                     ),
-                    // 副标题（平台 · 榜单数量）已经去掉：平台在分组标题里
-                    // 写着，数量对听众没有决策价值，留白只给榜名和前三首。
                     if (songLine != null) ...[
-                      // 8 而不是 5：去掉副标题后两行贴得太紧，榜名和歌曲挤成
-                      // 一块。卡片高度由 48 的封面决定（两行文字加起来 38），
-                      // 加 3 也不会把行撑高。
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 2),
                       Text(
                         songLine,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 10.5,
                           height: 1.2,
-                          color: AppColors.secondaryText(context),
+                          color: AppColors.mutedText(context),
                         ),
                       ),
                     ],
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               _TilePlayButton(
                 category: category,
                 onPressed: onPlay,
-                diameter: 38,
+                diameter: 30,
               ),
             ],
           ),

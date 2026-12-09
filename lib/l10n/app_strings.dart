@@ -349,6 +349,8 @@ class S {
       _l10n.chartVisibilityRatio(visible, total);
   String get chartSettingsHint => _l10n.chartSettingsHint;
   String get refreshCharts => _l10n.refreshCharts;
+  String get otherCharts => _l10n.otherCharts;
+  String chartSongCount(int count) => _l10n.chartSongCount(count);
   String get noSongData => _l10n.noSongData;
   String get showAll => _l10n.showAll;
   String get back => _l10n.back;

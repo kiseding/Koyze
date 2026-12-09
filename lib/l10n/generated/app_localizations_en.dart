@@ -578,6 +578,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get refreshCharts => 'Refresh charts';
 
   @override
+  String get otherCharts => 'Other charts';
+
+  @override
+  String chartSongCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count songs',
+      one: '$count song',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get noSongData => 'No songs';
 
   @override

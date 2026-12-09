@@ -1166,6 +1166,18 @@ abstract class AppLocalizations {
   /// **'Refresh charts'**
   String get refreshCharts;
 
+  /// No description provided for @otherCharts.
+  ///
+  /// In en, this message translates to:
+  /// **'Other charts'**
+  String get otherCharts;
+
+  /// No description provided for @chartSongCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} song} other{{count} songs}}'**
+  String chartSongCount(int count);
+
   /// No description provided for @noSongData.
   ///
   /// In en, this message translates to:

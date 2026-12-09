@@ -559,6 +559,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get refreshCharts => '刷新榜单';
 
   @override
+  String get otherCharts => '其他榜单';
+
+  @override
+  String chartSongCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 首',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get noSongData => '暂无歌曲数据';
 
   @override

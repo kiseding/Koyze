@@ -18,10 +18,12 @@ void main() {
     expect(button, isNot(contains('BackdropFilter')));
   });
 
-  test('竖屏与横屏各用各的直径', () {
-    // 竖屏 38（对齐歌单卡的播放键）、横屏 26（三列窄栏）：两个尺寸都得从
+  test('各档播放键直径从外面传入', () {
+    // 竖屏三档：主卡 44、半宽卡 32、紧凑行 30；横屏列 26。尺寸都得从
     // 外面传进去，不能写死在组件里。
-    expect(source, contains('diameter: 38'));
+    expect(source, contains('diameter: 44'));
+    expect(source, contains('diameter: 32'));
+    expect(source, contains('diameter: 30'));
     expect(source, contains('diameter: 26'));
   });
 
