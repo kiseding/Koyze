@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/logging/app_log.dart';
 import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/music_source/platform/platform_api_config.dart';
 import '../../../core/state/buildless_notifier.dart';
@@ -224,8 +225,15 @@ class SourceCheckController extends BuildlessNotifier<SourceCheckState> {
         isCancelled: () => _cancelRequested,
         onProgress: _onProgress,
       );
-    } catch (_) {
-      // 单个脚本跑挂不该把整页状态留在「检测中」。
+    } catch (error, stackTrace) {
+      // 单个脚本跑挂不该把整页状态留在「检测中」，但也不能无声无息：记一条
+      // 审计日志，否则报告不落盘、界面停在原状态，看起来就是「点了没反应」。
+      AppLog.instance.record(
+        'source_check',
+        'runSource failed: sourceId=${source.id} error=$error',
+        level: AppLogLevel.error,
+        stackTrace: stackTrace,
+      );
       report = null;
     }
     if (!mounted) return;

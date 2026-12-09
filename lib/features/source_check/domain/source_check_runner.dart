@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/logging/app_log.dart';
 import '../../custom_source/domain/custom_source.dart';
 import '../../custom_source/domain/custom_source_service.dart';
 import 'media_probe.dart';
@@ -90,7 +91,22 @@ class SourceCheckRunner {
     final resolvedSamples = <String, SourceCheckSample>{};
     for (final platform in declared) {
       if (cancelled()) return null;
-      final sample = samples[platform] ?? await findSample?.call(platform);
+      SourceCheckSample? sample = samples[platform];
+      if (sample == null && findSample != null) {
+        // 取样搜索可能抛（单平台搜索没有兜底超时/捕获，脚本或网络一异常就
+        // 直接 throw）。不能让一个平台的取样失败击穿整次检测——那样报告不落
+        // 盘、界面停在原状态，用户点「开始检测」看起来就是没反应。取样失败
+        // 只把这个平台记成「没取到样本」，其余平台照常测。
+        try {
+          sample = await findSample!(platform);
+        } catch (error) {
+          AppLog.instance.record(
+            'source_check',
+            'sample lookup failed, platform skipped: platform=$platform error=$error',
+            level: AppLogLevel.warning,
+          );
+        }
+      }
       if (sample != null) resolvedSamples[platform] = sample;
     }
     final tested = resolvedSamples.keys;
