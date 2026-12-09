@@ -9,6 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/text/artist_names.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/artwork_image.dart';
+import '../../../core/widgets/song_artwork.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
 import '../../playlist/presentation/playlist_provider.dart';
@@ -1048,6 +1049,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             _ArtworkTile(
               artwork: item.artwork,
               size: 46,
+              // 歌单不是「一首歌」，补封面链路按单曲 id 问详情，别拿歌单 id 去打。
+              song: isSonglist ? null : item,
               fallbackIcon: isSonglist
                   ? Icons.queue_music_rounded
                   : Icons.music_note_rounded,
@@ -1467,15 +1470,22 @@ class _ArtworkTile extends StatelessWidget {
     required this.artwork,
     required this.size,
     required this.fallbackIcon,
+    this.song,
   });
 
   final String? artwork;
   final double size;
   final IconData fallbackIcon;
 
+  /// 歌曲行传歌曲本身：有些平台的列表接口不给封面字段（网易云搜索只给
+  /// `album.picId`，拼地址要算 hash），[SongArtwork] 会按单曲再问一次平台
+  /// 补上。分组拼贴（专辑/歌手）没有「一首歌」可问，仍只传地址。
+  final MusicItem? song;
+
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(size * 0.24);
+    final song = this.song;
     final hasArtwork = artwork != null && artwork!.isNotEmpty;
     return ClipRRect(
       borderRadius: radius,
@@ -1491,7 +1501,15 @@ class _ArtworkTile extends StatelessWidget {
               width: 0.6,
             ),
           ),
-          child: hasArtwork
+          child: song != null
+              ? SongArtwork(
+                  song,
+                  width: size,
+                  height: size,
+                  fit: BoxFit.cover,
+                  placeholder: _fallback(context),
+                )
+              : hasArtwork
               ? ArtworkImage(
                   artwork!,
                   fit: BoxFit.cover,
@@ -1684,6 +1702,7 @@ class _CompactResultTile extends StatelessWidget {
             _ArtworkTile(
               artwork: item.artwork,
               size: 40,
+              song: isSonglist ? null : item,
               fallbackIcon: isSonglist
                   ? Icons.queue_music_rounded
                   : Icons.music_note_rounded,
