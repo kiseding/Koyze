@@ -1426,6 +1426,28 @@
   "sourceCheckStart": "Run check",
   "sourceCheckNeverRun": "Not tested",
   "sourceCheckTesting": "Testing…",
+  "sourceCheckSamplingFor": "Preparing sample track: {platform}",
+  "@sourceCheckSamplingFor": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceCheckTestingProgress": "Testing: {target} ({done}/{total})",
+  "@sourceCheckTestingProgress": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      },
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "sourceCheckRerun": "Re-test",
   "sourceCheckSummary": "{ok}/{total} platforms usable · {time}",
   "@sourceCheckSummary": {

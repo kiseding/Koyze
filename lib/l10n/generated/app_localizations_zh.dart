@@ -2331,6 +2331,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourceCheckTesting => '检测中…';
 
   @override
+  String sourceCheckSamplingFor(String platform) {
+    return '正在准备样本曲：$platform';
+  }
+
+  @override
+  String sourceCheckTestingProgress(String target, int done, int total) {
+    return '正在测试：$target（$done/$total）';
+  }
+
+  @override
   String get sourceCheckRerun => '重新检测';
 
   @override

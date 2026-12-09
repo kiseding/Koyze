@@ -2381,6 +2381,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sourceCheckTesting => 'Testing…';
 
   @override
+  String sourceCheckSamplingFor(String platform) {
+    return 'Preparing sample track: $platform';
+  }
+
+  @override
+  String sourceCheckTestingProgress(String target, int done, int total) {
+    return 'Testing: $target ($done/$total)';
+  }
+
+  @override
   String get sourceCheckRerun => 'Re-test';
 
   @override

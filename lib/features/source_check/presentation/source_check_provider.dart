@@ -10,6 +10,7 @@ import '../../../core/logging/app_log.dart';
 import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/music_source/platform/platform_api_config.dart';
 import '../../../core/state/buildless_notifier.dart';
+import '../../player/domain/music_item.dart';
 import '../../search/presentation/search_provider.dart';
 import '../../custom_source/domain/custom_source.dart';
 import '../../custom_source/presentation/custom_source_provider.dart';
@@ -51,6 +52,13 @@ List<String> sourceCheckQueriesFor(PlatformApi api) => <String>[
   ...sourceCheckFallbackQueries,
 ];
 
+/// 检测取样的单次搜索超时。
+///
+/// 检测是后台诊断，坏平台不值得陪它等满 dio 的几十秒：8 秒搜不到就放弃
+/// 该平台（记日志），把时间留给后面的平台。普通搜索页不共享这个值——
+/// 那里超时/失败要如实展示给用户，不能被检测悄悄吞掉。
+const Duration sourceCheckSampleSearchTimeout = Duration(seconds: 8);
+
 final sourceCheckRunnerProvider = Provider<SourceCheckRunner>((ref) {
   return SourceCheckRunner(
     service: ref.watch(customSourceServiceProvider),
@@ -61,11 +69,28 @@ final sourceCheckRunnerProvider = Provider<SourceCheckRunner>((ref) {
       final queries = sourceCheckQueriesFor(entry.api);
       final sources = ref.read(musicSourceServiceProvider);
       for (final query in queries) {
-        final songs = await sources.search(
-          query,
-          customSourceId: platform,
-          limit: 5,
-        );
+        final List<MusicItem> songs;
+        try {
+          songs = await sources
+              .search(query, customSourceId: platform, limit: 5)
+              .timeout(sourceCheckSampleSearchTimeout);
+        } on TimeoutException {
+          // 同一平台的后续关键词打的是同一个搜索后端，大概率同样慢：
+          // 直接放弃该平台，别让检测陪它把关键词逐个耗满超时。
+          AppLog.instance.record(
+            'source_check',
+            'sample search timed out after ${sourceCheckSampleSearchTimeout.inSeconds}s, platform skipped: platform=$platform query=$query',
+            level: AppLogLevel.warning,
+          );
+          break;
+        } catch (error) {
+          AppLog.instance.record(
+            'source_check',
+            'sample search failed, platform skipped: platform=$platform query=$query error=$error',
+            level: AppLogLevel.warning,
+          );
+          break;
+        }
         // 等结果的这段时间里配置可能换过，样本随之作废。
         if (!identical(ImportedPlatformRegistry.get(platform), entry)) {
           return null;
@@ -90,6 +115,7 @@ class SourceCheckState {
     this.done = 0,
     this.total = 0,
     this.current = '',
+    this.stage = SourceCheckStage.testing,
     this.activeSourceId = '',
     this.cancelled = false,
   });
@@ -100,6 +126,7 @@ class SourceCheckState {
   final int done;
   final int total;
   final String current;
+  final SourceCheckStage stage;
   final String activeSourceId;
   final bool cancelled;
 
@@ -112,6 +139,7 @@ class SourceCheckState {
     int? done,
     int? total,
     String? current,
+    SourceCheckStage? stage,
     String? activeSourceId,
     bool? cancelled,
   }) {
@@ -122,6 +150,7 @@ class SourceCheckState {
       done: done ?? this.done,
       total: total ?? this.total,
       current: current ?? this.current,
+      stage: stage ?? this.stage,
       activeSourceId: activeSourceId ?? this.activeSourceId,
       cancelled: cancelled ?? this.cancelled,
     );
@@ -139,6 +168,10 @@ class SourceCheckController extends BuildlessNotifier<SourceCheckState> {
 
   bool _cancelRequested = false;
 
+  /// 当前这次运行的取消信号。置标志之外还要叫醒正在等信号的在途操作
+  /// （取链/探测/取样），否则点「取消」后检测还要陪在途请求等满超时。
+  Completer<void>? _cancelSignalCompleter;
+
   @override
   SourceCheckState build() {
     unawaited(_hydrate());
@@ -155,11 +188,15 @@ class SourceCheckController extends BuildlessNotifier<SourceCheckState> {
 
   void cancel() {
     _cancelRequested = true;
+    final signal = _cancelSignalCompleter;
+    if (signal != null && !signal.isCompleted) signal.complete();
   }
 
   Future<void> runAll(List<CustomSource> sources) async {
     if (value.running || sources.isEmpty) return;
     _cancelRequested = false;
+    final cancelSignal = Completer<void>();
+    _cancelSignalCompleter = cancelSignal;
     publish(
       value.copyWith(
         running: true,
@@ -172,11 +209,17 @@ class SourceCheckController extends BuildlessNotifier<SourceCheckState> {
     );
 
     final runner = ref.read(sourceCheckRunnerProvider);
-    final reports = await runner.runAll(
-      sources,
-      isCancelled: () => _cancelRequested,
-      onProgress: _onProgress,
-    );
+    final List<SourceCheckReport> reports;
+    try {
+      reports = await runner.runAll(
+        sources,
+        isCancelled: () => _cancelRequested,
+        cancelSignal: cancelSignal.future,
+        onProgress: _onProgress,
+      );
+    } finally {
+      _cancelSignalCompleter = null;
+    }
     if (!mounted) return;
 
     var next = value.book;
@@ -206,6 +249,8 @@ class SourceCheckController extends BuildlessNotifier<SourceCheckState> {
   Future<void> runSource(CustomSource source) async {
     if (value.running) return;
     _cancelRequested = false;
+    final cancelSignal = Completer<void>();
+    _cancelSignalCompleter = cancelSignal;
     publish(
       value.copyWith(
         running: true,
@@ -223,6 +268,7 @@ class SourceCheckController extends BuildlessNotifier<SourceCheckState> {
       report = await runner.runScript(
         source,
         isCancelled: () => _cancelRequested,
+        cancelSignal: cancelSignal.future,
         onProgress: _onProgress,
       );
     } catch (error, stackTrace) {
@@ -235,6 +281,8 @@ class SourceCheckController extends BuildlessNotifier<SourceCheckState> {
         stackTrace: stackTrace,
       );
       report = null;
+    } finally {
+      _cancelSignalCompleter = null;
     }
     if (!mounted) return;
 
@@ -268,6 +316,7 @@ class SourceCheckController extends BuildlessNotifier<SourceCheckState> {
         done: progress.done,
         total: progress.total,
         current: progress.current,
+        stage: progress.stage,
         activeSourceId: progress.currentSourceId,
       ),
     );

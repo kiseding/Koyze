@@ -294,6 +294,94 @@ void main() {
     expect(progress, isNotEmpty);
     expect(progress.last.total, equals(1));
   });
+
+  test('runAll keeps going when one script throws', () async {
+    final service = _FakeService(
+      capabilities: _capabilities({'tx': null}),
+      respond: (_, _) async => (url: 'https://cdn/tx.mp3', type: null),
+      throwing: {'boom'},
+    );
+
+    final reports = await _runner(
+      service: service,
+      probe: _okProbe(),
+    ).runAll([_source('ok'), _source('boom'), _source('after')]);
+
+    // 抛异常的脚本要被跳过，但不能中断它后面的脚本。
+    expect(
+      reports.map((report) => report.sourceId),
+      equals(['ok', 'after']),
+    );
+  });
+
+  test('cancelSignal aborts an in-flight fetch', () async {
+    final service = _FakeService(
+      capabilities: _capabilities({'tx': null}),
+      respond: (_, _) => Completer<({String url, String? type})?>().future,
+    );
+    final cancelSignal = Completer<void>();
+    unawaited(
+      Future<void>.delayed(
+        const Duration(milliseconds: 50),
+        cancelSignal.complete,
+      ),
+    );
+
+    final stopwatch = Stopwatch()..start();
+    final report = await _runner(
+      service: service,
+      probe: _okProbe(),
+    ).runScript(source, cancelSignal: cancelSignal.future);
+    stopwatch.stop();
+
+    // 不中止的话要等满 firstTimeout(8s)+retry(25s)；中止后立即收工。
+    expect(report, isNull);
+    expect(stopwatch.elapsedMilliseconds, lessThan(2000));
+  });
+
+  test('cancelSignal aborts an in-flight sample lookup', () async {
+    final cancelSignal = Completer<void>();
+    unawaited(
+      Future<void>.delayed(
+        const Duration(milliseconds: 50),
+        cancelSignal.complete,
+      ),
+    );
+
+    final report = await SourceCheckRunner(
+      service: _FakeService(
+        capabilities: _capabilities({'tx': null}),
+        respond: (_, _) async => null,
+      ),
+      probe: _okProbe(),
+      findSample: (platform) => Completer<SourceCheckSample?>().future,
+    ).runScript(source, cancelSignal: cancelSignal.future);
+
+    expect(report, isNull);
+  });
+
+  test('the sampling phase reports progress', () async {
+    final progress = <SourceCheckProgress>[];
+
+    await SourceCheckRunner(
+      service: _FakeService(
+        capabilities: _capabilities({'tx': null, 'kw': null}),
+        respond: (_, _) async => (url: 'https://cdn/tx.mp3', type: null),
+      ),
+      probe: _okProbe(),
+      findSample: (platform) async => _samples[platform],
+    ).runScript(source, onProgress: progress.add);
+
+    final sampling = progress
+        .where((item) => item.stage == SourceCheckStage.sampling)
+        .toList();
+    expect(sampling.length, equals(2));
+    expect(sampling.first.total, equals(2));
+    expect(sampling.first.done, equals(0));
+    expect(sampling.last.done, equals(1));
+    // 取样结束后进入测试阶段。
+    expect(progress.last.stage, SourceCheckStage.testing);
+  });
 }
 
 /// 检测样本来自平台配置的试听关键词，测试里给固定的几首即可。
@@ -386,6 +474,7 @@ class _FakeService extends CustomSourceService {
     required this.capabilities,
     required this.respond,
     this.missing = const <String>{},
+    this.throwing = const <String>{},
   });
 
   final LxSourceCapabilities? capabilities;
@@ -398,11 +487,16 @@ class _FakeService extends CustomSourceService {
   /// 这些 id 模拟「脚本加载失败」。
   final Set<String> missing;
 
+  /// 这些 id 模拟「capabilitiesOf 直接抛异常」。
+  final Set<String> throwing;
+
   final List<bool> requireEnabledFlags = <bool>[];
 
   @override
-  Future<LxSourceCapabilities?> capabilitiesOf(String sourceId) async =>
-      missing.contains(sourceId) ? null : capabilities;
+  Future<LxSourceCapabilities?> capabilitiesOf(String sourceId) async {
+    if (throwing.contains(sourceId)) throw Exception('engine boom');
+    return missing.contains(sourceId) ? null : capabilities;
+  }
 
   @override
   Future<({String url, String? type})?> getMusicUrlDetailed(

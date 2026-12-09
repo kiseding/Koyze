@@ -744,6 +744,8 @@
   "sourceCheckStart": "开始检测",
   "sourceCheckNeverRun": "未检测",
   "sourceCheckTesting": "检测中…",
+  "sourceCheckSamplingFor": "正在准备样本曲：{platform}",
+  "sourceCheckTestingProgress": "正在测试：{target}（{done}/{total}）",
   "sourceCheckRerun": "重新检测",
   "sourceCheckSummary": "{ok}/{total} 个平台可用 · {time}",
   "sourceCheckDetails": "检测详情",

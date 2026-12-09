@@ -8,6 +8,7 @@ import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../l10n/app_strings.dart';
 import '../../custom_source/domain/custom_source.dart';
+import '../domain/source_check_runner.dart';
 import 'source_check_details.dart';
 import 'source_check_provider.dart';
 
@@ -54,7 +55,7 @@ class SourceCheckStrip extends ConsumerWidget {
         .join(s.en ? ', ' : '、');
 
     final String status = running
-        ? s.sourceCheckTesting
+        ? _runningStatus(s, state)
         : !ran
         ? s.sourceCheckNeverRun
         : tested
@@ -108,6 +109,20 @@ class SourceCheckStrip extends ConsumerWidget {
                     color: ran || running ? tone : AppColors.mutedText(context),
                   ),
                 ),
+                // 检测进行中给一条细进度：取样/测试各报各的 done/total，
+                // 用户能看到检测在推进，而不是一直转圈。
+                if (running) ...[
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: state.total > 0 ? state.fraction : null,
+                      minHeight: 3,
+                      color: tone,
+                      backgroundColor: AppColors.cardBorder(context),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -142,6 +157,40 @@ class SourceCheckStrip extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// 检测进行中的文案：区分「准备样本曲」和「逐平台测试」，带上进度。
+///
+/// 曾经这里只有一句「检测中…」：取样搜索可能卡几十秒，用户分不清是在推进
+/// 还是卡死，「没反应」的体感就是这么来的。
+String _runningStatus(S s, SourceCheckState state) {
+  if (state.current.isEmpty) return s.sourceCheckTesting;
+  if (state.stage == SourceCheckStage.sampling) {
+    final platform =
+        ImportedPlatformRegistry.displayName(state.current) ??
+        state.current;
+    return s.sourceCheckSamplingFor(platform);
+  }
+  return s.sourceCheckTestingProgress(
+    _prettyTarget(s, state.current),
+    state.done,
+    state.total,
+  );
+}
+
+/// `tx · flac` → `音乐甲 · flac`：平台 id 换成显示名，音质原样；
+/// `default` 是 runner 对「未声明音质」的占位，显示成本地化的「默认音质」。
+String _prettyTarget(S s, String current) {
+  final separator = ' · ';
+  final index = current.indexOf(separator);
+  if (index < 0) return current;
+  final platform = current.substring(0, index);
+  final quality = current.substring(index + separator.length);
+  final name = ImportedPlatformRegistry.displayName(platform) ?? platform;
+  final qualityName = quality == 'default'
+      ? s.sourceCheckDefaultQuality
+      : quality;
+  return '$name · $qualityName';
 }
 
 /// 检测明细的入口：卡片右侧的一枚「?」。

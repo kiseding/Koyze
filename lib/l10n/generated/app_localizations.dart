@@ -4322,6 +4322,18 @@ abstract class AppLocalizations {
   /// **'Testing…'**
   String get sourceCheckTesting;
 
+  /// No description provided for @sourceCheckSamplingFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing sample track: {platform}'**
+  String sourceCheckSamplingFor(String platform);
+
+  /// No description provided for @sourceCheckTestingProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing: {target} ({done}/{total})'**
+  String sourceCheckTestingProgress(String target, int done, int total);
+
   /// No description provided for @sourceCheckRerun.
   ///
   /// In en, this message translates to:

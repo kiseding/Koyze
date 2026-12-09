@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
 import 'package:koyze/core/music_source/platform/platform_api_config.dart';
+import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/features/custom_source/domain/custom_source.dart';
 import 'package:koyze/features/custom_source/domain/custom_source_service.dart';
 import 'package:koyze/features/custom_source/domain/lx_source_capabilities.dart';
@@ -48,6 +49,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    // StorageService 是进程级单例：不重置的话，上一个用例落盘的报告会
+    // 串进下一个用例的初始状态。
+    StorageService.resetInstanceForTesting();
     ImportedPlatformRegistry.hydrate([
       ImportedPlatform(
         api: const PlatformApi(

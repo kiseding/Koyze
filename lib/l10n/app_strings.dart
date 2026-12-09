@@ -1021,6 +1021,10 @@ class S {
   String get sourceCheckStart => _l10n.sourceCheckStart;
   String get sourceCheckNeverRun => _l10n.sourceCheckNeverRun;
   String get sourceCheckTesting => _l10n.sourceCheckTesting;
+  String sourceCheckSamplingFor(String platform) =>
+      _l10n.sourceCheckSamplingFor(platform);
+  String sourceCheckTestingProgress(String target, int done, int total) =>
+      _l10n.sourceCheckTestingProgress(target, done, total);
   String get sourceCheckRerun => _l10n.sourceCheckRerun;
   String sourceCheckSummary(int ok, int total, String time) =>
       _l10n.sourceCheckSummary(ok, total, time);
