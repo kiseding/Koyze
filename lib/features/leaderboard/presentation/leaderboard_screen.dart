@@ -31,19 +31,19 @@ import '../../../core/theme/platform_colors.dart';
 import 'leaderboard_settings_screen.dart';
 import '../../../core/logging/app_log.dart';
 
-/// 主卡区副卡与「其他榜单」紧凑行共用的卡片高度。
+/// 「其他榜单」紧凑行的卡片高度：50 封面 + 上下各留 10。
 ///
-/// 用户要求两者等高：副卡里封面 50、上下各留 10；紧凑行也用同样的 50
-/// 封面与 10 留白，于是同一页里除 boss 卡之外的每一张卡都是同一个高度，
-/// 不再是「上面一排副卡高、下面一行行矮一截」。
+/// 主卡区副卡已改为方形（边长随半宽走，见 [_HeroChartArea]），不再与
+/// 紧凑行共用这个高度；紧凑行保持原样，一页里除主卡区外仍是同一档。
 const double kSecondaryChartHeight = 70;
 
 /// 榜单页：按已保存的布局展示各平台，支持隐藏平台和榜单。
 ///
 /// 每个平台段的主卡区固定取这一段排在最前的三个榜：第一个当 boss 大卡，
-/// 后面两个当并排的副卡。不按榜名匹配——有的平台没有「热歌榜」，或名字
-/// 完全不同（例如汽水的官方榜），按名字找会让主卡区缺行。顺序沿用平台
-/// 配置/用户排好的布局顺序，第一个榜就是这一页最该被点的那一个。
+/// 后面两个当并排的方形副卡（边长随半宽，高度跟宽度走）。不按榜名匹配
+/// ——有的平台没有「热歌榜」，或名字完全不同（例如汽水的官方榜），按名
+/// 字找会让主卡区缺行。顺序沿用平台配置/用户排好的布局顺序，第一个榜就
+/// 是这一页最该被点的那一个。
 class LeaderboardScreen extends ConsumerStatefulWidget {
   const LeaderboardScreen({super.key, this.standalone = false});
 
@@ -399,7 +399,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                 }
                 final chart = rest[index - offset];
                 // 行间距放在卡片外：这样一行的 Pressable 矩形就是卡片本身
-                // 的高度（和副卡完全一致），不会被 8 点空隙撑高一截。
+                // 的高度，不会被 8 点空隙撑高一截。
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: _LeaderboardChartTile(
@@ -834,10 +834,13 @@ Widget _leaderboardCover(
   );
 }
 
-/// 竖屏主卡区：第一个榜当 boss 大卡 + 后面两个榜当并排副卡。
+/// 竖屏主卡区：第一个榜当 boss 大卡 + 后面两个榜当并排的方形副卡。
 ///
-/// 主卡区最多三张（见 [_LeaderboardSection.heroes]），一次构建不会引发
-/// 全量详情请求；其余榜单仍交给 SliverList 懒构建（见 [_buildPortraitBrowse]）。
+/// 副卡是正方形：边长取半宽（两卡均分主卡区宽度、中间留 10），高度跟
+/// 宽度走，用 [AspectRatio] 钉死 1:1；封面 1:1 吃满卡内，榜名与榜首浮在
+/// 图上（见 [_HalfChartCard]）。主卡区最多三张（见 [_LeaderboardSection.heroes]），
+/// 一次构建不会引发全量详情请求；其余榜单仍交给 SliverList 懒构建（见
+/// [_buildPortraitBrowse]）。
 class _HeroChartArea extends StatelessWidget {
   const _HeroChartArea({
     required this.heroes,
@@ -866,11 +869,16 @@ class _HeroChartArea extends StatelessWidget {
         ),
         // 副卡固定两个位置：平台榜单不足三个时补一张占位卡，主卡区的
         // 版式在任何平台上都保持不变（不会只剩一张副卡、右边空一截）。
+        // 两张都是方形：Expanded 给死宽度，AspectRatio 把高度钉成同宽。
         Row(
           children: [
-            Expanded(child: _heroSlot(first, 1)),
+            Expanded(
+              child: AspectRatio(aspectRatio: 1, child: _heroSlot(first, 1)),
+            ),
             const SizedBox(width: 10),
-            Expanded(child: _heroSlot(first, 2)),
+            Expanded(
+              child: AspectRatio(aspectRatio: 1, child: _heroSlot(first, 2)),
+            ),
           ],
         ),
         const SizedBox(height: 10),
@@ -1119,7 +1127,20 @@ class _HeroCollage extends StatelessWidget {
   }
 }
 
-/// 主卡区的半宽榜（新歌榜 / 飙升榜）：封面 + 榜名 + 榜首一首。
+/// 压图白字的文字阴影：一层薄黑，深浅封面上都读得清。
+const Shadow _overlayTextShadow = Shadow(
+  color: Color(0x73000000),
+  blurRadius: 3,
+  offset: Offset(0, 1),
+);
+
+/// 主卡区的方形副卡（新歌榜 / 飙升榜）：封面 1:1 吃满内宽，榜名 + 榜首
+/// 一首浮在图上。
+///
+/// 边长由 [_HeroChartArea] 的 AspectRatio 钉成 1:1；方形内宽就是封面边长，
+/// 封面是真正的 1:1，不被裁横。封面旁边没有放文字的地方，于是白字压在
+/// 底部渐变遮罩上，播放键同样浮在封面右下角——方形、1:1 封面、独立文字行
+/// 三者只能取二，这版选了前两个。
 class _HalfChartCard extends ConsumerWidget {
   const _HalfChartCard({
     required this.category,
@@ -1143,72 +1164,102 @@ class _HalfChartCard extends ConsumerWidget {
       onTap: onOpen,
       semanticLabel: category.name,
       child: Container(
-        height: kSecondaryChartHeight,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: _leaderboardCardFill(context),
           borderRadius: BorderRadius.circular(18),
           border: Border.fromBorderSide(AppGlass.hairline(context)),
         ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                width: 50,
-                height: 50,
+        // 玻璃框留着（10 留白 + 发丝边可见），内里整块交给封面：方形内宽
+        // 即封面边长，真 1:1。文字与播放键浮在图上，见 Positioned 一层。
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Stack(
+            children: [
+              Positioned.fill(
                 child: _leaderboardCover(
                   context,
                   song: topSong,
                   coverUrl: category.coverUrl,
                   platform: platform,
                   name: category.name,
-                  cacheWidth: 120,
-                  iconSize: 18,
+                  cacheWidth: 480,
+                  iconSize: 28,
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    category.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.1,
-                      height: 1.2,
-                      color: AppColors.onScaffold(context),
-                    ),
-                  ),
-                  if (topSong != null) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      topSong.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        height: 1.2,
-                        color: AppColors.mutedText(context),
+              // 底部遮罩：只压暗下缘一条，给白字兜底可读性；上缘透明，
+              // 封面主体颜色不受影响。
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 64,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: 0.62),
+                        ],
                       ),
                     ),
-                  ],
-                ],
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(width: 6),
-            _TilePlayButton(
-              category: category,
-              onPressed: onPlay,
-              diameter: 32,
-            ),
-          ],
+              // 右侧留 48 = 播放键（8 + 32）+ 8 空隙，文字不会钻到键下面。
+              Positioned(
+                left: 10,
+                right: 48,
+                bottom: 9,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      category.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.1,
+                        height: 1.2,
+                        color: Colors.white,
+                        shadows: [_overlayTextShadow],
+                      ),
+                    ),
+                    if (topSong != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        topSong.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          height: 1.2,
+                          color: Colors.white.withValues(alpha: 0.8),
+                          shadows: const [_overlayTextShadow],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: _TilePlayButton(
+                  category: category,
+                  onPressed: onPlay,
+                  diameter: 32,
+                  onOverlay: true,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1218,7 +1269,9 @@ class _HalfChartCard extends ConsumerWidget {
 /// 主卡区副卡的占位：平台榜单不足三个、又要保住两格版式时出现。
 ///
 /// 它不是「加载中」骨架，而是一个常驻入口：点开榜单设置，看看有没有被
-/// 隐藏的榜单可以补回来。尺寸与 [_HalfChartCard] 完全一致。
+/// 隐藏的榜单可以补回来。尺寸与版式与 [_HalfChartCard] 完全一致——同样
+/// 是方形、封面 1:1 吃满内宽、文字压图，只是封面恒为占位图、播放键换成
+/// 设置图标。
 class _PlaceholderChartCard extends StatelessWidget {
   const _PlaceholderChartCard({
     required this.platform,
@@ -1237,71 +1290,100 @@ class _PlaceholderChartCard extends StatelessWidget {
       onTap: onTap,
       semanticLabel: S.of(context).moreCharts,
       child: Container(
-        height: kSecondaryChartHeight,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: _leaderboardCardFill(context),
           borderRadius: BorderRadius.circular(18),
           border: Border.fromBorderSide(AppGlass.hairline(context)),
         ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                width: 50,
-                height: 50,
+        // 与 [_HalfChartCard] 同一套压图版式：封面 1:1 吃满内宽，文字浮
+        // 在遮罩上；播放键换成设置图标，占位封面本身就是浅色渐变，白字
+        // 一样要靠遮罩兜底。
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Stack(
+            children: [
+              Positioned.fill(
                 child: _leaderboardCover(
                   context,
                   song: null,
                   coverUrl: null,
                   platform: platform,
                   name: 'more-charts',
-                  cacheWidth: 120,
-                  iconSize: 18,
+                  cacheWidth: 480,
+                  iconSize: 28,
                   variant: variant,
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    S.of(context).moreCharts,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.1,
-                      height: 1.2,
-                      color: AppColors.onScaffold(context),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 64,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: 0.62),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    S.of(context).chartSettings,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      height: 1.2,
-                      color: AppColors.mutedText(context),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-            const SizedBox(width: 6),
-            Icon(
-              Icons.tune_rounded,
-              size: 18,
-              color: AppColors.mutedText(context),
-            ),
-          ],
+              // 右侧留 36 = 设置图标（10 + 18）+ 8 空隙。
+              Positioned(
+                left: 10,
+                right: 36,
+                bottom: 9,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      S.of(context).moreCharts,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.1,
+                        height: 1.2,
+                        color: Colors.white,
+                        shadows: [_overlayTextShadow],
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      S.of(context).chartSettings,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        height: 1.2,
+                        color: Colors.white.withValues(alpha: 0.8),
+                        shadows: const [_overlayTextShadow],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                right: 10,
+                bottom: 10,
+                child: Icon(
+                  Icons.tune_rounded,
+                  size: 18,
+                  color: Colors.white.withValues(alpha: 0.9),
+                  shadows: const [_overlayTextShadow],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1557,11 +1639,16 @@ class _TilePlayButton extends ConsumerWidget {
     required this.category,
     required this.onPressed,
     required this.diameter,
+    this.onOverlay = false,
   });
 
   final LeaderboardCategory category;
   final VoidCallback onPressed;
   final double diameter;
+
+  /// 浮在封面图上时用：浅色半透明底在封面上等于隐形，换深色半透明底 +
+  /// 白图标。卡片底色上的常规用法不传，保持原样。
+  final bool onOverlay;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1573,8 +1660,12 @@ class _TilePlayButton extends ConsumerWidget {
     );
     final onColor = AppColors.onScaffold(context);
     final accent = AppColors.accentOf(context);
-    final background = isNowPlaying ? accent : onColor.withValues(alpha: 0.06);
-    final iconColor = isNowPlaying ? Colors.white : onColor;
+    final background = isNowPlaying
+        ? accent
+        : onOverlay
+              ? Colors.black.withValues(alpha: 0.35)
+              : onColor.withValues(alpha: 0.06);
+    final iconColor = isNowPlaying || onOverlay ? Colors.white : onColor;
     return CardPlayButton(
       size: diameter,
       tooltip: isNowPlaying

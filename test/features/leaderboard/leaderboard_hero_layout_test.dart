@@ -1,8 +1,9 @@
 // 榜单页竖屏「主卡升级」分级布局的端到端验证。
 //
 // 钉四件事：
-//   1. 每个平台的第一个榜是全宽 boss 卡，第二、三个是并排的半宽副卡，
-//      其余榜进紧凑行（与副卡等高），「其他榜单」分节标签夹在两者之间；
+//   1. 每个平台的第一个榜是全宽 boss 卡，第二、三个是并排的方形副卡
+//      （边长=半宽、高度跟宽度走），其余榜进紧凑行（保持自己的高度），
+//      「其他榜单」分节标签夹在两者之间；
 //   2. 榜单不足三个的平台用「更多榜单」占位卡补满两个副卡位；
 //   3. 主卡的「N 首」计数与榜首行随 songs provider 落地，封面拼贴
 //      按榜首三首各出一格；
@@ -148,7 +149,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('主卡大、半宽并排、紧凑行在后，标签夹在中间', (tester) async {
+  testWidgets('主卡大、方形副卡并排、紧凑行在后，标签夹在中间', (tester) async {
     await pumpLeaderboard(tester);
 
     Rect cardOf(String name) {
@@ -166,15 +167,18 @@ void main() {
     final compact1 = cardOf('欧美榜');
     final compact2 = cardOf('抖音热歌榜');
 
-    // 主卡在最上且比半宽卡宽；两张半宽卡同一水平线、左右并排。
+    // 主卡在最上且比副卡宽；两张方形副卡同一水平线、左右并排，且高宽
+    // 相等（AspectRatio 钉死的 1:1）。
     expect(hero.top, lessThan(half1.top));
     expect(hero.width, greaterThan(half1.width));
     expect(half1.top, half2.top);
     expect(half2.left, greaterThan(half1.left));
     expect(half2.left - half1.right, closeTo(10, 0.5));
-    // 紧凑行在半宽卡之后，高度与副卡一致（同一档卡片），不再矮一截。
+    expect(half1.height, closeTo(half1.width, 0.5));
+    expect(half2.height, closeTo(half2.width, 0.5));
+    // 紧凑行在半宽卡之后，保持自己那一档的高度，不再跟着副卡变方。
     expect(compact1.top, greaterThan(half2.bottom));
-    expect(compact1.height, closeTo(half1.height, 0.5));
+    expect(compact1.height, closeTo(kSecondaryChartHeight, 0.5));
     expect(compact2.top, greaterThan(compact1.top));
 
     // 「其他榜单」标签夹在半宽卡与紧凑行之间。
@@ -217,6 +221,8 @@ void main() {
     );
     expect(left.top, right.top);
     expect(right.left, greaterThan(left.left));
+    // 占位卡与真副卡同版式：同样是方形。
+    expect(left.height, closeTo(left.width, 0.5));
     expect(boss.width, greaterThan(left.width));
   });
 
