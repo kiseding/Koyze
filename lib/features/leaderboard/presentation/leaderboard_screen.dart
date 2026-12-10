@@ -16,6 +16,7 @@ import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/frosted_tab_header.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/platform_icon.dart';
 import '../../../core/widgets/song_artwork.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/pressable.dart';
@@ -66,6 +67,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     final categoriesAsync = ref.watch(leaderboardCategoriesProvider);
     final layout = ref.watch(leaderboardLayoutProvider);
     final names = ref.watch(platformDisplayNamesProvider);
+    final icons = ref.watch(platformIconsProvider);
+    final fullNames = ref.watch(platformFullNamesProvider);
 
     // 按布局过滤出可见/隐藏
     final categoryByKey = <String, LeaderboardCategory>{};
@@ -200,6 +203,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                             contentWidth,
                             isLandscapeShell,
                             names,
+                            icons,
+                            fullNames,
                           );
                         },
                       ),
@@ -241,6 +246,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     double contentWidth,
     bool isLandscapeShell,
     Map<String, String> names,
+    Map<String, String> icons,
+    Map<String, String> fullNames,
   ) {
     final sections = _groupByPlatform(visible, categoryByKey);
     // 侧栏模式（横屏 / 桌面）才用左右分栏，但窗口拉窄时两栏会互相挤，
@@ -250,7 +257,14 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
       // 横屏 / 桌面走左栏，没有顶部标题栏，只需躲开状态栏。
       return Padding(
         padding: EdgeInsets.only(top: 12 + MediaQuery.paddingOf(context).top),
-        child: _buildBrowseColumns(context, sections, contentWidth, names),
+        child: _buildBrowseColumns(
+          context,
+          sections,
+          contentWidth,
+          names,
+          icons,
+          fullNames,
+        ),
       );
     }
     // 竖屏：**不要**在这一层套 top padding。
@@ -261,7 +275,14 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     // 个 tab 页里只有设置页看得到磨砂」：设置页把留白写在 ListView 的
     // padding 里，视口从屏幕顶开始，内容才会从栏背后穿过。
     // 现在留白改由 sliver 承担（见 [_buildPortraitBrowse]），视口回到 y=0。
-    return _buildPortraitBrowse(context, sections, contentWidth, names);
+    return _buildPortraitBrowse(
+      context,
+      sections,
+      contentWidth,
+      names,
+      icons,
+      fullNames,
+    );
   }
 
   /// 竖屏：分级单列——主卡区（热歌榜大卡 + 新歌/飙升半宽卡）在前，
@@ -276,6 +297,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     List<_LeaderboardSection> sections,
     double contentWidth,
     Map<String, String> names,
+    Map<String, String> icons,
+    Map<String, String> fullNames,
   ) {
     final shown = _filteredSections(sections);
     final heroes = [
@@ -321,6 +344,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
               platforms: platforms,
               counts: counts,
               names: names,
+              icons: icons,
+              fullNames: fullNames,
               selected: selected,
               onSelect: (platform) =>
                   setState(() => _platformFilter = platform),
@@ -412,6 +437,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     List<_LeaderboardSection> sections,
     double contentWidth,
     Map<String, String> names,
+    Map<String, String> icons,
+    Map<String, String> fullNames,
   ) {
     final shown = _filteredSections(sections);
     if (shown.isEmpty) {
@@ -473,6 +500,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                   platforms: _platformsOf(sections),
                   counts: _chartCountByPlatform(sections),
                   names: names,
+                  icons: icons,
+                  fullNames: fullNames,
                   selected: _resolvePlatformFilter(_platformsOf(sections)),
                   dense: true,
                   onSelect: (platform) =>
@@ -1571,10 +1600,15 @@ class _TilePlayButton extends ConsumerWidget {
   }
 }
 
-/// 平台胶囊按四列排列，平台增多时自动增加行数。
+/// 平台胶囊按「每行至多四颗、行数均分」排列，每颗撑满所在行的宽度。
+///
+/// 五家平台不排成 4+1——末行孤零零一颗太冷清，改成 3+2 两行均分；行数
+/// 由 `(n + 3) ~/ 4` 定，余数摊进前几行。每行独立等分可用宽度，所以
+/// 3 颗的行比 2 颗的行窄一点，但行行都顶到左右边距，不留空档；边距由
+/// 外层容器给出，胶囊本身不贴屏幕边缘。
 ///
 /// 数量写进胶囊里（`QQ音乐 8`），所以页面不再需要「8 个榜单」那行摘要，
-/// 也不再需要在列表里重复一遍分组标题。末行保留空列，不拉宽剩余胶囊。
+/// 也不再需要在列表里重复一遍分组标题。
 ///
 /// 顶层函数而不是 `_LeaderboardScreenState` 的方法：吸顶头
 /// （[_PlatformTabsHeader]）要在一个没有 state 引用的地方重建这排胶囊。
@@ -1583,49 +1617,57 @@ Widget _platformTabsGrid(
   required List<String> platforms,
   required Map<String, int> counts,
   required Map<String, String> names,
+  required Map<String, String> icons,
+  required Map<String, String> fullNames,
   required String? selected,
   required ValueChanged<String> onSelect,
   bool dense = false,
 }) {
-  const columns = 4;
+  const maxPerRow = 4;
   const spacing = 6.0;
-  final rowCount = (platforms.length + columns - 1) ~/ columns;
+  final rowCount = (platforms.length + maxPerRow - 1) ~/ maxPerRow;
+  // 均分：前 extra 行多摊一颗。5 → 3+2，7 → 4+3，8 → 4+4。
+  final base = platforms.length ~/ rowCount;
+  final extra = platforms.length % rowCount;
 
   return LayoutBuilder(
     builder: (context, constraints) {
-      final cellWidth =
-          (constraints.maxWidth - spacing * (columns - 1)) / columns;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var row = 0; row < rowCount; row++) ...[
             if (row > 0) const SizedBox(height: spacing),
-            Row(
-              children: [
-                for (var column = 0; column < columns; column++) ...[
-                  if (column > 0) const SizedBox(width: spacing),
-                  SizedBox(
-                    width: cellWidth,
-                    child: () {
-                      final index = row * columns + column;
-                      if (index >= platforms.length) {
-                        return const SizedBox.shrink();
-                      }
-                      final platform = platforms[index];
-                      return _PlatformTab(
-                        key: ValueKey('platform-tab-$platform'),
-                        platform: platform,
-                        label: names[platform] ?? platform,
-                        count: counts[platform] ?? 0,
-                        selected: selected == platform,
-                        dense: dense,
-                        onTap: () => onSelect(platform),
-                      );
-                    }(),
-                  ),
+            () {
+              // 每行独立等分：3 颗的行格窄、2 颗的行格宽，行行撑满。
+              final rowSize = base + (row < extra ? 1 : 0);
+              final cellWidth =
+                  (constraints.maxWidth - spacing * (rowSize - 1)) / rowSize;
+              final rowStart = row * base + (row < extra ? row : extra);
+              return Row(
+                children: [
+                  for (var column = 0; column < rowSize; column++) ...[
+                    if (column > 0) const SizedBox(width: spacing),
+                    SizedBox(
+                      width: cellWidth,
+                      child: () {
+                        final platform = platforms[rowStart + column];
+                        return _PlatformTab(
+                          key: ValueKey('platform-tab-$platform'),
+                          platform: platform,
+                          label: names[platform] ?? platform,
+                          iconUrl: icons[platform] ?? '',
+                          fullName: fullNames[platform] ?? '',
+                          count: counts[platform] ?? 0,
+                          selected: selected == platform,
+                          dense: dense,
+                          onTap: () => onSelect(platform),
+                        );
+                      }(),
+                    ),
+                  ],
                 ],
-              ],
-            ),
+              );
+            }(),
           ],
         ],
       );
@@ -1648,11 +1690,21 @@ class _PlatformTab extends StatelessWidget {
     required this.count,
     required this.selected,
     required this.onTap,
+    this.iconUrl = '',
+    this.fullName = '',
     this.dense = false,
   });
 
   final String platform;
+
+  /// 短名（[MusicPlatform.shortName]）。有图标时与图标搭配展示。
   final String label;
+
+  /// 配置里的图标地址；为空时胶囊文字回退到 [fullName]。
+  final String iconUrl;
+
+  /// 平台全名。没有图标时用它撑宽胶囊——宽底上只放两个字的短名太空。
+  final String fullName;
   final int count;
   final bool selected;
   final VoidCallback onTap;
@@ -1674,6 +1726,10 @@ class _PlatformTab extends StatelessWidget {
   Widget _buildPill(BuildContext context) {
     final fill = platformBrandFill(platform);
     final hue = platformBrandHue(platform);
+    // 胶囊内容「图标优先」：有图标画图标 + 短名；没图标才上全名撑版面
+    // ——宽底胶囊上只放两个字的短名显得空。全名也缺时退回短名。
+    final hasIcon = iconUrl.isNotEmpty;
+    final text = hasIcon || fullName.isEmpty ? label : fullName;
     // 玻璃三件套全部来自设置：染色浓度是「界面不透明度」，背后采样按
     // 「虚化」缩放，和导航栏、迷你播放器同一套。
     final alpha = GlassEffectConfig.surfaceAlpha;
@@ -1744,16 +1800,20 @@ class _PlatformTab extends StatelessWidget {
               ],
               Center(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  // 四颗等分 320dp 的宽度，英文平台名（QQ Music / NetEase）
-                  // 比中文长，真放不下时整颗等比缩一点，不要截断成「QQ Mus…」。
+                  // 呼吸感：内容与胶囊圆弧之间留一点距离；真放不下时
+                  // FittedBox 整颗等比缩，不截断成「QQ Mus…」。
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (hasIcon) ...[
+                          PlatformIcon(url: iconUrl, size: dense ? 14 : 16),
+                          const SizedBox(width: 5),
+                        ],
                         Text(
-                          label,
+                          text,
                           maxLines: 1,
                           style: TextStyle(
                             fontSize: dense ? 11 : 12.5,
@@ -1833,6 +1893,8 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
     required this.platforms,
     required this.counts,
     required this.names,
+    required this.icons,
+    required this.fullNames,
     required this.selected,
     required this.onSelect,
   });
@@ -1842,6 +1904,8 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
   final List<String> platforms;
   final Map<String, int> counts;
   final Map<String, String> names;
+  final Map<String, String> icons;
+  final Map<String, String> fullNames;
   final String? selected;
   final ValueChanged<String> onSelect;
 
@@ -1887,6 +1951,8 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
                   platforms: platforms,
                   counts: counts,
                   names: names,
+                  icons: icons,
+                  fullNames: fullNames,
                   selected: selected,
                   onSelect: onSelect,
                 ),
@@ -1905,7 +1971,9 @@ class _PlatformTabsHeader extends SliverPersistentHeaderDelegate {
         old.selected != selected ||
         !listEquals(old.platforms, platforms) ||
         !mapEquals(old.counts, counts) ||
-        !mapEquals(old.names, names);
+        !mapEquals(old.names, names) ||
+        !mapEquals(old.icons, icons) ||
+        !mapEquals(old.fullNames, fullNames);
   }
 }
 

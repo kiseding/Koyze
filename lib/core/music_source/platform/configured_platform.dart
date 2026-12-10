@@ -52,6 +52,9 @@ class ConfiguredPlatform extends MusicPlatform {
   @override
   String get shortName => api.shortName.isEmpty ? api.name : api.shortName;
 
+  @override
+  String get iconUrl => api.iconUrl;
+
   void dispose() => _dio.close(force: true);
 
   // ---------------------------------------------------------------------------

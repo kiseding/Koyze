@@ -286,6 +286,13 @@ PlatformApi parsePlatformApiMap(Map<String, dynamic> raw) {
   _checkHttps(baseUrl, 'baseUrl', allowEmpty: true);
   final referer = _optionalString(root, 'referer')?.trim() ?? '';
   _checkHttps(referer, 'referer', allowEmpty: true);
+  // 图标地址和 baseUrl 一样是平台自己域名下的资源，只收 HTTPS；上限 512
+  // 字符够放 CDN 长链接，又不至于让一条写错的地址把整份配置拖垮。
+  final iconUrl = _optionalString(root, 'iconUrl')?.trim() ?? '';
+  if (iconUrl.length > 512) {
+    throw const PlatformApiImportException('iconUrl 最长 512 个字符。');
+  }
+  _checkHttps(iconUrl, 'iconUrl', allowEmpty: true);
   final userAgent =
       _optionalString(root, 'userAgent')?.trim() ?? defaultImportedUserAgent;
   if (userAgent.isEmpty) {
@@ -352,6 +359,7 @@ PlatformApi parsePlatformApiMap(Map<String, dynamic> raw) {
     baseUrl: baseUrl,
     userAgent: userAgent,
     referer: referer,
+    iconUrl: iconUrl,
     headers: headers,
     notes: notes,
     calls: calls,

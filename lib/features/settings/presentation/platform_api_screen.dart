@@ -22,6 +22,7 @@ import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_modal.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/koyze_sheet.dart';
+import '../../../core/widgets/platform_icon.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../l10n/app_strings.dart';
 import '../../search/presentation/search_provider.dart';
@@ -995,6 +996,11 @@ class _ImportPlatformTile extends StatelessWidget {
       // 的「全名 · 接口数」不是一回事，挤在一行里互相抢注意力。
       title: Row(
         children: [
+          // 有图标先给图标：勾选前认平台靠脸，比读短名快。
+          if (api.iconUrl.isNotEmpty) ...[
+            PlatformIcon(url: api.iconUrl, size: 18),
+            const SizedBox(width: 8),
+          ],
           Flexible(
             child: Text(
               title,
@@ -1110,15 +1116,21 @@ class _PlatformChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: selected ? Colors.white : brand,
-                  shape: BoxShape.circle,
+              // 有图标用图标，没有才退回品牌色点。
+              if (api.iconUrl.isEmpty) ...[
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: selected ? Colors.white : brand,
+                    shape: BoxShape.circle,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 7),
+                const SizedBox(width: 7),
+              ] else ...[
+                PlatformIcon(url: api.iconUrl, size: 16),
+                const SizedBox(width: 7),
+              ],
               Text(
                 api.shortName,
                 style: TextStyle(
@@ -1164,6 +1176,12 @@ class _PlatformSummary extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              // 平台头像：配置里给了图标就摆出来，全名下面紧跟接口地址，
+              // 这一行就是「我是谁」的名片。
+              if (api.iconUrl.isNotEmpty) ...[
+                PlatformIcon(url: api.iconUrl, size: 32),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

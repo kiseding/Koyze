@@ -697,6 +697,7 @@ class PlatformApi {
     required this.userAgent,
     required this.referer,
     required this.calls,
+    this.iconUrl = '',
     this.headers = const {},
     this.notes = const [],
     this.leaderboards = const [],
@@ -711,6 +712,10 @@ class PlatformApi {
 
   final String name;
   final String shortName;
+
+  /// 平台图标地址（HTTPS），可为空。榜单胶囊、导入确认等界面拿它当平台
+  /// 头像；为空时由界面回退到全名或品牌色点。
+  final String iconUrl;
 
   /// 主要服务地址。既用于展示，也用于拼接 [PlatformApiCall.url] 里的
   /// 相对路径；每条绝对地址的接口仍然自带完整地址，换域名时不必改两处。
@@ -800,6 +805,7 @@ class PlatformApi {
     'platform': platformId,
     'name': name,
     'shortName': shortName,
+    if (iconUrl.isNotEmpty) 'iconUrl': iconUrl,
     'baseUrl': baseUrl,
     'userAgent': userAgent,
     'referer': referer,

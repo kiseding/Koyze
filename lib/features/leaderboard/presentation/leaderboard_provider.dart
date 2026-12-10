@@ -26,6 +26,26 @@ final platformDisplayNamesProvider = Provider<Map<String, String>>((ref) {
   };
 });
 
+/// 平台 id → 图标地址。只收有图标的平台。
+///
+/// 胶囊宽排版后「图标优先」：有图标画图标，没图标的回退全名（见
+/// leaderboard_screen 的 _PlatformTab），所以这里故意不给无图标的平台塞空串。
+final platformIconsProvider = Provider<Map<String, String>>((ref) {
+  final manager = ref.watch(platformManagerProvider);
+  return {
+    for (final platform in manager.all)
+      if (platform.iconUrl.isNotEmpty) platform.id: platform.iconUrl,
+  };
+});
+
+/// 平台 id → 全名。胶囊没有图标时用全名撑版面。
+final platformFullNamesProvider = Provider<Map<String, String>>((ref) {
+  final manager = ref.watch(platformManagerProvider);
+  return {
+    for (final platform in manager.all) platform.id: platform.name,
+  };
+});
+
 // 排行榜分类列表：磁盘缓存优先（冷启动直接渲染上次的榜单），
 // 后台拉取最新覆盖并落盘；失败且无缓存才进入错误态。
 final leaderboardCategoriesProvider =

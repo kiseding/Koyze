@@ -140,6 +140,9 @@ abstract class MusicPlatform {
   /// 界面上的短名（胶囊、下拉）。没单独给时就用全名。
   String get shortName => name;
 
+  /// 平台图标地址；没有图标时为空串。界面据此决定画图标还是回退文字。
+  String get iconUrl => '';
+
   /// Last classified failure. Search throws it; other calls keep a degraded
   /// empty result but leave this set so the UI can tell "no such song" from
   /// "the source failed".

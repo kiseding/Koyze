@@ -81,6 +81,33 @@ void main() {
       expect(roundTrip.toJson(), api.toJson());
     });
 
+    test('iconUrl 被解析、原样导出，非 HTTPS 拒绝', () {
+      final withIcon = _sample();
+      withIcon['iconUrl'] = 'https://img.example.com/migu.png';
+      final api = parsePlatformApiMap(withIcon);
+      expect(api.iconUrl, 'https://img.example.com/migu.png');
+      // 导出往返：iconUrl 写进 toJson，还能再解析回来。
+      expect(parsePlatformApiJson(api.toPrettyJson()).iconUrl, api.iconUrl);
+
+      // 没写时是空串，导出也不带这个键。
+      final plain = parsePlatformApiMap(_sample());
+      expect(plain.iconUrl, '');
+      expect(plain.toJson().containsKey('iconUrl'), isFalse);
+
+      expect(
+        () => parsePlatformApiMap(
+          _sample()..['iconUrl'] = 'http://img.example.com/migu.png',
+        ),
+        throwsA(
+          isA<PlatformApiImportException>().having(
+            (error) => error.message,
+            'message',
+            contains('HTTPS'),
+          ),
+        ),
+      );
+    });
+
     test('逐行歌词声明可以导出并再次导入', () {
       final api = parsePlatformApiMap(
         _sample(

@@ -2,12 +2,14 @@
 //
 // 为什么不能只做源码字符串断言：胶囊有几颗、进页面停在哪个平台、切平台
 // 之后还剩几段、滚动时胶囊会不会跟着跑掉，这些都只有真渲染一次才看得见。
-// 本文件钉五件事：
+// 本文件钉七件事：
 //   1. 胶囊只有四个平台，没有「全部」；
 //   2. 进页面就停在第一个平台，四个平台不会一起铺开；
 //   3. 点另一颗胶囊只换那一个平台的内容；
 //   4. 胶囊吸顶，滚到底也还在（随时能切）；
-//   5. 选中那颗是品牌色的玻璃面：浓度跟着「界面不透明度」，未选中的没有底。
+//   5. 选中那颗是品牌色的玻璃面：浓度跟着「界面不透明度」，未选中的没有底；
+//   6. 行数均分撑满（五家 → 3+2），单平台不画药丸条、两家一行对分；
+//   7. 胶囊内容图标优先，没图标才用全名撑版面。
 //
 // 静态榜单通过测试平台和导入配置提供，不发网络请求。
 import 'dart:convert';
@@ -68,6 +70,23 @@ class _StaticLeaderboardPlatform extends MusicPlatform {
       throw UnimplementedError();
 }
 
+/// 默认的四个假平台：等价于用户导入了四家平台配置。
+List<_StaticLeaderboardPlatform> _defaultStaticPlatforms() => [
+  _StaticLeaderboardPlatform('tx', '音乐甲', const [
+    LeaderboardCategory(id: 'tx:26', name: '热歌榜', platform: 'tx'),
+  ]),
+  _StaticLeaderboardPlatform('kw', '音乐乙', const [
+    LeaderboardCategory(id: 'kw:test', name: '酷我测试榜', platform: 'kw'),
+  ]),
+  _StaticLeaderboardPlatform('wy', '音乐丙', const [
+    LeaderboardCategory(id: 'wy:19723756', name: '飙升榜', platform: 'wy'),
+    LeaderboardCategory(id: 'wy:3778678', name: '热歌榜', platform: 'wy'),
+  ]),
+  _StaticLeaderboardPlatform('kg', '音乐丁', const [
+    LeaderboardCategory(id: 'kg:test', name: '酷狗测试榜', platform: 'kg'),
+  ]),
+];
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -88,6 +107,7 @@ void main() {
     Size size = const Size(1080, 2340),
     bool sideNavigation = false,
     StorageService? storage,
+    List<_StaticLeaderboardPlatform>? staticPlatforms,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 3.0;
@@ -114,39 +134,7 @@ void main() {
             final imported = ref.watch(importedPlatformsProvider);
             return BuiltInSourceManager(
               platforms: [
-                _StaticLeaderboardPlatform('tx', '音乐甲', const [
-                  LeaderboardCategory(
-                    id: 'tx:26',
-                    name: '热歌榜',
-                    platform: 'tx',
-                  ),
-                ]),
-                _StaticLeaderboardPlatform('kw', '音乐乙', const [
-                  LeaderboardCategory(
-                    id: 'kw:test',
-                    name: '酷我测试榜',
-                    platform: 'kw',
-                  ),
-                ]),
-                _StaticLeaderboardPlatform('wy', '音乐丙', const [
-                  LeaderboardCategory(
-                    id: 'wy:19723756',
-                    name: '飙升榜',
-                    platform: 'wy',
-                  ),
-                  LeaderboardCategory(
-                    id: 'wy:3778678',
-                    name: '热歌榜',
-                    platform: 'wy',
-                  ),
-                ]),
-                _StaticLeaderboardPlatform('kg', '音乐丁', const [
-                  LeaderboardCategory(
-                    id: 'kg:test',
-                    name: '酷狗测试榜',
-                    platform: 'kg',
-                  ),
-                ]),
+                ...(staticPlatforms ?? _defaultStaticPlatforms()),
                 for (final platform in imported)
                   ConfiguredPlatform(api: platform.api),
               ],
@@ -192,6 +180,106 @@ void main() {
     expect(find.text('音乐丁'), findsOneWidget);
   });
 
+  testWidgets('只有一个平台时不画药丸条', (tester) async {
+    await pumpLeaderboard(
+      tester,
+      staticPlatforms: [
+        _StaticLeaderboardPlatform('tx', '音乐甲', const [
+          LeaderboardCategory(id: 'tx:26', name: '热歌榜', platform: 'tx'),
+        ]),
+      ],
+    );
+
+    // 单平台没有可切换的对象，药丸纯属占地：一颗都不该出现，
+    // 平台名也没有别的落点（分组标题早已移除）。
+    expect(find.byKey(const ValueKey('platform-tab-tx')), findsNothing);
+    expect(find.text('音乐甲'), findsNothing);
+    // 榜单内容照常显示。
+    expect(find.text('热歌榜'), findsWidgets);
+  });
+
+  testWidgets('两个平台时一行均分撑满', (tester) async {
+    await pumpLeaderboard(
+      tester,
+      staticPlatforms: [
+        _StaticLeaderboardPlatform('tx', '音乐甲', const [
+          LeaderboardCategory(id: 'tx:26', name: '热歌榜', platform: 'tx'),
+        ]),
+        _StaticLeaderboardPlatform('kw', '音乐乙', const [
+          LeaderboardCategory(id: 'kw:test', name: '酷我测试榜', platform: 'kw'),
+        ]),
+      ],
+    );
+
+    final first = tester.getRect(
+      find.byKey(const ValueKey('platform-tab-tx')),
+    );
+    final second = tester.getRect(
+      find.byKey(const ValueKey('platform-tab-kw')),
+    );
+    // 同一行、等宽；两颗合起来顶满内容区宽度（左右边距各 20）。
+    expect(second.top, first.top);
+    expect(first.width, second.width);
+    final viewWidth =
+        tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    expect(second.right - first.left, closeTo(viewWidth - 40, 0.01));
+  });
+
+  testWidgets('有图标的平台：胶囊画图标 + 短名，全名让位', (tester) async {
+    addTearDown(ImportedPlatformRegistry.clearForTesting);
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
+    await pumpLeaderboard(tester, storage: storage);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(LeaderboardScreen)),
+      listen: false,
+    );
+    final config = {
+      'platform': 'iconic',
+      'name': '有图标音乐',
+      'shortName': '图标',
+      'iconUrl': 'https://img.example.com/iconic.png',
+      'baseUrl': 'https://api.example.com',
+      'calls': [
+        {
+          'id': 'search',
+          'method': 'GET',
+          'url': '/search',
+          'query': {'q': '{keyword}'},
+          'response': {
+            'listPath': 'data.songs',
+            'fields': {'id': 'id', 'name': 'name'},
+          },
+        },
+      ],
+      'leaderboards': [
+        {'id': 'daily', 'name': '图标日榜'},
+      ],
+    };
+    await container
+        .read(importedPlatformStoreProvider)
+        .importJson(jsonEncode(config), source: 'file');
+    await tester.pumpAndSettle();
+
+    final pill = find.byKey(const ValueKey('platform-tab-iconic'));
+    expect(pill, findsOneWidget);
+    // 图标优先：网络图 + 短名同框，全名不再上胶囊。
+    // 测试环境里图片请求必然失败，errorBuilder 兜底，不影响结构断言。
+    expect(
+      find.descendant(of: pill, matching: find.text('图标')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: pill, matching: find.text('有图标音乐')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: pill, matching: find.byType(Image)),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('导入任意配置平台后按声明显示榜单；删除后移除标签', (tester) async {
     addTearDown(ImportedPlatformRegistry.clearForTesting);
     final storage = StorageService.forTesting(
@@ -234,19 +322,28 @@ void main() {
 
     expect(pill, findsOneWidget);
     expect(
-      find.descendant(of: pill, matching: find.text('示例')),
+      find.descendant(of: pill, matching: find.text('示例音乐')),
       findsOneWidget,
     );
     expect(find.descendant(of: pill, matching: find.text('2')), findsOneWidget);
 
+    // 五家平台 → 3+2 均分：前三颗一行、后两颗一行，每行各自撑满宽度。
+    // 没有图标的平台胶囊用全名撑版面，所以这里找的是「示例音乐」。
     final firstRow = [
-      for (final platform in ['tx', 'kw', 'wy', 'kg'])
+      for (final platform in ['tx', 'kw', 'wy'])
         tester.getRect(find.byKey(ValueKey('platform-tab-$platform'))),
     ];
-    final fifth = tester.getRect(pill);
     expect(firstRow.map((rect) => rect.top).toSet(), hasLength(1));
-    expect(fifth.top, greaterThan(firstRow.first.bottom));
-    expect(fifth.width, closeTo(firstRow.first.width, 0.01));
+    final secondRow = [
+      for (final platform in ['kg', 'demo3'])
+        tester.getRect(find.byKey(ValueKey('platform-tab-$platform'))),
+    ];
+    expect(secondRow.map((rect) => rect.top).toSet(), hasLength(1));
+    expect(secondRow.first.top, greaterThan(firstRow.first.bottom));
+    // 两行的总宽一致（都顶到左右边距），2 颗的行格比 3 颗的行格宽。
+    expect(secondRow.last.right, closeTo(firstRow.last.right, 0.01));
+    expect(secondRow.first.left, closeTo(firstRow.first.left, 0.01));
+    expect(secondRow.first.width, greaterThan(firstRow.first.width));
 
     await tester.tap(pill);
     await tester.pumpAndSettle();
@@ -293,15 +390,16 @@ void main() {
         .importJson(jsonEncode(config), source: 'file');
     await tester.pumpAndSettle();
 
+    // 五家 → 3+2 均分：前三颗一行，汽水（第五颗）和第二行的酷狗同排。
     final firstRow = [
-      for (final platform in ['tx', 'kw', 'wy', 'kg'])
+      for (final platform in ['tx', 'kw', 'wy'])
         tester.getRect(find.byKey(ValueKey('platform-tab-$platform'))),
     ];
     var fifth = tester.getRect(pill);
     expect(pill, findsOneWidget);
     expect(firstRow.map((rect) => rect.top).toSet(), hasLength(1));
     expect(fifth.top, greaterThan(firstRow.first.bottom));
-    expect(fifth.width, closeTo(firstRow.first.width, 0.01));
+    expect(fifth.width, greaterThan(firstRow.first.width));
 
     final context = tester.element(find.byType(SliverPersistentHeader));
     final topInset = FrostedTabHeader.extent(context);
@@ -379,8 +477,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(pill, findsOneWidget);
+    // 没有图标的平台，胶囊用全名撑版面（短名「汽水」让位）。
     expect(
-      find.descendant(of: pill, matching: find.text('汽水')),
+      find.descendant(of: pill, matching: find.text('示例平台')),
       findsOneWidget,
     );
     expect(find.descendant(of: pill, matching: find.text('4')), findsOneWidget);
