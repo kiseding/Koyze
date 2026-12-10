@@ -27,36 +27,33 @@ EDITS = [
                 "import '../../../core/logging/app_log.dart';",
             ),
             (
+                # 2026-12 fddd1a3 把下载逻辑收敛进 _downloadScript：IIFE 直接
+                # return 下载结果，没有再包一层赋值。锚点跟着新结构走。
                 "      final importUri = normalizeCustomSourceScriptUrl(parsedUri);\n"
-                "      return await () async {\n"
-                "        final response = await _importSandbox.request(importUri, const {\n"
-                "          'method': 'GET',\n"
-                "          'timeout': 15000,\n"
-                "          'httpsOnly': true,\n"
-                "        }, cancellation: cancel);\n"
-                "        final script = await withSourceResponseLease(response, (owned) async {\n"
-                "          if (owned.statusCode != 200) return null;\n"
-                "          return utf8.decode(owned.bytes, allowMalformed: false);\n"
-                "        });\n",
+                "      final response = await _importSandbox.request(importUri, const {\n"
+                "        'method': 'GET',\n"
+                "        'timeout': 15000,\n"
+                "        'httpsOnly': true,\n"
+                "      }, cancellation: cancel);\n"
+                "      return withSourceResponseLease(response, (owned) async {\n"
+                "        if (owned.statusCode != 200) return null;\n"
+                "        return utf8.decode(owned.bytes, allowMalformed: false);\n"
+                "      });\n",
                 "      final importUri = normalizeCustomSourceScriptUrl(parsedUri);\n"
-                "      return await () async {\n"
-                "        // Web: 浏览器里没有 dart:io HttpClient（构造即抛 Unsupported\n"
-                "        // operation），链接导入一律交给同源服务端代取，顺带绕开 CORS。\n"
-                "        final String? script;\n"
-                "        if (isWebBuild) {\n"
-                "          script = await fetchSourceScriptViaServer(importUri);\n"
-                "        } else {\n"
-                "          final response = await _importSandbox.request(importUri, const {\n"
-                "            'method': 'GET',\n"
-                "            'timeout': 15000,\n"
-                "            'httpsOnly': true,\n"
-                "          }, cancellation: cancel);\n"
-                "          script = await withSourceResponseLease<String?>(\n"
-                "              response, (owned) async {\n"
-                "            if (owned.statusCode != 200) return null;\n"
-                "            return utf8.decode(owned.bytes, allowMalformed: false);\n"
-                "          });\n"
-                "        }\n",
+                "      // Web: 浏览器里没有 dart:io HttpClient（构造即抛 Unsupported\n"
+                "      // operation），链接导入一律交给同源服务端代取，顺带绕开 CORS。\n"
+                "      if (isWebBuild) {\n"
+                "        return await fetchSourceScriptViaServer(importUri);\n"
+                "      }\n"
+                "      final response = await _importSandbox.request(importUri, const {\n"
+                "        'method': 'GET',\n"
+                "        'timeout': 15000,\n"
+                "        'httpsOnly': true,\n"
+                "      }, cancellation: cancel);\n"
+                "      return withSourceResponseLease(response, (owned) async {\n"
+                "        if (owned.statusCode != 200) return null;\n"
+                "        return utf8.decode(owned.bytes, allowMalformed: false);\n"
+                "      });\n",
             ),
         ],
     ),
