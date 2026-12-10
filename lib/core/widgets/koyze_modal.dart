@@ -316,6 +316,10 @@ WrapAlignment _wrapAlignment(MainAxisAlignment alignment) {
 /// Dialog actions sit on a smaller type scale than page buttons and use a
 /// pill radius, so the same `TextButton`/`FilledButton` call sites read as
 /// iOS-style actions without being rewritten one by one.
+///
+/// 动作语言：取消/次要 = 扁平 [TextButton]（secondary 色）；主操作 =
+/// [FilledButton]（accent 实底 + 白字）；破坏性确认 = [FilledButton] 加
+/// `styleFrom(backgroundColor: colorScheme.error)`（error 实底 + 白字）。
 ThemeData dialogActionsTheme(BuildContext context) {
   final theme = Theme.of(context);
   final scheme = theme.colorScheme;

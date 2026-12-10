@@ -166,10 +166,10 @@ class _LocalFileManagerScreenState
             onPressed: () => Navigator.pop(ctx, false),
             child: Text(S.of(ctx).cancel),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(ctx).colorScheme.error,
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
             ),
             child: Text(S.of(ctx).delete),
           ),
@@ -699,12 +699,9 @@ class _RenameDialogState extends State<_RenameDialog> {
             style: TextStyle(color: AppColors.mutedText(context)),
           ),
         ),
-        TextButton(
+        FilledButton(
           onPressed: () => Navigator.pop(context, _controller.text.trim()),
-          child: Text(
-            S.of(context).save,
-            style: TextStyle(color: AppColors.accentOf(context)),
-          ),
+          child: Text(S.of(context).save),
         ),
       ],
     );

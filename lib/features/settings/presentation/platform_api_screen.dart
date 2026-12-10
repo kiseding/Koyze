@@ -835,10 +835,10 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
             onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(s.cancel),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(dialogContext).colorScheme.error,
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
             ),
             child: Text(s.delete),
           ),
