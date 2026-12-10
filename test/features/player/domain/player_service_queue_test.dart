@@ -70,6 +70,51 @@ void main() {
     },
   );
 
+  test('refreshQueuePlaybackResolution clears stale urls but keeps the playing item',
+      () async {
+    audioHandler = handler;
+    MediaItem item(String id, Map<String, dynamic> extras) =>
+        MediaItem(id: id, title: id, extras: extras);
+    await handler.updateQueue([
+      item('a', {
+        'url': 'file:///tmp/a.mp3',
+        'actualQuality': '320k',
+        'cacheKey': 'k-a',
+        'platform': 'test',
+      }),
+      item('b', {
+        'url': 'file:///tmp/b.mp3',
+        'remoteUrl': 'https://example.com/b.flac',
+        'actualQuality': 'flac',
+        'cacheKey': 'k-b',
+        'urlValidUntil': 1,
+        'platform': 'test',
+      }),
+    ]);
+
+    final service = PlayerService();
+    await service.refreshQueuePlaybackResolution();
+
+    final items = handler.queueItems;
+    expect(handler.currentQueueIndex, 0);
+    expect(handler.mediaItem.value?.id, 'a');
+    // 当前曲保留旧快照：它已经装好源，改字段只会让音质栏瞬间变空。
+    expect(items[0].extras?['actualQuality'], '320k');
+    expect(items[0].extras?['url'], 'file:///tmp/a.mp3');
+    // 尚未播放的曲目清掉快照，下一次播放会按新配置重新解析，
+    // 音质与时长才补得回来。
+    for (final key in [
+      'url',
+      'remoteUrl',
+      'cacheKey',
+      'actualQuality',
+      'urlValidUntil',
+    ]) {
+      expect(items[1].extras?.containsKey(key), isFalse, reason: key);
+    }
+    expect(items[1].extras?['platform'], 'test');
+  });
+
   test(
     'manual skip stays responsive after mode toggles on a lazy paged playlist',
     () async {

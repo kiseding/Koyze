@@ -95,5 +95,100 @@ void main() {
         isTrue,
       );
     });
+
+    test('装源后超过窗口仍未回到开头就放行，避免时间轴锁死', () {
+      // 真机上报的第一帧位置可能已经是 3 秒（切歌卡顿、导入音源后首次
+      // 解析很慢）。如果一直等「小位置」，进度条会永远停在 0，表现就是
+      // 「有声音但进度条不动」。
+      var now = DateTime(2026, 1, 1, 12);
+      final gate = TrackStartGate(clock: () => now)..arm();
+      const late = Duration(seconds: 3);
+      expect(gate.accepts(late, sourceInstalled: true), isFalse);
+      expect(gate.awaiting, isTrue);
+
+      now = now.add(const Duration(seconds: 2));
+      expect(gate.accepts(late, sourceInstalled: true), isTrue);
+      expect(gate.awaiting, isFalse);
+      expect(
+        gate.accepts(const Duration(seconds: 4), sourceInstalled: true),
+        isTrue,
+      );
+    });
+
+    test('重新 arm 会重置超时计时', () {
+      var now = DateTime(2026, 1, 1, 12);
+      final gate = TrackStartGate(clock: () => now)..arm();
+      expect(
+        gate.accepts(const Duration(seconds: 5), sourceInstalled: true),
+        isFalse,
+      );
+      now = now.add(const Duration(seconds: 5));
+      expect(
+        gate.accepts(const Duration(seconds: 5), sourceInstalled: true),
+        isTrue,
+      );
+
+      gate.arm();
+      expect(gate.awaiting, isTrue);
+      expect(
+        gate.accepts(const Duration(seconds: 5), sourceInstalled: true),
+        isFalse,
+        reason: '重新切歌后要从新的装源时刻重新计时',
+      );
+    });
+
+    test('源始终没标成 authoritative，但引擎已出声，过窗口也放行', () {
+      // 导入音源 / 换源后重播旧队列项时，sourceInstalled 可能一直是 false，
+      // 而引擎其实已经在出声。若一直挡着，就是「有声音但进度条不动」。
+      var now = DateTime(2026, 1, 1, 12);
+      final gate = TrackStartGate(clock: () => now)..arm();
+      expect(
+        gate.accepts(
+          const Duration(seconds: 3),
+          sourceInstalled: false,
+          playing: true,
+        ),
+        isFalse,
+      );
+      now = now.add(const Duration(seconds: 1));
+      expect(
+        gate.accepts(
+          const Duration(seconds: 3),
+          sourceInstalled: false,
+          playing: true,
+        ),
+        isFalse,
+        reason: '没到窗口还是要先挡，避免采信上一首的残留位置',
+      );
+      now = now.add(const Duration(seconds: 1));
+      expect(
+        gate.accepts(
+          const Duration(seconds: 3),
+          sourceInstalled: false,
+          playing: true,
+        ),
+        isTrue,
+      );
+      expect(gate.awaiting, isFalse);
+    });
+
+    test('没出声也没装源时，过窗口也不放行', () {
+      var now = DateTime(2026, 1, 1, 12);
+      final gate = TrackStartGate(clock: () => now)..arm();
+      expect(
+        gate.accepts(const Duration(seconds: 3), sourceInstalled: false),
+        isFalse,
+      );
+      now = now.add(const Duration(seconds: 5));
+      expect(
+        gate.accepts(
+          const Duration(seconds: 3),
+          sourceInstalled: false,
+          playing: false,
+        ),
+        isFalse,
+      );
+      expect(gate.awaiting, isTrue);
+    });
   });
 }

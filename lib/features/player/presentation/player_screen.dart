@@ -331,9 +331,11 @@ class _PlayerProgress extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final position = ref.watch(playerPositionProvider);
-    final totalMs = duration.inMilliseconds > 0
-        ? duration.inMilliseconds.toDouble()
-        : 1.0;
+    // 时长未知（接口没给 duration、引擎还没回报）时，不能拿 1ms 兜底：
+    // position / 1ms 会被 clamp 成 1.0，进度条就永远满格不动。这里把
+    // 「没有时长」当成 0 比例，等时长落地后再恢复正常滚动。
+    final hasDuration = duration > Duration.zero;
+    final totalMs = hasDuration ? duration.inMilliseconds.toDouble() : 0.0;
 
     Duration adjusted(Duration position, int deltaSeconds) {
       final milliseconds = (position.inMilliseconds + deltaSeconds * 1000)
@@ -366,13 +368,12 @@ class _PlayerProgress extends ConsumerWidget {
         child: ValueListenableBuilder<double>(
           valueListenable: seekPreview,
           builder: (context, preview, _) {
-            final effectivePos = seeking
+            final effectivePos = seeking && hasDuration
                 ? Duration(milliseconds: (preview * totalMs).round())
                 : position;
-            final ratio = (effectivePos.inMilliseconds / totalMs).clamp(
-              0.0,
-              1.0,
-            );
+            final ratio = hasDuration
+                ? (effectivePos.inMilliseconds / totalMs).clamp(0.0, 1.0)
+                : 0.0;
             return Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -404,12 +405,21 @@ class _PlayerProgress extends ConsumerWidget {
                                   // 下面，而不是等滑过 slop 才跳过去。
                                   ..dragStartBehavior = DragStartBehavior.down
                                   ..onStart = ((d) {
+                                    if (!hasDuration) return;
                                     onDragStart(ratioAt(d.localPosition));
                                   })
                                   ..onUpdate = ((d) {
+                                    if (!hasDuration) return;
                                     onDragUpdate(ratioAt(d.localPosition));
                                   })
                                   ..onEnd = ((_) {
+                                    // 时长未知时没有可跳的目标，直接取消这次
+                                    // scrub（如果已经冻结了进度），别让 0ms
+                                    // 的 seek 把播放器打到开头。
+                                    if (!hasDuration) {
+                                      if (seeking) onSeekCancel();
+                                      return;
+                                    }
                                     onSeekEnd(
                                       Duration(milliseconds: totalMs.round()),
                                     );
@@ -1950,10 +1960,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final remote = extras['remoteUrl']?.toString();
     // 本地音乐无 actualQuality/remoteUrl，但可从 file:// 扩展名推断音质
     // （.flac → 无损、.mp3 → 320k 等），避免一直显示“解析中…”。
+    //
+    // 最后一档退回 MusicItem 自身的 url：队列项 extras 是入队时拍的快照，
+    // 平台配置变更后可能缺 url，而歌曲对象上还有地址，能据此推断音质。
+    final extraUrl = extras['url']?.toString();
     final urlForQuality = (actualRaw != null && actualRaw.isNotEmpty)
         ? null
-        : (remote != null && remote.isNotEmpty ? remote : null) ??
-              extras['url']?.toString();
+        : (remote != null && remote.isNotEmpty
+              ? remote
+              : (extraUrl != null && extraUrl.isNotEmpty
+                    ? extraUrl
+                    : music.url));
     final actual = (actualRaw != null && actualRaw.isNotEmpty)
         ? actualRaw
         : (localActualRaw != null && localActualRaw.isNotEmpty)

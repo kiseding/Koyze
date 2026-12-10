@@ -422,6 +422,50 @@ class PlayerService {
     );
   }
 
+  /// 平台 / 音源配置换过之后，清掉队列里还没加载的曲目的旧解析快照。
+  ///
+  /// 队列项上的 `url` / `remoteUrl` / `actualQuality` 是首次播放时按当时的
+  /// 音源算出来的。导入新平台或切换音源后，这些快照可能来自已经不工作的源：
+  /// 再播这首时会因为「本地缓存可直接复用」而跳过解析，于是音质栏一直显示
+  /// 「未知」、引擎也不再回填时长（进度条不动）——只有重启重新入队才正常。
+  ///
+  /// 清掉这些字段，让下一次播放按新配置重新解析。正在播放的那一项不动：
+  /// 它已经装好源，改 extras 只会让音质栏瞬间变空；下次播放它时同样会重新
+  /// 解析。走 [LxAudioHandler.updateQueue] 而不是自己改内部队列，是为了保留
+  /// occurrence / 当前曲不变，也不会重载音频源。
+  Future<void> refreshQueuePlaybackResolution() async {
+    if (audioHandler is! LxAudioHandler) return;
+    final handler = audioHandler as LxAudioHandler;
+    final items = List<MediaItem>.from(handler.queueItems);
+    if (items.isEmpty) return;
+    final current = handler.currentQueueIndex;
+    var changed = false;
+    for (var i = 0; i < items.length; i++) {
+      // 当前曲保留：它已经装好源，改 extras 只会让音质栏瞬间变空。
+      if (i == current) continue;
+      final extras = items[i].extras;
+      if (extras == null ||
+          (!extras.containsKey('url') &&
+              !extras.containsKey('remoteUrl') &&
+              !extras.containsKey('cacheKey') &&
+              !extras.containsKey('actualQuality'))) {
+        continue;
+      }
+      final next = Map<String, dynamic>.from(extras)
+        ..remove('url')
+        ..remove('remoteUrl')
+        ..remove('cacheKey')
+        ..remove('actualQuality')
+        ..remove('urlValidUntil')
+        ..remove('_playbackCacheDownloadStarted')
+        ..remove('_playbackResolutionCancelToken');
+      items[i] = items[i].copyWith(extras: next);
+      changed = true;
+    }
+    if (!changed) return;
+    await handler.updateQueue(items);
+  }
+
   /// 平台配置换过之后，按新配置重算队列里当前曲附近的封面。
   ///
   /// 队列项上的封面地址是入队那一刻算出来的。配置里后来才补上的 CDN 改写

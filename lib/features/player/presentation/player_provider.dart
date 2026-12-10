@@ -48,7 +48,11 @@ final playbackSpeedBindingProvider = Provider<void>((ref) {
         unawaited(handler.setPlaybackSpeed(speed));
       }
     } catch (error) {
-      AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
+      AppLog.instance.record(
+        'player',
+        'audioHandler not initialized yet: $error',
+        level: AppLogLevel.warning,
+      );
       // 启动引导还没完成，audioHandler 仍是未初始化的 late 变量。
     }
   }
@@ -64,7 +68,11 @@ final playbackSpeedBindingProvider = Provider<void>((ref) {
       ref.onDispose(subscription.cancel);
     }
   } catch (error) {
-    AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
+    AppLog.instance.record(
+      'player',
+      'audioHandler not initialized yet: $error',
+      level: AppLogLevel.warning,
+    );
     // 同上：引导完成前没有处理器可用。
   }
 });
@@ -86,7 +94,11 @@ final playbackTuningBindingProvider = Provider<void>((ref) {
       );
       unawaited(handler.setSkipSilence(ref.read(skipSilenceEnabledProvider)));
     } catch (error) {
-      AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
+      AppLog.instance.record(
+        'player',
+        'audioHandler not initialized yet: $error',
+        level: AppLogLevel.warning,
+      );
       // 启动引导还没完成，audioHandler 仍是未初始化的 late 变量。
     }
   }
@@ -103,7 +115,11 @@ final audioEnhancementSupportedProvider = Provider<bool>((ref) {
     final handler = audioHandler;
     if (handler is LxAudioHandler) return handler.enhancement.isSupported;
   } catch (error) {
-    AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
+    AppLog.instance.record(
+      'player',
+      'audioHandler not initialized yet: $error',
+      level: AppLogLevel.warning,
+    );
     // 启动引导还没完成。
   }
   return false;
@@ -118,7 +134,11 @@ final playerSpectrumSupportedProvider = Provider<bool>((ref) {
     final handler = audioHandler;
     if (handler is LxAudioHandler) return handler.spectrum.available;
   } catch (error) {
-    AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
+    AppLog.instance.record(
+      'player',
+      'audioHandler not initialized yet: $error',
+      level: AppLogLevel.warning,
+    );
     // 启动引导还没完成。
   }
   return false;
@@ -135,7 +155,11 @@ final audioEnhancementBindingProvider = Provider<void>((ref) {
       if (handler is! LxAudioHandler) return;
       handler.applyEnhancements(ref.read(audioEnhancementProvider));
     } catch (error) {
-      AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
+      AppLog.instance.record(
+        'player',
+        'audioHandler not initialized yet: $error',
+        level: AppLogLevel.warning,
+      );
       // 同上。
     }
   }
@@ -208,6 +232,10 @@ final playerServiceProvider = Provider<PlayerService>((ref) {
   // 否则用户得重启应用重新入队才看得到封面。
   ref.listen(musicSourceServiceProvider, (_, _) {
     unawaited(service.refreshQueueArtwork());
+    // 同一时刻也要把队列项上的旧播放解析快照清掉：导入平台 / 换音源后，
+    // 队列里早先入队的歌如果直接复用旧缓存地址，会跳过解析，音质栏一直
+    // 显示「未知」、时长也补不回来——只有重启重新入队才正常。
+    unawaited(service.refreshQueuePlaybackResolution());
   });
   return service;
 });
@@ -373,26 +401,60 @@ final playModeProvider = Provider<PlayMode>((ref) {
 /// 才可能出现的」小位置再放行。挡住期间由 [PositionNotifier] 自己把进度
 /// 发布成 0，所以视觉上是立刻回到开头的。
 class TrackStartGate {
-  TrackStartGate({this.window = const Duration(seconds: 2)});
+  TrackStartGate({
+    this.window = const Duration(seconds: 2),
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
 
   /// 换歌后仍然可信的位置上限。新曲目从 0 起播，超过这个数的读数只能来自
   /// 上一首的残留；设成 2 秒是给「起播就已经在 1 秒多」的慢速音源留余量。
   final Duration window;
 
+  final DateTime Function() _clock;
+
   bool _awaiting = false;
+
+  /// 装源后开始计时的时刻：过了 [window] 还没等到小位置就放行，见 [accepts]。
+  DateTime? _sourceInstalledAt;
 
   /// 是否正在等新曲目的第一个可信位置。
   bool get awaiting => _awaiting;
 
   /// 换歌：开始挡。
-  void arm() => _awaiting = true;
+  void arm() {
+    _awaiting = true;
+    _sourceInstalledAt = null;
+  }
 
   /// 引擎上报的位置是否可以采信。放行时自动结束等待。
-  bool accepts(Duration position, {required bool sourceInstalled}) {
+  ///
+  /// 装源后最多再等 [window]：如果这期间引擎位置始终没落回新曲开头，说明
+  /// 「超过 2 秒」不是上一首的残留，而是新曲自己的播放已经走过去了（切歌
+  /// 卡顿、界面被长任务拖住时，第一次采信往往已经晚了）。继续挡下去只会让
+  /// 进度条永远停在 0——表现就是「有声音，但进度条不动」。宁可放行一帧旧
+  /// 位置，也不能把时间轴锁死。
+  ///
+  /// 还有一条更糟的路径：队列里早先入队的歌在导入音源 / 换源后重播时，
+  /// 有时源一直没被标成 authoritative（`sourceInstalled` 永远为 false），
+  /// 而引擎其实已经正常出声。这种情况下同样会「有声音但进度条不动」，所以
+  /// 只要 [playing] 为真且过了 [window]，也放行。
+  bool accepts(
+    Duration position, {
+    required bool sourceInstalled,
+    bool playing = false,
+  }) {
     if (!_awaiting) return true;
-    if (!sourceInstalled || position > window) return false;
-    _awaiting = false;
-    return true;
+    final now = _clock();
+    final installedAt = _sourceInstalledAt ??= now;
+    if (sourceInstalled && position <= window) {
+      _awaiting = false;
+      return true;
+    }
+    if (now.difference(installedAt) >= window && (sourceInstalled || playing)) {
+      _awaiting = false;
+      return true;
+    }
+    return false;
   }
 }
 
@@ -434,7 +496,11 @@ class PositionNotifier extends BuildlessNotifier<Duration>
         final handler = audioHandler;
         if (handler is LxAudioHandler) _startTracking(handler);
       } catch (error) {
-        AppLog.instance.record('player', 'no handler yet, position stays zero: $error', level: AppLogLevel.warning);
+        AppLog.instance.record(
+          'player',
+          'no handler yet, position stays zero: $error',
+          level: AppLogLevel.warning,
+        );
         // No handler yet: stay at zero until the provider is rebuilt.
       }
     }
@@ -493,6 +559,9 @@ class PositionNotifier extends BuildlessNotifier<Duration>
     return _trackStartGate.accepts(
       position,
       sourceInstalled: handler?.hasInstalledPositionSource ?? false,
+      // 引擎已出声却始终没被标成 authoritative 时，也必须能放行，
+      // 否则时间轴会永远停在 0（有声音但进度条不动）。
+      playing: handler?.playbackState.value.playing ?? false,
     );
   }
 
@@ -777,7 +846,11 @@ class SleepTimerNotifier extends BuildlessNotifier<SleepTimerState> {
       try {
         _pause = audioHandler.pause;
       } catch (error) {
-        AppLog.instance.record('player', 'pause is a no-op for now: $error', level: AppLogLevel.warning);
+        AppLog.instance.record(
+          'player',
+          'pause is a no-op for now: $error',
+          level: AppLogLevel.warning,
+        );
         // Leave the no-op pause in place.
       }
     }
@@ -914,7 +987,11 @@ class SleepTimerNotifier extends BuildlessNotifier<SleepTimerState> {
       final handler = audioHandler;
       if (handler is LxAudioHandler) handler.applyTemporaryGain(gain);
     } catch (error) {
-      AppLog.instance.record('player', 'audioHandler not initialized yet: $error', level: AppLogLevel.warning);
+      AppLog.instance.record(
+        'player',
+        'audioHandler not initialized yet: $error',
+        level: AppLogLevel.warning,
+      );
       // 引导还没完成，没有处理器可写。
     }
   }
