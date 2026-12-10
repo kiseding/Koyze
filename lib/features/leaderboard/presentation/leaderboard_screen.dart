@@ -30,16 +30,19 @@ import '../../../core/theme/platform_colors.dart';
 import 'leaderboard_settings_screen.dart';
 import '../../../core/logging/app_log.dart';
 
-/// 每个平台段里挑出来当主卡的榜。
+/// 主卡区副卡与「其他榜单」紧凑行共用的卡片高度。
 ///
-/// 三个平台都有这三个榜，而且名字完全一致，所以只能精确比对：酷我另有
-/// 「抖音热歌榜」「网红新歌榜」「ACG新歌榜」，用 contains 会把它们也认成主卡。
-///
-/// 这三个也是这一页唯一会被反复回访的榜，其余大多是一次性浏览，压成小卡就够。
-/// 列表顺序即展示顺序，热歌榜固定第一行——它比另两个更常被点。
-const List<String> kHeroChartNames = ['热歌榜', '新歌榜', '飙升榜'];
+/// 用户要求两者等高：副卡里封面 50、上下各留 10；紧凑行也用同样的 50
+/// 封面与 10 留白，于是同一页里除 boss 卡之外的每一张卡都是同一个高度，
+/// 不再是「上面一排副卡高、下面一行行矮一截」。
+const double kSecondaryChartHeight = 70;
 
 /// 榜单页：按已保存的布局展示各平台，支持隐藏平台和榜单。
+///
+/// 每个平台段的主卡区固定取这一段排在最前的三个榜：第一个当 boss 大卡，
+/// 后面两个当并排的副卡。不按榜名匹配——有的平台没有「热歌榜」，或名字
+/// 完全不同（例如汽水的官方榜），按名字找会让主卡区缺行。顺序沿用平台
+/// 配置/用户排好的布局顺序，第一个榜就是这一页最该被点的那一个。
 class LeaderboardScreen extends ConsumerStatefulWidget {
   const LeaderboardScreen({super.key, this.standalone = false});
 
@@ -335,10 +338,10 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
             ),
           )
         else
-          // 主卡最多三张（[kHeroChartNames]），一次构建不会引发全量请求；
-          // 其余榜单交给 SliverList.builder 只构建可见范围（含 cacheExtent），
-          // 四十多个榜不会一进页面就发四十多个请求——旧实现用
-          // SliverToBoxAdapter + Column 一次性构建全段，正是担心的场景。
+          // 主卡区最多三张（一张 boss + 两张副卡），一次构建不会引发全量
+          // 请求；其余榜单交给 SliverList.builder 只构建可见范围（含
+          // cacheExtent），四十多个榜不会一进页面就发四十多个请求——旧实现
+          // 用 SliverToBoxAdapter + Column 一次性构建全段，正是担心的场景。
           SliverPadding(
             // 顶部只留 2：胶囊下沿自带 8 的间距，再给 12 会空出一条断层。
             padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
@@ -355,6 +358,8 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                       heroes: heroes,
                       onOpen: (chart) => _openCategory(context, chart),
                       onPlay: (chart) => _playLeaderboard(ref, chart),
+                      onOpenSettings: () =>
+                          showLeaderboardSettingsSheet(context),
                     );
                   }
                   offset++;
@@ -368,10 +373,15 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                   offset++;
                 }
                 final chart = rest[index - offset];
-                return _LeaderboardChartTile(
-                  category: chart,
-                  onOpen: () => _openCategory(context, chart),
-                  onPlay: () => _playLeaderboard(ref, chart),
+                // 行间距放在卡片外：这样一行的 Pressable 矩形就是卡片本身
+                // 的高度（和副卡完全一致），不会被 8 点空隙撑高一截。
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _LeaderboardChartTile(
+                    category: chart,
+                    onOpen: () => _openCategory(context, chart),
+                    onPlay: () => _playLeaderboard(ref, chart),
+                  ),
                 );
               },
             ),
@@ -620,19 +630,11 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
       // 只剩平台头也要留着这一段：某个平台的分类没拿到时，宁可显示一个空段，
       // 也不要让整个平台凭空消失——用户会以为设置里丢了他的榜单。
       if (cards.isNotEmpty || header != null) {
-        // 段里精确叫「热歌榜 / 新歌榜 / 飙升榜」的三个当主卡，按
-        // kHeroChartNames 的顺序排，其余保持用户排好的顺序。
-        // 用户隐藏了某一个、或者平台以后改了名，就少那一行——不要拿别的榜
-        // 顶替，否则「段首这几张」的含义就不成立了。
-        final heroes = <LeaderboardCategory>[];
-        for (final name in kHeroChartNames) {
-          for (final card in cards) {
-            if (card.name == name) {
-              heroes.add(card);
-              break;
-            }
-          }
-        }
+        // 主卡区固定取这一段排在最前的三个榜：第一个做 boss 大卡，后两个
+        // 做副卡。其余保持用户排好的顺序。不按「热歌榜 / 新歌榜 / 飙升榜」
+        // 的名字挑——平台没这个榜、或换了名字时，主卡区会缺行，副卡也会
+        // 只剩一张；按位置取则每个平台都能凑齐 boss + 两张副卡。
+        final heroes = cards.take(3).toList(growable: false);
         final heroIds = {for (final hero in heroes) hero.id};
         final rest = cards
             .where((card) => !heroIds.contains(card.id))
@@ -767,6 +769,9 @@ Color _leaderboardCardFill(BuildContext context) => Color.alphaBlend(
 /// （酷我静态目录尤其）根本没这个字段，只能从榜首那首歌上取。榜首歌曲
 /// 自己也可能没封面（榜单接口只给 id / albumid），交给 [SongArtwork] 按
 /// 平台配置补一次；补不到再退回榜单自带的封面，最后才是占位图。
+///
+/// [variant] 只影响占位图的配色：boss 卡的拼贴有几格同时回落成占位图时，
+/// 每格换一个色相，才不至于并排三块一模一样。
 Widget _leaderboardCover(
   BuildContext context, {
   required MusicItem? song,
@@ -775,11 +780,13 @@ Widget _leaderboardCover(
   required String name,
   required int cacheWidth,
   required double iconSize,
+  int variant = 0,
 }) {
   final placeholder = _LeaderboardPlaceholder(
     platform: platform,
     name: name,
     iconSize: iconSize,
+    variant: variant,
   );
   final urlCover = coverUrl == null || coverUrl.isEmpty
       ? null
@@ -798,20 +805,24 @@ Widget _leaderboardCover(
   );
 }
 
-/// 竖屏主卡区：头牌榜大卡 + 新歌/飙升半宽卡。
+/// 竖屏主卡区：第一个榜当 boss 大卡 + 后面两个榜当并排副卡。
 ///
-/// 主卡最多三张（[kHeroChartNames]），一次构建不会引发全量详情请求；
-/// 其余榜单仍交给 SliverList 懒构建（见 [_buildPortraitBrowse]）。
+/// 主卡区最多三张（见 [_LeaderboardSection.heroes]），一次构建不会引发
+/// 全量详情请求；其余榜单仍交给 SliverList 懒构建（见 [_buildPortraitBrowse]）。
 class _HeroChartArea extends StatelessWidget {
   const _HeroChartArea({
     required this.heroes,
     required this.onOpen,
     required this.onPlay,
+    required this.onOpenSettings,
   });
 
   final List<LeaderboardCategory> heroes;
   final ValueChanged<LeaderboardCategory> onOpen;
   final ValueChanged<LeaderboardCategory> onPlay;
+
+  /// 平台榜单不足三个、副卡位只能放占位卡时，点占位卡去榜单设置看看。
+  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -824,41 +835,38 @@ class _HeroChartArea extends StatelessWidget {
           onOpen: () => onOpen(first),
           onPlay: () => onPlay(first),
         ),
-        if (heroes.length > 1) ...[
-          // IntrinsicHeight 是必需的：sliver 给的纵向约束无界，Row 直接
-          // stretch 会把「无限高」塞给子卡；先按内容算出内在高度再拉齐。
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _HalfChartCard(
-                    category: heroes[1],
-                    onOpen: () => onOpen(heroes[1]),
-                    onPlay: () => onPlay(heroes[1]),
-                  ),
-                ),
-                if (heroes.length > 2) ...[
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _HalfChartCard(
-                      category: heroes[2],
-                      onOpen: () => onOpen(heroes[2]),
-                      onPlay: () => onPlay(heroes[2]),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
+        // 副卡固定两个位置：平台榜单不足三个时补一张占位卡，主卡区的
+        // 版式在任何平台上都保持不变（不会只剩一张副卡、右边空一截）。
+        Row(
+          children: [
+            Expanded(child: _heroSlot(first, 1)),
+            const SizedBox(width: 10),
+            Expanded(child: _heroSlot(first, 2)),
+          ],
+        ),
+        const SizedBox(height: 10),
       ],
+    );
+  }
+
+  Widget _heroSlot(LeaderboardCategory first, int index) {
+    if (index < heroes.length) {
+      final chart = heroes[index];
+      return _HalfChartCard(
+        category: chart,
+        onOpen: () => onOpen(chart),
+        onPlay: () => onPlay(chart),
+      );
+    }
+    return _PlaceholderChartCard(
+      platform: first.platform ?? 'other',
+      onTap: onOpenSettings,
+      variant: index,
     );
   }
 }
 
-/// 主卡区的大卡：当期头牌榜（热歌榜）的全宽放大形态。
+/// 主卡区的大卡：这一段排在最前的榜（不一定是「热歌榜」）的全宽放大形态。
 ///
 /// 封面是榜首三首的拼贴；榜单目录接口多数不给封面字段，拼贴里每张都走
 /// [SongArtwork] 补图链路。右上角一圈平台品牌色光晕点出归属。
@@ -937,7 +945,6 @@ class _HeroChartCard extends ConsumerWidget {
                         category: category,
                         platform: platform,
                         songs: topSongs,
-                        cardFill: cardFill,
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -1009,13 +1016,11 @@ class _HeroCollage extends StatelessWidget {
     required this.category,
     required this.platform,
     required this.songs,
-    required this.cardFill,
   });
 
   final LeaderboardCategory category;
   final String platform;
   final List<MusicItem> songs;
-  final Color cardFill;
 
   static const double _boxWidth = 96;
   static const double _boxHeight = 72;
@@ -1038,6 +1043,7 @@ class _HeroCollage extends StatelessWidget {
               child: _collageCover(
                 context,
                 song: index < songs.length ? songs[index] : null,
+                index: index,
               ),
             ),
         ],
@@ -1045,26 +1051,38 @@ class _HeroCollage extends StatelessWidget {
     );
   }
 
-  Widget _collageCover(BuildContext context, {required MusicItem? song}) {
-    // 每格封面下垫 2 点卡片色：相邻两格叠放处才有一条分隔缝。
+  Widget _collageCover(
+    BuildContext context, {
+    required MusicItem? song,
+    required int index,
+  }) {
+    // 不再给每格垫一圈卡片色：浅色主题下那圈底色看着就是「白边」，用户
+    // 要的是透明的封面。叠放的分缝改用一层浅阴影勾出来，深浅主题都成立。
     return DecoratedBox(
-      decoration: BoxDecoration(color: cardFill),
-      child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: SizedBox(
-            width: _cover - 4,
-            height: _cover - 4,
-            child: _leaderboardCover(
-              context,
-              song: song,
-              coverUrl: category.coverUrl,
-              platform: platform,
-              name: category.name,
-              cacheWidth: 120,
-              iconSize: 16,
-            ),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.22),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: _cover,
+          height: _cover,
+          child: _leaderboardCover(
+            context,
+            song: song,
+            coverUrl: category.coverUrl,
+            platform: platform,
+            name: category.name,
+            cacheWidth: 132,
+            iconSize: 20,
+            variant: index,
           ),
         ),
       ),
@@ -1096,6 +1114,7 @@ class _HalfChartCard extends ConsumerWidget {
       onTap: onOpen,
       semanticLabel: category.name,
       child: Container(
+        height: kSecondaryChartHeight,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: _leaderboardCardFill(context),
@@ -1167,6 +1186,99 @@ class _HalfChartCard extends ConsumerWidget {
   }
 }
 
+/// 主卡区副卡的占位：平台榜单不足三个、又要保住两格版式时出现。
+///
+/// 它不是「加载中」骨架，而是一个常驻入口：点开榜单设置，看看有没有被
+/// 隐藏的榜单可以补回来。尺寸与 [_HalfChartCard] 完全一致。
+class _PlaceholderChartCard extends StatelessWidget {
+  const _PlaceholderChartCard({
+    required this.platform,
+    required this.onTap,
+    this.variant = 0,
+  });
+
+  final String platform;
+  final VoidCallback onTap;
+  final int variant;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      semanticLabel: S.of(context).moreCharts,
+      child: Container(
+        height: kSecondaryChartHeight,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: _leaderboardCardFill(context),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.fromBorderSide(AppGlass.hairline(context)),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 50,
+                height: 50,
+                child: _leaderboardCover(
+                  context,
+                  song: null,
+                  coverUrl: null,
+                  platform: platform,
+                  name: 'more-charts',
+                  cacheWidth: 120,
+                  iconSize: 18,
+                  variant: variant,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    S.of(context).moreCharts,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.1,
+                      height: 1.2,
+                      color: AppColors.onScaffold(context),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    S.of(context).chartSettings,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.2,
+                      color: AppColors.mutedText(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            Icon(
+              Icons.tune_rounded,
+              size: 18,
+              color: AppColors.mutedText(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 「其他榜单」分节标签，只夹在主卡区和紧凑行之间。
 class _OtherChartsLabel extends StatelessWidget {
   const _OtherChartsLabel({required this.label});
@@ -1226,79 +1338,77 @@ class _LeaderboardChartTile extends ConsumerWidget {
 
     return Pressable(
       captureExpandRect: true,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(18),
       onTap: onOpen,
       semanticLabel: category.name,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: _leaderboardCardFill(context),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.fromBorderSide(AppGlass.hairline(context)),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: _leaderboardCover(
-                    context,
-                    song: songs == null || songs.isEmpty ? null : songs.first,
-                    coverUrl: category.coverUrl,
-                    platform: platform,
-                    name: category.name,
-                    cacheWidth: 108,
-                    iconSize: 14,
-                  ),
+      child: Container(
+        height: kSecondaryChartHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: _leaderboardCardFill(context),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.fromBorderSide(AppGlass.hairline(context)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 50,
+                height: 50,
+                child: _leaderboardCover(
+                  context,
+                  song: songs == null || songs.isEmpty ? null : songs.first,
+                  coverUrl: category.coverUrl,
+                  platform: platform,
+                  name: category.name,
+                  cacheWidth: 120,
+                  iconSize: 18,
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    category.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.1,
+                      height: 1.2,
+                      color: AppColors.onScaffold(context),
+                    ),
+                  ),
+                  if (songLine != null) ...[
+                    const SizedBox(height: 3),
                     Text(
-                      category.name,
+                      songLine,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.1,
+                        fontSize: 10.5,
                         height: 1.2,
-                        color: AppColors.onScaffold(context),
+                        color: AppColors.mutedText(context),
                       ),
                     ),
-                    if (songLine != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        songLine,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          height: 1.2,
-                          color: AppColors.mutedText(context),
-                        ),
-                      ),
-                    ],
                   ],
-                ),
+                ],
               ),
-              const SizedBox(width: 8),
-              _TilePlayButton(
-                category: category,
-                onPressed: onPlay,
-                diameter: 30,
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 8),
+            _TilePlayButton(
+              category: category,
+              onPressed: onPlay,
+              diameter: 30,
+            ),
+          ],
         ),
       ),
     );
@@ -1809,8 +1919,8 @@ class _LeaderboardSection {
 
   final LeaderboardLayoutItem? header;
 
-  /// 段首主卡（热歌榜 / 新歌榜 / 飙升榜），按 [kHeroChartNames] 的顺序，
-  /// 缺哪个就少一行。空列表时这一段只有辅卡。
+  /// 段首主卡：按布局顺序取的前三个榜——第一个是 boss 大卡，后两个是
+  /// 并排副卡。平台不足三个榜时主卡区用「更多榜单」占位卡补满两个副卡位。
   final List<LeaderboardCategory> heroes;
 
   /// 辅卡，已排除 [heroes]。
@@ -1827,26 +1937,36 @@ class _LeaderboardSection {
 }
 
 /// 封面加载失败或无封面时的渐变占位。
+///
+/// 没有封面的榜很常见（静态目录尤其），所以这里不是「兜底灰块」：用平台
+/// 品牌色做一层有方向的渐变，再压一团柔光和一枚榜单图标。同一张卡里的
+/// 多格拼贴用 [variant] 错开配色与角度，避免并排出现三块相同的图。
 class _LeaderboardPlaceholder extends StatelessWidget {
   final String platform;
   final String name;
   final double iconSize;
+  final int variant;
 
   const _LeaderboardPlaceholder({
     required this.platform,
     required this.name,
     this.iconSize = 48,
+    this.variant = 0,
   });
 
   @override
   Widget build(BuildContext context) {
-    final seed = _hashString(platform + name);
+    final seed = _hashString('$platform|$name|$variant');
     final random = Random(seed);
     final palette = _palette(platform);
-    final baseColor = palette[seed % palette.length];
-    final accentColor = palette[(seed + 1) % palette.length];
+    final baseColor = palette[(seed + variant) % palette.length];
+    final accentColor = palette[(seed + variant + 1) % palette.length];
+    final highlightColor = Color.alphaBlend(
+      Colors.white.withValues(alpha: 0.24),
+      baseColor,
+    );
 
-    return Container(
+    return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment(
@@ -1857,15 +1977,47 @@ class _LeaderboardPlaceholder extends StatelessWidget {
             random.nextDouble() * 2 - 1,
             random.nextDouble() * 2 - 1,
           ),
-          colors: [baseColor, accentColor],
+          colors: [highlightColor, baseColor, accentColor],
+          stops: const [0, 0.56, 1],
         ),
       ),
-      child: Center(
-        child: Icon(
-          Icons.leaderboard,
-          color: Colors.white.withAlpha(220),
-          size: iconSize,
-        ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 角上一团柔光：纯渐变太像「加载失败的色块」，有一处亮斑
+          // 就有封面的体积感。
+          Positioned(
+            right: -iconSize * 0.9,
+            top: -iconSize * 0.9,
+            child: Container(
+              width: iconSize * 2.6,
+              height: iconSize * 2.6,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    Colors.white.withValues(alpha: 0.3),
+                    Colors.white.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Center(
+            child: Icon(
+              Icons.bar_chart_rounded,
+              color: Colors.white.withValues(alpha: 0.94),
+              size: iconSize,
+              shadows: const [
+                Shadow(
+                  color: Color(0x40000000),
+                  blurRadius: 7,
+                  offset: Offset(0, 1.5),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

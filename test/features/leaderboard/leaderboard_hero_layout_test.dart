@@ -1,9 +1,9 @@
 // 榜单页竖屏「主卡升级」分级布局的端到端验证。
 //
 // 钉四件事：
-//   1. 热歌榜是全宽主卡，新歌/飙升是并排的半宽卡，其余榜进紧凑行，
-//      「其他榜单」分节标签夹在两者之间；
-//   2. 没有主榜（热歌/新歌/飙升）的平台退回纯紧凑行，标签也不出现；
+//   1. 每个平台的第一个榜是全宽 boss 卡，第二、三个是并排的半宽副卡，
+//      其余榜进紧凑行（与副卡等高），「其他榜单」分节标签夹在两者之间；
+//   2. 榜单不足三个的平台用「更多榜单」占位卡补满两个副卡位；
 //   3. 主卡的「N 首」计数与榜首行随 songs provider 落地，封面拼贴
 //      按榜首三首各出一格；
 //   4. 半宽卡与紧凑行的播放键仍然打完整的榜单队列（源码护栏在
@@ -172,9 +172,9 @@ void main() {
     expect(half1.top, half2.top);
     expect(half2.left, greaterThan(half1.left));
     expect(half2.left - half1.right, closeTo(10, 0.5));
-    // 紧凑行在半宽卡之后，且比半宽卡矮一档。
+    // 紧凑行在半宽卡之后，高度与副卡一致（同一档卡片），不再矮一截。
     expect(compact1.top, greaterThan(half2.bottom));
-    expect(compact1.height, lessThan(half1.height));
+    expect(compact1.height, closeTo(half1.height, 0.5));
     expect(compact2.top, greaterThan(compact1.top));
 
     // 「其他榜单」标签夹在半宽卡与紧凑行之间。
@@ -183,15 +183,41 @@ void main() {
     expect(label.bottom, lessThan(compact1.top));
   });
 
-  testWidgets('没有主榜的平台退回纯紧凑行，不出标签', (tester) async {
+  testWidgets('榜单很少的平台：第一个当 boss，副卡位用占位补齐', (tester) async {
     await pumpLeaderboard(tester);
 
     await tester.tap(find.text('音乐乙'));
     await tester.pumpAndSettle();
 
+    // 唯一的榜接过 boss 大卡，而不是掉进紧凑行。
     expect(find.text('酷我测试榜'), findsOneWidget);
+    // 两张「更多榜单」占位副卡并排补满主卡区；没有其它榜就不出现分节标签。
+    expect(find.text('更多榜单'), findsNWidgets(2));
     expect(find.text('其他榜单'), findsNothing);
     expect(find.text('热歌榜'), findsNothing);
+
+    final boss = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('酷我测试榜'),
+            matching: find.byType(Pressable),
+          )
+          .first,
+    );
+    final fillers = find.text('更多榜单');
+    final left = tester.getRect(
+      find
+          .ancestor(of: fillers.first, matching: find.byType(Pressable))
+          .first,
+    );
+    final right = tester.getRect(
+      find
+          .ancestor(of: fillers.last, matching: find.byType(Pressable))
+          .first,
+    );
+    expect(left.top, right.top);
+    expect(right.left, greaterThan(left.left));
+    expect(boss.width, greaterThan(left.width));
   });
 
   testWidgets('主卡的计数与榜首行随歌曲落地，拼贴三格', (tester) async {

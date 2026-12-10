@@ -350,6 +350,7 @@ class S {
   String get chartSettingsHint => _l10n.chartSettingsHint;
   String get refreshCharts => _l10n.refreshCharts;
   String get otherCharts => _l10n.otherCharts;
+  String get moreCharts => _l10n.moreCharts;
   String chartSongCount(int count) => _l10n.chartSongCount(count);
   String get noSongData => _l10n.noSongData;
   String get showAll => _l10n.showAll;

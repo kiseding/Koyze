@@ -210,6 +210,7 @@
   "chartSettingsHint": "Turn a hidden chart back on here.",
   "refreshCharts": "Refresh charts",
   "otherCharts": "Other charts",
+  "moreCharts": "More charts",
   "chartSongCount": "{count, plural, =1{{count} song} other{{count} songs}}",
   "@chartSongCount": {"placeholders": {"count": {"type": "int"}}},
   "noSongData": "No songs",

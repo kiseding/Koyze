@@ -71,14 +71,12 @@ void main() {
     expect(source, isNot(contains('_buildChartPane')));
   });
 
-  test('the three canonical charts still lead each section', () {
-    // 三个平台都有这三个榜，所以它们是固定的，不是「找到哪个算哪个」。
-    expect(source, contains('const List<String> kHeroChartNames'));
-    expect(source, contains("'热歌榜'"));
-    expect(source, contains("'新歌榜'"));
-    expect(source, contains("'飙升榜'"));
-    // 必须精确比对：酷我还有 抖音热歌榜 / 网红新歌榜 / ACG新歌榜。
-    expect(source, isNot(contains('contains(kHeroChartNames')));
+  test('主卡区按布局顺序取前三个榜，不按榜名挑', () {
+    // 有的平台没有「热歌榜」，或名字完全不同（例如汽水的官方榜）；按名字
+    // 匹配会让主卡区缺行、副卡只剩一张。改为按布局顺序取前三个：第一个
+    // 榜是 boss，后两个是副卡。
+    expect(source, contains('cards.take(3)'));
+    expect(source, isNot(contains('kHeroChartNames')));
   });
 
   test('榜单数量写进各自的平台胶囊', () {

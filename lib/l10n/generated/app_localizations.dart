@@ -1172,6 +1172,12 @@ abstract class AppLocalizations {
   /// **'Other charts'**
   String get otherCharts;
 
+  /// No description provided for @moreCharts.
+  ///
+  /// In en, this message translates to:
+  /// **'More charts'**
+  String get moreCharts;
+
   /// No description provided for @chartSongCount.
   ///
   /// In en, this message translates to:

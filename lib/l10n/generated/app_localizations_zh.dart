@@ -562,6 +562,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get otherCharts => '其他榜单';
 
   @override
+  String get moreCharts => '更多榜单';
+
+  @override
   String chartSongCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

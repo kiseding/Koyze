@@ -581,6 +581,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get otherCharts => 'Other charts';
 
   @override
+  String get moreCharts => 'More charts';
+
+  @override
   String chartSongCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
