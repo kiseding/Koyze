@@ -655,10 +655,25 @@ class _KtvLyricLineState extends State<_KtvLyricLine>
   Ticker? _ticker;
   bool _ticking = false;
 
+  // 每行预计算的词时间表：相对行首的起止毫秒与强调标志。词表在一行内不变，
+  // 算一次就够——以前 shouldEmphasize 的正则和词尾估算每帧每个词都重跑。
+  List<int> _wordStartRel = const [];
+  List<int> _wordEndRel = const [];
+  List<bool> _wordEmphasis = const [];
+
+  // 安定态词缓存：词的动画完全落定（浮动收尾或尚未起振）后外观就固定了，
+  // 复用同一个 Widget 实例。框架 updateChild 遇到 child.widget == newWidget
+  // 会跳过整棵子树的重建——贝塞尔、正则、TextStyle 构造、Text 重排全省掉。
+  final Map<int, _SettledWord> _settledCache = {};
+  double? _cachedFontSize;
+  FontWeight? _cachedFontWeight;
+  String? _cachedFontFamily;
+
   @override
   void initState() {
     super.initState();
     _local = widget.position;
+    _recomputeWordTables();
   }
 
   @override
@@ -670,12 +685,16 @@ class _KtvLyricLineState extends State<_KtvLyricLine>
         oldWidget.dimColor != widget.dimColor) {
       _local = widget.position;
       _lastElapsed = Duration.zero;
+      _recomputeWordTables();
+      _settledCache.clear();
     } else {
       final drift = (widget.position - _local).abs();
       // 100ms 的正常步进不该被拉回，否则本地推进毫无意义；超过 250ms
       // 只可能是 seek / 切歌 / 暂停恢复，必须对齐。
       if (drift > const Duration(milliseconds: 250)) {
         _local = widget.position;
+        // 位置跳变：安定态判定与缓存外观全部作废。
+        _settledCache.clear();
       }
     }
   }
@@ -716,6 +735,33 @@ class _KtvLyricLineState extends State<_KtvLyricLine>
     return start + 400;
   }
 
+  /// 词表变化时重算三张表：相对行首的起止毫秒、是否强调。
+  /// 强调判定里的正则只在这里跑一次，不再每帧每词重跑。
+  void _recomputeWordTables() {
+    final words = widget.line.words;
+    if (words == null || words.isEmpty) {
+      _wordStartRel = const [];
+      _wordEndRel = const [];
+      _wordEmphasis = const [];
+      return;
+    }
+    final lineStartMs = widget.line.time.inMilliseconds;
+    _wordStartRel = [
+      for (final word in words) word.time.inMilliseconds - lineStartMs,
+    ];
+    _wordEndRel = [
+      for (var i = 0; i < words.length; i++)
+        _wordEndMs(i, words, lineStartMs) - lineStartMs,
+    ];
+    _wordEmphasis = [
+      for (var i = 0; i < words.length; i++)
+        shouldEmphasize(
+          durationMs: _wordEndRel[i] - _wordStartRel[i],
+          text: words[i].text,
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final words = widget.line.words!;
@@ -742,14 +788,24 @@ class _KtvLyricLineState extends State<_KtvLyricLine>
     final fontWeight = inherited.fontWeight ?? FontWeight.bold;
     final fontFamily = inherited.fontFamily;
 
+    // 字体度量变了（切行时的缩放动画）：缓存里的外观全部过期，整批作废、
+    // 当帧重建；动画结束缓存重新回暖，之后的帧又只剩 O(1) 的安定态判定。
+    if (fontSize != _cachedFontSize ||
+        fontWeight != _cachedFontWeight ||
+        fontFamily != _cachedFontFamily) {
+      _cachedFontSize = fontSize;
+      _cachedFontWeight = fontWeight;
+      _cachedFontFamily = fontFamily;
+      _settledCache.clear();
+    }
+
     final children = <Widget>[
       for (var i = 0; i < words.length; i++)
-        _animatedWord(
+        _wordWidget(
           index: i,
           words: words,
           active: active,
           relativeMs: relativeMs,
-          lineStartMs: lineStartMs,
           fontSize: fontSize,
           fontWeight: fontWeight,
           fontFamily: fontFamily,
@@ -763,29 +819,111 @@ class _KtvLyricLineState extends State<_KtvLyricLine>
     );
   }
 
-  /// 单个词的位移 / 缩放 / 辉光 / 填充比例。
+  /// 组装单个词：动画已安定的走缓存快路径，没安定的才逐帧解算。
+  ///
+  /// 安定态判定是纯区间算术（几次比较），不碰贝塞尔和正则：
+  /// - **尚未起振**（未来词）：上浮为 0、强调缓动为 0、正弦前振还没开始；
+  /// - **完全唱完**（过去词）：上浮到顶、强调缓动归 0、正弦浮动收尾。
+  /// 两者任一成立时这个字的外观就固定了，可以复用缓存实例，让框架跳过重建。
+  /// 判定边界与 [solveWordMotion] 的落定值严格衔接，切换帧不会有可见跳变。
+  Widget _wordWidget({
+    required int index,
+    required List<LyricWord> words,
+    required int active,
+    required double relativeMs,
+    required double fontSize,
+    required FontWeight fontWeight,
+    required String? fontFamily,
+  }) {
+    final settle = wordSettleState(
+      positionMs: relativeMs,
+      wordStartMs: _wordStartRel[index].toDouble(),
+      wordEndMs: _wordEndRel[index].toDouble(),
+      isEmphasized: _wordEmphasis[index],
+    );
+
+    if (index != active && settle != WordSettle.live) {
+      return _settledWord(
+        index: index,
+        text: words[index].text,
+        fill: index < active ? 1.0 : 0.0,
+        raised: settle == WordSettle.done,
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        fontFamily: fontFamily,
+      );
+    }
+
+    return _animatedWord(
+      index: index,
+      words: words,
+      active: active,
+      relativeMs: relativeMs,
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      fontFamily: fontFamily,
+    );
+  }
+
+  /// 安定态词的缓存构建：参数不变时返回**同一个实例**，
+  /// updateChild 据此跳过整棵子树。fill/raised 变化才产生新实例。
+  Widget _settledWord({
+    required int index,
+    required String text,
+    required double fill,
+    required bool raised,
+    required double fontSize,
+    required FontWeight fontWeight,
+    required String? fontFamily,
+  }) {
+    final entry = _settledCache[index];
+    if (entry != null &&
+        entry.fill == fill &&
+        entry.raised == raised &&
+        identical(entry.text, text)) {
+      return entry.widget;
+    }
+    final style = TextStyle(
+      fontFamily: fontFamily,
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      height: 1.15,
+    );
+    final child = _PartialKtvWord(
+      text: text,
+      fill: fill,
+      activeColor: widget.activeColor,
+      dimColor: widget.dimColor,
+      glowAlpha: 0,
+      style: style,
+    );
+    // 唱完的词停在上浮终点（solveWordMotion 的 offsetEm 落定值 -0.05em）。
+    final built = raised
+        ? Transform.translate(
+            offset: Offset(0, -0.05 * fontSize),
+            child: child,
+          )
+        : child;
+    _settledCache[index] = _SettledWord(built, text, fill, raised);
+    return built;
+  }
+
+  /// 单个词的位移 / 缩放 / 辉光 / 填充比例（未安定的词走这里，逐帧解算）。
   Widget _animatedWord({
     required int index,
     required List<LyricWord> words,
     required int active,
     required double relativeMs,
-    required int lineStartMs,
     required double fontSize,
     required FontWeight fontWeight,
     required String? fontFamily,
   }) {
     final word = words[index];
-    final startMs = word.time.inMilliseconds - lineStartMs;
-    final endMs = _wordEndMs(index, words, lineStartMs) - lineStartMs;
-    final emphasized = shouldEmphasize(
-      durationMs: endMs - startMs,
-      text: word.text,
-    );
     final motion = solveWordMotion(
       positionMs: relativeMs,
-      wordStartMs: startMs.toDouble(),
-      wordEndMs: endMs.toDouble(),
-      isEmphasized: emphasized,
+      wordStartMs: _wordStartRel[index].toDouble(),
+      wordEndMs: _wordEndRel[index].toDouble(),
+      isEmphasized: _wordEmphasis[index],
     );
     final fill = index < active
         ? 1.0
@@ -817,6 +955,18 @@ class _KtvLyricLineState extends State<_KtvLyricLine>
           : Transform.scale(scale: motion.scale, child: child),
     );
   }
+}
+
+/// 安定态词的缓存记录：Widget 实例 + 构建它时的参数。
+/// 参数（[fill] / [raised] / [text]）都没变时直接复用 [widget]，
+/// 让框架的 updateChild 跳过重建。
+class _SettledWord {
+  const _SettledWord(this.widget, this.text, this.fill, this.raised);
+
+  final Widget widget;
+  final String text;
+  final double fill;
+  final bool raised;
 }
 
 /// 部分填充的当前字：底层暗色、上层主题色按比例横向裁剪。

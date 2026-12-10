@@ -150,6 +150,45 @@ WordMotion solveWordMotion({
   );
 }
 
+/// 词动画的安定状态：逐字歌词的缓存快路径据此判断能否复用缓存外观。
+enum WordSettle {
+  /// 还在动：词进行中，或强调浮动的尾巴/前振还没结束。
+  live,
+
+  /// 完全唱完：上浮到顶、强调缓动归零、正弦浮动收尾。
+  done,
+
+  /// 尚未起振：上浮为零、强调缓动为零、正弦前振未开始。
+  future,
+}
+
+/// 判断某个词在 [positionMs] 时的安定状态。
+///
+/// 所有时间都是相对**行首**的毫秒数，与 [solveWordMotion] 一致。判定标准
+/// 严格对齐 [solveWordMotion] 的落定值：done 时运动收敛到 (−0.05em, 1, 0)，
+/// future 时运动恰为 [WordMotion.idle]——边界处没有可见跳变，快路径复用
+/// 缓存外观才不会和逐帧解算的结果对不上。
+WordSettle wordSettleState({
+  required double positionMs,
+  required double wordStartMs,
+  required double wordEndMs,
+  required bool isEmphasized,
+}) {
+  final sinceStart = positionMs - wordStartMs;
+  // 与 solveWordMotion 内部一致：短词按 1s 计。
+  final duration = math.max(1000.0, wordEndMs - wordStartMs);
+  if (isEmphasized) {
+    // 长词强调的正弦浮动尾巴要到 1.4 倍时长才收完；词前 400ms 就有前振。
+    if (sinceStart >= duration * 1.4 - 400) return WordSettle.done;
+    if (sinceStart <= -400) return WordSettle.future;
+    return WordSettle.live;
+  }
+  // 短词：上浮在词时长内走完，起点之前一律静止。
+  if (sinceStart >= duration) return WordSettle.done;
+  if (sinceStart <= 0) return WordSettle.future;
+  return WordSettle.live;
+}
+
 /// 判断一个词是否值得做强调。
 ///
 /// 只对"唱得够久、字数不多"的词生效：短促的字放大反而像抽搐，长句放大又会
