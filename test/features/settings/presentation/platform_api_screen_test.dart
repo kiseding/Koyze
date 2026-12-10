@@ -429,7 +429,7 @@ void main() {
       find.byType(TextField),
       'https://example.com/bundle.json',
     );
-    await tester.tap(find.widgetWithText(TextButton, '导入'));
+    await tester.tap(find.widgetWithText(FilledButton, '导入'));
     await tester.pumpAndSettle();
 
     // 确认弹窗逐平台列出，默认全选。标题用短名（搜索来源里显示的那个），
@@ -500,7 +500,7 @@ void main() {
       find.byType(TextField),
       'https://example.com/bundle.json',
     );
-    await tester.tap(find.widgetWithText(TextButton, '导入'));
+    await tester.tap(find.widgetWithText(FilledButton, '导入'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('全不选'));
@@ -508,8 +508,8 @@ void main() {
 
     expect(find.text('已选 0 个'), findsOneWidget);
     expect(find.text('至少勾选一个平台。'), findsOneWidget);
-    final confirm = tester.widget<TextButton>(
-      find.widgetWithText(TextButton, '导入 0 个'),
+    final confirm = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '导入 0 个'),
     );
     expect(confirm.onPressed, isNull);
     // 取消后什么都没落盘。
@@ -566,11 +566,11 @@ void main() {
       find.byType(TextField),
       'https://example.com/bundle.json',
     );
-    await tester.tap(find.widgetWithText(TextButton, '导入'));
+    await tester.tap(find.widgetWithText(FilledButton, '导入'));
     await tester.pumpAndSettle();
 
-    // 已存在的那家额外标一行「将替换现有配置」。
-    expect(find.text('将替换现有配置'), findsOneWidget);
+    // 已存在的那家在平台名右侧标「替换现有」。
+    expect(find.text('替换现有'), findsOneWidget);
 
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
@@ -622,7 +622,7 @@ void main() {
       find.byType(TextField),
       'https://example.com/bundle.json',
     );
-    await tester.tap(find.widgetWithText(TextButton, '导入'));
+    await tester.tap(find.widgetWithText(FilledButton, '导入'));
     await tester.pumpAndSettle();
 
     // 每个平台都有拖动手柄，把第一个（咪咕）拖到最下面。

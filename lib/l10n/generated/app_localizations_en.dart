@@ -3661,7 +3661,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Built-in requests, plus platforms you import';
 
   @override
-  String get platformApiCopyAll => 'Copy all';
+  String get platformApiExportJson => 'Export JSON file';
 
   @override
   String get platformApiCopyCall => 'Copy endpoint';
@@ -3762,7 +3762,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get platformApiConfirmReplaces => 'Replaces the current config';
+  String get platformApiConfirmReplaces => 'Replaces existing';
 
   @override
   String get platformApiConfirmEmpty => 'Select at least one platform.';

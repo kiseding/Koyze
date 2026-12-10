@@ -1195,7 +1195,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                 style: TextStyle(color: AppColors.mutedText(ctx)),
               ),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () async {
                 try {
                   await ref
@@ -1214,10 +1214,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                 if (!ctx.mounted) return;
                 Navigator.pop(ctx);
               },
-              child: Text(
-                S.of(context).save,
-                style: TextStyle(color: AppColors.accentOf(ctx)),
-              ),
+              child: Text(S.of(context).save),
             ),
           ],
         );
@@ -1255,12 +1252,12 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
               style: TextStyle(color: AppColors.mutedText(context)),
             ),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(
-              S.of(context).confirmClear,
-              style: const TextStyle(color: AppColors.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
             ),
+            child: Text(S.of(context).confirmClear),
           ),
         ],
       ),
@@ -1387,7 +1384,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
               style: TextStyle(color: AppColors.mutedText(context)),
             ),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () async {
               try {
                 await ref
@@ -1403,10 +1400,10 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
               Navigator.pop(ctx);
               Navigator.pop(context);
             },
-            child: Text(
-              S.of(context).delete,
-              style: const TextStyle(color: AppColors.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
             ),
+            child: Text(S.of(context).delete),
           ),
         ],
       ),

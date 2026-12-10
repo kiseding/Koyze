@@ -385,12 +385,12 @@ class _ScheduleCardState extends ConsumerState<_ScheduleCard> {
             onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(s.cancel),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(
-              s.delete,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
             ),
+            child: Text(s.delete),
           ),
         ],
       ),

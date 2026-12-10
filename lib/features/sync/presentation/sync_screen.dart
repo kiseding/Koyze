@@ -552,12 +552,9 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
                   onPressed: () => Navigator.pop(ctx),
                   child: Text(S.of(context).cancel),
                 ),
-                TextButton(
+                FilledButton(
                   onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-                  child: Text(
-                    S.of(context).save,
-                    style: TextStyle(color: AppColors.accentOf(context)),
-                  ),
+                  child: Text(S.of(context).save),
                 ),
               ],
             );
@@ -795,17 +792,12 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
                                       onPressed: () => Navigator.pop(d),
                                       child: Text(S.of(context).cancel),
                                     ),
-                                    TextButton(
+                                    FilledButton(
                                       onPressed: () => Navigator.pop(d, [
                                         u.text.trim(),
                                         p.text,
                                       ]),
-                                      child: Text(
-                                        S.of(context).create,
-                                        style: TextStyle(
-                                          color: AppColors.accentOf(context),
-                                        ),
-                                      ),
+                                      child: Text(S.of(context).create),
                                     ),
                                   ],
                                 );

@@ -444,7 +444,7 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
                 style: TextStyle(color: AppColors.mutedText(dialogContext)),
               ),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () {
                 if (nameController.text.isNotEmpty &&
                     scriptController.text.isNotEmpty) {
@@ -462,10 +462,7 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
                   Navigator.pop(dialogContext);
                 }
               },
-              child: Text(
-                S.of(context).add,
-                style: TextStyle(color: AppColors.accentOf(dialogContext)),
-              ),
+              child: Text(S.of(context).add),
             ),
           ],
         );
@@ -544,7 +541,7 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
                 style: TextStyle(color: AppColors.mutedText(dialogContext)),
               ),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () {
                 final updated = source.copyWith(
                   name: nameController.text,
@@ -555,10 +552,7 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
                 ref.read(customSourcesProvider.notifier).updateSource(updated);
                 Navigator.pop(dialogContext);
               },
-              child: Text(
-                S.of(context).save,
-                style: TextStyle(color: AppColors.accentOf(dialogContext)),
-              ),
+              child: Text(S.of(context).save),
             ),
           ],
         );
@@ -709,19 +703,13 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
                           controller.text = url;
                           await importUrl(url);
                         },
-                  child: Text(
-                    S.of(context).clipboard,
-                    style: TextStyle(color: AppColors.accentOf(dialogContext)),
-                  ),
+                  child: Text(S.of(context).clipboard),
                 ),
-                TextButton(
+                FilledButton(
                   onPressed: isLoading
                       ? null
                       : () => importUrl(controller.text.trim()),
-                  child: Text(
-                    S.of(context).importAction,
-                    style: TextStyle(color: AppColors.accentOf(dialogContext)),
-                  ),
+                  child: Text(S.of(context).importAction),
                 ),
               ],
             );
@@ -818,7 +806,7 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
                   style: TextStyle(color: AppColors.mutedText(dialogContext)),
                 ),
               ),
-              TextButton(
+              FilledButton(
                 onPressed: isLoading
                     ? null
                     : () async {
@@ -850,10 +838,7 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
                               : AppNotificationType.error,
                         );
                       },
-                child: Text(
-                  S.of(context).importAction,
-                  style: TextStyle(color: AppColors.accentOf(dialogContext)),
-                ),
+                child: Text(S.of(context).importAction),
               ),
             ],
           ),
@@ -926,15 +911,15 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
               style: TextStyle(color: AppColors.mutedText(context)),
             ),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () {
               ref.read(customSourcesProvider.notifier).deleteSource(source.id);
               Navigator.pop(context);
             },
-            child: Text(
-              S.of(context).delete,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
             ),
+            child: Text(S.of(context).delete),
           ),
         ],
       ),

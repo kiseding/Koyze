@@ -1291,7 +1291,7 @@ class S {
   // ---- 平台接口 ----
   String get platformApis => _l10n.platformApis;
   String get platformApisSubtitle => _l10n.platformApisSubtitle;
-  String get platformApiCopyAll => _l10n.platformApiCopyAll;
+  String get platformApiExportJson => _l10n.platformApiExportJson;
   String get platformApiCopyCall => _l10n.platformApiCopyCall;
   String get platformApiCopied => _l10n.platformApiCopied;
   String get platformApiParams => _l10n.platformApiParams;

@@ -982,7 +982,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                 style: TextStyle(color: AppColors.mutedText(dialogContext)),
               ),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () async {
                 if (nameController.text.isNotEmpty) {
                   try {
@@ -1002,10 +1002,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                   }
                 }
               },
-              child: Text(
-                S.of(dialogContext).create,
-                style: TextStyle(color: AppColors.accentOf(dialogContext)),
-              ),
+              child: Text(S.of(dialogContext).create),
             ),
           ],
         );
@@ -1091,7 +1088,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                 style: TextStyle(color: AppColors.mutedText(ctx)),
               ),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () async {
                 if (nameController.text.isNotEmpty) {
                   try {
@@ -1114,10 +1111,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                   }
                 }
               },
-              child: Text(
-                S.of(ctx).save,
-                style: TextStyle(color: AppColors.accentOf(ctx)),
-              ),
+              child: Text(S.of(ctx).save),
             ),
           ],
         );
@@ -1754,12 +1748,9 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
               style: TextStyle(color: AppColors.mutedText(context)),
             ),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(c2, true),
-            child: Text(
-              S.of(context).importAction,
-              style: TextStyle(color: AppColors.accentOf(context)),
-            ),
+            child: Text(S.of(context).importAction),
           ),
         ],
       ),

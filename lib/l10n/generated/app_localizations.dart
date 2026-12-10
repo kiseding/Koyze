@@ -6602,11 +6602,11 @@ abstract class AppLocalizations {
   /// **'Built-in requests, plus platforms you import'**
   String get platformApisSubtitle;
 
-  /// No description provided for @platformApiCopyAll.
+  /// No description provided for @platformApiExportJson.
   ///
   /// In en, this message translates to:
-  /// **'Copy all'**
-  String get platformApiCopyAll;
+  /// **'Export JSON file'**
+  String get platformApiExportJson;
 
   /// No description provided for @platformApiCopyCall.
   ///
@@ -6773,7 +6773,7 @@ abstract class AppLocalizations {
   /// No description provided for @platformApiConfirmReplaces.
   ///
   /// In en, this message translates to:
-  /// **'Replaces the current config'**
+  /// **'Replaces existing'**
   String get platformApiConfirmReplaces;
 
   /// No description provided for @platformApiConfirmEmpty.

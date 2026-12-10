@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import '../../../core/music_source/platform/platform_api_import.dart';
 import '../../../core/music_source/platform/platform_api_import_source.dart';
 import '../../../core/music_source/platform/platform_api_install.dart';
 import '../../../core/platform/app_clipboard.dart';
+import '../../../core/platform/save_file_target.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/platform_colors.dart';
 import '../../../core/widgets/app_notification.dart';
@@ -75,6 +77,43 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
       S.of(context).platformApiCopied,
       type: AppNotificationType.success,
     );
+  }
+
+  /// 把当前平台的配置导出成 JSON 文件。
+  ///
+  /// 取代原来的「复制全部」：配置动辄几十 KB，复制进剪切板再转发容易被
+  /// 聊天软件截断或改格式；落盘成文件才能原样分享，「导入」侧读回的是
+  /// 同一份结构。导出文案复用通用的 sourceExported/sourceExportFailed。
+  Future<void> _exportAsJson(PlatformApi api) async {
+    final s = S.of(context);
+    final fileName = 'koyze_platform_${api.platformId}.json';
+    try {
+      final bytes = Uint8List.fromList(utf8.encode(api.toPrettyJson()));
+      final savedPath = await FilePicker.saveFile(
+        dialogTitle: s.platformApiExportJson,
+        fileName: fileName,
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+        // 移动端（含鸿蒙）的 saveFile 由原生侧落盘，字节必须一起传；
+        // 桌面端只返回路径，内容要自己写。判据见 save_file_target.dart。
+        bytes: saveFileNeedsBytes ? bytes : null,
+      );
+      if (savedPath == null) return;
+      if (callerWritesSavedFile) {
+        await File(savedPath).writeAsBytes(bytes);
+      }
+      if (!mounted) return;
+      showAppNotification(
+        s.sourceExported(fileName),
+        type: AppNotificationType.success,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showAppNotification(
+        s.sourceExportFailed('$error'),
+        type: AppNotificationType.error,
+      );
+    }
   }
 
   /// 解析 + 校验，失败时弹提示并返回 null。
@@ -154,7 +193,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
   ///
   /// 返回 null 表示用户取消；否则返回勾选平台 id 的**有序**列表——这个顺序
   /// 会写进导入平台表，搜索来源与榜单平台都按它排列。平台已经在导入表里时
-  /// 额外标注「将替换现有配置」，避免用户以为会多装一份。
+  /// 在平台名右侧额外标注「替换现有」，避免用户以为会多装一份。
   Future<List<String>?> _confirmPlatforms(List<PlatformApi> apis) {
     final s = S.of(context);
     final known = {for (final item in ImportedPlatformRegistry.platforms) item.id};
@@ -276,17 +315,14 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
                   style: TextStyle(color: AppColors.mutedText(dialogContext)),
                 ),
               ),
-              TextButton(
+              FilledButton(
                 onPressed: count == 0
                     ? null
                     : () => Navigator.pop(dialogContext, [
                         for (final api in ordered)
                           if (picked.contains(api.platformId)) api.platformId,
                       ]),
-                child: Text(
-                  s.platformApiConfirmAction(count),
-                  style: TextStyle(color: AppColors.accentOf(dialogContext)),
-                ),
+                child: Text(s.platformApiConfirmAction(count)),
               ),
             ],
           );
@@ -428,9 +464,9 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
         centerTitle: false,
         actions: [
           IconButton(
-            icon: const Icon(Icons.copy_all_rounded),
-            tooltip: s.platformApiCopyAll,
-            onPressed: () => _copy(api.toPrettyJson()),
+            icon: const Icon(Icons.file_download_rounded),
+            tooltip: s.platformApiExportJson,
+            onPressed: () => _exportAsJson(api),
           ),
           if (editable)
             IconButton(
@@ -803,16 +839,12 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
                           }
                           controller.text = url;
                         },
-                  child: Text(
-                    s.clipboard,
-                    style: TextStyle(color: AppColors.accentOf(dialogContext)),
-                  ),
+                  child: Text(s.clipboard),
                 ),
-                TextButton(
+                FilledButton(
                   onPressed: loading ? null : submit,
                   child: Text(
                     title == null ? s.importAction : s.platformApiReplaceAction,
-                    style: TextStyle(color: AppColors.accentOf(dialogContext)),
                   ),
                 ),
               ],
@@ -959,28 +991,21 @@ class _ImportPlatformTile extends StatelessWidget {
       dense: true,
       controlAffinity: ListTileControlAffinity.leading,
       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-      title: Text(
-        title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-          color: checked
-              ? AppColors.onScaffold(context)
-              : AppColors.mutedText(context),
-        ),
-      ),
-      subtitle: Row(
+      // 「替换现有」标注紧跟平台名：它是这个平台自身的属性，和副标题里
+      // 的「全名 · 接口数」不是一回事，挤在一行里互相抢注意力。
+      title: Row(
         children: [
           Flexible(
             child: Text(
-              subtitle,
+              title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11.5,
-                color: AppColors.mutedText(context),
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: checked
+                    ? AppColors.onScaffold(context)
+                    : AppColors.mutedText(context),
               ),
             ),
           ),
@@ -993,13 +1018,24 @@ class _ImportPlatformTile extends StatelessWidget {
           ],
         ],
       ),
+      subtitle: Text(
+        subtitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 11.5,
+          color: AppColors.mutedText(context),
+        ),
+      ),
       secondary: ReorderableDragStartListener(
         index: index,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+          // 命中区放宽一点：图标配窄边距时手指经常擦边抓空，
+          // 拖动排序变成要瞄准的苦差事。
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Icon(
             Icons.drag_handle_rounded,
-            size: 20,
+            size: 22,
             color: AppColors.mutedText(context),
           ),
         ),

@@ -744,7 +744,7 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
               style: TextStyle(color: AppColors.mutedText(context)),
             ),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () {
               final action = ref.read(downloadActionProvider);
               for (final task in completed) {
@@ -752,10 +752,10 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
               }
               Navigator.pop(ctx);
             },
-            child: Text(
-              S.of(context).deleteFiles,
-              style: const TextStyle(color: AppColors.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
             ),
+            child: Text(S.of(context).deleteFiles),
           ),
         ],
       ),
@@ -789,7 +789,7 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
               style: TextStyle(color: AppColors.mutedText(context)),
             ),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () {
               final action = ref.read(downloadActionProvider);
               for (final task in failed) {
@@ -797,10 +797,10 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
               }
               Navigator.pop(ctx);
             },
-            child: Text(
-              S.of(context).clearFailedAction,
-              style: const TextStyle(color: AppColors.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
             ),
+            child: Text(S.of(context).clearFailedAction),
           ),
         ],
       ),

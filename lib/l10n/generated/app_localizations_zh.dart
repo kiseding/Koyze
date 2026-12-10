@@ -3564,7 +3564,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get platformApisSubtitle => '内置平台的请求，也能导入新的';
 
   @override
-  String get platformApiCopyAll => '复制全部';
+  String get platformApiExportJson => '导出 JSON 文件';
 
   @override
   String get platformApiCopyCall => '复制此接口';
@@ -3664,7 +3664,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get platformApiConfirmReplaces => '将替换现有配置';
+  String get platformApiConfirmReplaces => '替换现有';
 
   @override
   String get platformApiConfirmEmpty => '至少勾选一个平台。';
