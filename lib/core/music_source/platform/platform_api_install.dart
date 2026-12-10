@@ -37,7 +37,8 @@ List<PlatformApi> parsePlatformApisForImport(String rawJson) =>
 /// 先校验整包，再一次落盘和发布。
 ///
 /// [platformIds] 非空时只导入这些平台——导入确认弹窗里被取消勾选的
-/// 平台直接跳过，剩下的照常走批量落盘。
+/// 平台直接跳过，剩下的照常走批量落盘。**顺序就是用户拖动后的顺序**：
+/// 平台列表、搜索来源与榜单胶囊都按它排列，所以这里不能当成 Set 用。
 Future<PlatformApiInstallBundle> installPlatformApisJson(
   String rawJson, {
   required ImportedPlatformStore importedStore,
@@ -45,7 +46,7 @@ Future<PlatformApiInstallBundle> installPlatformApisJson(
   String origin = '',
   String url = '',
   String? expectedPlatformId,
-  Set<String>? platformIds,
+  Iterable<String>? platformIds,
   DateTime? now,
 }) async {
   final apis = parsePlatformApisJson(rawJson);
@@ -53,8 +54,9 @@ Future<PlatformApiInstallBundle> installPlatformApisJson(
   final selected = platformIds == null
       ? apis
       : [
-          for (final api in apis)
-            if (platformIds.contains(api.platformId)) api,
+          for (final id in platformIds)
+            for (final api in apis)
+              if (api.platformId == id) api,
         ];
   if (selected.isEmpty) {
     throw const PlatformApiImportException('没有勾选任何平台，取消导入。');

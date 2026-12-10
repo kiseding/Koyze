@@ -1182,6 +1182,7 @@
   "platformApiConfirmAction": "导入 {count} 个",
   "platformApiConfirmReplaces": "将替换现有配置",
   "platformApiConfirmEmpty": "至少勾选一个平台。",
+  "platformApiConfirmOrderHint": "按住右侧手柄拖动可调整平台顺序，搜索来源与榜单会按这个顺序排列。",
   "platformApiImportReplaced": "已替换「{name}」的接口配置",
   "platformApiReplace": "换 API",
   "platformApiReplaceAction": "替换",

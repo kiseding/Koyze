@@ -3768,6 +3768,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get platformApiConfirmEmpty => 'Select at least one platform.';
 
   @override
+  String get platformApiConfirmOrderHint =>
+      'Drag the handle to reorder. Search sources and charts follow this order.';
+
+  @override
   String platformApiImportReplaced(Object name) {
     return 'Replaced $name\'s requests';
   }

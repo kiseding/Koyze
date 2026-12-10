@@ -1989,6 +1989,7 @@
   "platformApiConfirmAction": "Import {count}",
   "platformApiConfirmReplaces": "Replaces the current config",
   "platformApiConfirmEmpty": "Select at least one platform.",
+  "platformApiConfirmOrderHint": "Drag the handle to reorder. Search sources and charts follow this order.",
   "platformApiImportReplaced": "Replaced {name}'s requests",
   "platformApiReplace": "Swap API",
   "platformApiReplaceAction": "Replace",

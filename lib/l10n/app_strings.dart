@@ -1338,6 +1338,7 @@ class S {
       _l10n.platformApiConfirmAction(count);
   String get platformApiConfirmReplaces => _l10n.platformApiConfirmReplaces;
   String get platformApiConfirmEmpty => _l10n.platformApiConfirmEmpty;
+  String get platformApiConfirmOrderHint => _l10n.platformApiConfirmOrderHint;
   String get platformApiReplace => _l10n.platformApiReplace;
   String get platformApiReplaceAction => _l10n.platformApiReplaceAction;
   String platformApiReplaceTitle(String name) =>

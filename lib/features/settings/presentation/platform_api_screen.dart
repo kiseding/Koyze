@@ -131,9 +131,9 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
   }) async {
     // 「换 API」只有目标平台一个，不弹勾选——入口本身已经把范围说到那一
     // 个平台了，再让用户勾一次只是重复确认。
-    final Set<String>? selected;
+    final List<String>? selected;
     if (expectedPlatformId != null) {
-      selected = {parsed.single.platformId};
+      selected = [parsed.single.platformId];
     } else {
       if (!mounted) return null;
       selected = await _confirmPlatforms(parsed);
@@ -150,17 +150,19 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     );
   }
 
-  /// 导入前的居中确认弹窗：逐平台勾选，默认全选。
+  /// 导入前的居中确认弹窗：逐平台勾选并可用拖动排序，默认全选。
   ///
-  /// 返回 null 表示用户取消；否则返回勾选的平台 id 集合。平台已经在
-  /// 导入表里时额外标注「将替换现有配置」，避免用户以为会多装一份。
-  Future<Set<String>?> _confirmPlatforms(List<PlatformApi> apis) {
+  /// 返回 null 表示用户取消；否则返回勾选平台 id 的**有序**列表——这个顺序
+  /// 会写进导入平台表，搜索来源与榜单平台都按它排列。平台已经在导入表里时
+  /// 额外标注「将替换现有配置」，避免用户以为会多装一份。
+  Future<List<String>?> _confirmPlatforms(List<PlatformApi> apis) {
     final s = S.of(context);
     final known = {for (final item in ImportedPlatformRegistry.platforms) item.id};
+    final ordered = List<PlatformApi>.of(apis);
     final picked = <String>{for (final api in apis) api.platformId};
     late StateSetter setDialogState;
 
-    return showKoyzeDialog<Set<String>>(
+    return showKoyzeDialog<List<String>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setState) {
@@ -182,6 +184,15 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
                     s.platformApiConfirmBody(apis.length),
                     style: TextStyle(
                       fontSize: 12.5,
+                      height: 1.5,
+                      color: AppColors.mutedText(dialogContext),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    s.platformApiConfirmOrderHint,
+                    style: TextStyle(
+                      fontSize: 11.5,
                       height: 1.5,
                       color: AppColors.mutedText(dialogContext),
                     ),
@@ -214,25 +225,34 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
                     ],
                   ),
                   Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (final api in apis)
-                            _ImportPlatformTile(
-                              api: api,
-                              checked: picked.contains(api.platformId),
-                              replaces: known.contains(api.platformId),
-                              onChanged: (value) => setDialogState(() {
-                                if (value) {
-                                  picked.add(api.platformId);
-                                } else {
-                                  picked.remove(api.platformId);
-                                }
-                              }),
-                            ),
-                        ],
-                      ),
+                    child: ReorderableListView.builder(
+                      shrinkWrap: true,
+                      physics: const ClampingScrollPhysics(),
+                      buildDefaultDragHandles: false,
+                      itemCount: ordered.length,
+                      onReorderItem: (oldIndex, newIndex) {
+                        setDialogState(() {
+                          final moved = ordered.removeAt(oldIndex);
+                          ordered.insert(newIndex, moved);
+                        });
+                      },
+                      itemBuilder: (context, index) {
+                        final api = ordered[index];
+                        return _ImportPlatformTile(
+                          key: ValueKey('import-platform-${api.platformId}'),
+                          api: api,
+                          index: index,
+                          checked: picked.contains(api.platformId),
+                          replaces: known.contains(api.platformId),
+                          onChanged: (value) => setDialogState(() {
+                            if (value) {
+                              picked.add(api.platformId);
+                            } else {
+                              picked.remove(api.platformId);
+                            }
+                          }),
+                        );
+                      },
                     ),
                   ),
                   if (count == 0) ...[
@@ -259,7 +279,10 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
               TextButton(
                 onPressed: count == 0
                     ? null
-                    : () => Navigator.pop(dialogContext, Set.of(picked)),
+                    : () => Navigator.pop(dialogContext, [
+                        for (final api in ordered)
+                          if (picked.contains(api.platformId)) api.platformId,
+                      ]),
                 child: Text(
                   s.platformApiConfirmAction(count),
                   style: TextStyle(color: AppColors.accentOf(dialogContext)),
@@ -279,7 +302,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     String origin = '',
     String url = '',
     String? expectedPlatformId,
-    Set<String>? platformIds,
+    List<String>? platformIds,
   }) {
     return installPlatformApisJson(
       json,
@@ -904,19 +927,22 @@ String _chainSummary(PlatformApiCall call) {
   return steps.join('  →  ');
 }
 
-/// 导入确认弹窗里的一个平台：勾选框 + 名称 + 接口数量。
+/// 导入确认弹窗里的一个平台：勾选框 + 名称 + 接口数量 + 拖动手柄。
 ///
 /// 名称优先用短名（搜索来源里显示的那个），副标题补全名和接口数——用户
 /// 要确认的正是「这个平台装进去之后搜索来源里会叫什么」。
 class _ImportPlatformTile extends StatelessWidget {
   const _ImportPlatformTile({
+    super.key,
     required this.api,
+    required this.index,
     required this.checked,
     required this.replaces,
     required this.onChanged,
   });
 
   final PlatformApi api;
+  final int index;
   final bool checked;
   final bool replaces;
   final ValueChanged<bool> onChanged;
@@ -968,6 +994,17 @@ class _ImportPlatformTile extends StatelessWidget {
             ),
           ],
         ],
+      ),
+      secondary: ReorderableDragStartListener(
+        index: index,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Icon(
+            Icons.drag_handle_rounded,
+            size: 20,
+            color: AppColors.mutedText(context),
+          ),
+        ),
       ),
     );
   }

@@ -580,6 +580,77 @@ void main() {
     expect(ImportedPlatformRegistry.contains('ne'), isFalse);
     expect(find.text('从链接导入'), findsNothing);
   });
+
+  testWidgets('确认弹窗可拖动排序，导入后按拖动顺序落盘', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
+    final source = _StubImportSource(
+      jsonEncode({
+        'platforms': [
+          _platformJson('migu', '咪咕音乐', '咪咕'),
+          _platformJson('ne', '网易云音乐', '网易'),
+          _platformJson('kuwo', '酷我音乐', '酷我'),
+        ],
+      }),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          importedPlatformStoreProvider.overrideWithValue(
+            ImportedPlatformStore(storage: () async => storage),
+          ),
+          platformApiImportSourceProvider.overrideWithValue(source),
+        ],
+        child: const MaterialApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PlatformApiScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('从链接导入'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextField),
+      'https://example.com/bundle.json',
+    );
+    await tester.tap(find.widgetWithText(TextButton, '导入'));
+    await tester.pumpAndSettle();
+
+    // 每个平台都有拖动手柄，把第一个（咪咕）拖到最下面。
+    expect(find.byIcon(Icons.drag_handle_rounded), findsNWidgets(3));
+    final tile = find.byKey(const ValueKey('import-platform-migu'));
+    // 把第一个（咪咕）往下拖一格：手柄触发的拖动会重排，落盘顺序跟着变。
+    final tileHeight = tester.getSize(tile).height;
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byIcon(Icons.drag_handle_rounded).first),
+    );
+    await tester.pump();
+    await gesture.moveBy(Offset(0, tileHeight * 2.5));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('导入 3 个'));
+    await tester.pumpAndSettle();
+
+    expect(
+      ImportedPlatformRegistry.platforms.map((item) => item.id),
+      ['ne', 'migu', 'kuwo'],
+    );
+    final persisted = decodeImportedPlatforms(
+      storage.getString(ImportedPlatformStore.storageKey),
+    );
+    expect(persisted.map((item) => item.id), ['ne', 'migu', 'kuwo']);
+  });
 }
 
 /// 测试用的单平台配置。

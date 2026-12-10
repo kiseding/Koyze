@@ -390,13 +390,21 @@ void main() {
       expect(find.text(name), findsOneWidget);
     }
     final existingKeys = {for (final item in oldLayout) item['key']};
+    // 平台块顺序跟随分类（即导入平台）顺序：tx 在 wy 前面，块整体换位；
+    // 用户设过的显隐（wy 的「飙升榜」隐藏）原样保留。
     expect(
       container
           .read(leaderboardLayoutProvider)
           .where((item) => existingKeys.contains(item.key))
           .map((item) => item.toJson())
           .toList(),
-      oldLayout,
+      [
+        {'key': 'platform:tx', 'hidden': false},
+        {'key': 'category:tx:26', 'hidden': false},
+        {'key': 'platform:wy', 'hidden': false},
+        {'key': 'category:wy:19723756', 'hidden': true},
+        {'key': 'category:wy:3778678', 'hidden': false},
+      ],
     );
 
     await import.remove('qishui');

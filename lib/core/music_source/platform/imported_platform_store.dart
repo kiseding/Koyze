@@ -224,9 +224,46 @@ class ImportedPlatformStore {
     if (next.length > maxPlatforms) {
       throw PlatformApiImportException('最多只能导入 $maxPlatforms 个平台。');
     }
-    if (outcomes.isNotEmpty) await _commit(next.values.toList());
+    if (outcomes.isNotEmpty) {
+      await _commit(
+        _applyImportOrder(next.values.toList(), [
+          for (final api in apis) api.platformId,
+        ]),
+      );
+    }
     return outcomes;
   });
+
+  /// 让这次导入的平台按用户确认时的顺序落位。
+  ///
+  /// 注册表（以及其上的搜索来源、榜单平台胶囊）都按这里的列表顺序展示，
+  /// 排一次序就全链路生效。规则：
+  /// - 这组平台已经在列表里：整体移动到「组内最早出现的那一个」原位置，
+  ///   组内顺序听用户的，其它平台相对顺序不变；
+  /// - 全是新导入的：本来就追加在末尾，继续留在末尾，只是组内顺序听用户的。
+  static List<ImportedPlatform> _applyImportOrder(
+    List<ImportedPlatform> items,
+    List<String> orderedIds,
+  ) {
+    final wanted = {for (final id in orderedIds) id};
+    if (wanted.isEmpty) return items;
+    final byId = {for (final item in items) item.id: item};
+    final selected = [
+      for (final id in orderedIds)
+        if (byId[id] case final item?) item,
+    ];
+    if (selected.length <= 1) return items;
+    final insertAt = items.indexWhere((item) => wanted.contains(item.id));
+    if (insertAt < 0) return items;
+    final head = <ImportedPlatform>[];
+    final tail = <ImportedPlatform>[];
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      if (wanted.contains(item.id)) continue;
+      (i < insertAt ? head : tail).add(item);
+    }
+    return [...head, ...selected, ...tail];
+  }
 
   /// Edit a snapshot without overwriting a concurrent import or deletion.
   Future<void> update(ImportedPlatform original, PlatformApi api) =>

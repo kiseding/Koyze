@@ -3670,6 +3670,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get platformApiConfirmEmpty => '至少勾选一个平台。';
 
   @override
+  String get platformApiConfirmOrderHint => '按住右侧手柄拖动可调整平台顺序，搜索来源与榜单会按这个顺序排列。';
+
+  @override
   String platformApiImportReplaced(Object name) {
     return '已替换「$name」的接口配置';
   }

@@ -6782,6 +6782,12 @@ abstract class AppLocalizations {
   /// **'Select at least one platform.'**
   String get platformApiConfirmEmpty;
 
+  /// No description provided for @platformApiConfirmOrderHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag the handle to reorder. Search sources and charts follow this order.'**
+  String get platformApiConfirmOrderHint;
+
   /// No description provided for @platformApiImportReplaced.
   ///
   /// In en, this message translates to:

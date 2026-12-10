@@ -80,10 +80,33 @@ class LeaderboardCategoriesNotifier
     if (_remote == null && _local.values.every((list) => list.isEmpty)) {
       return null;
     }
-    return AsyncValue.data([
-      ...?_remote,
-      for (final list in _local.values) ...list,
-    ]);
+    return AsyncValue.data(
+      _orderedByPlatform([
+        ...?_remote,
+        for (final list in _local.values) ...list,
+      ]),
+    );
+  }
+
+  /// 按当前导入平台的顺序稳定重排分类。
+  ///
+  /// 分类缓存（磁盘）与接口返回都只是「一批分类」，顺序不保证跟着用户在
+  /// 导入确认弹窗里拖过的平台顺序走。这里统一按 `PlatformManager` 的顺序
+  /// 排一遍，榜单胶囊、榜单设置的平台标签就都跟着导入顺序。
+  List<LeaderboardCategory> _orderedByPlatform(
+    List<LeaderboardCategory> categories,
+  ) {
+    final sources = _sources;
+    if (sources == null) return categories;
+    final ids = sources.allIds;
+    if (ids.length < 2) return categories;
+    final rank = {for (var i = 0; i < ids.length; i++) ids[i]: i};
+    final indexed = [
+      for (var i = 0; i < categories.length; i++)
+        (categories[i], rank[categories[i].platform] ?? ids.length + i),
+    ];
+    indexed.sort((a, b) => a.$2.compareTo(b.$2));
+    return [for (final entry in indexed) entry.$1];
   }
 
   List<LeaderboardCategory> _activeRemote(
@@ -346,9 +369,54 @@ class LeaderboardLayoutNotifier
       items.add(header);
       appendCharts(header);
     }
-    if (items.length == value.length) return;
-    publish(items);
+    // 平台顺序跟随导入顺序：用户可以在导入确认弹窗里拖动平台，布局里已经
+    // 存在的平台头也要跟着换位，否则「导入时排的序」只影响新装的平台。
+    final ordered = _orderPlatformBlocks(items, grouped.keys);
+    if (_sameLayout(ordered, value)) return;
+    publish(ordered);
     unawaited(_persist());
+  }
+
+  /// 平台块（平台头 + 其下所有榜单）按 [desired] 的顺序重排。
+  ///
+  /// 只动平台块之间的相对位置，块内的榜单顺序与每个项目的显隐都原样保留；
+  /// 不在 [desired] 里的平台（例如接口没返回分类）排在后面，保持原顺序。
+  List<LeaderboardLayoutItem> _orderPlatformBlocks(
+    List<LeaderboardLayoutItem> items,
+    Iterable<String?> desired,
+  ) {
+    final order = <String>[];
+    for (final platform in desired) {
+      if (platform != null && !order.contains(platform)) order.add(platform);
+    }
+    if (order.length < 2 || items.length < 2) return items;
+    final blocks = <List<LeaderboardLayoutItem>>[];
+    for (final item in items) {
+      if (item.isPlatform || blocks.isEmpty) {
+        blocks.add(<LeaderboardLayoutItem>[item]);
+      } else {
+        blocks.last.add(item);
+      }
+    }
+    if (blocks.length < 2) return items;
+    final rank = {for (var i = 0; i < order.length; i++) order[i]: i};
+    final keyed = [
+      for (var i = 0; i < blocks.length; i++)
+        (blocks[i], rank[blocks[i].first.platformId] ?? order.length + i),
+    ];
+    keyed.sort((a, b) => a.$2.compareTo(b.$2));
+    return [for (final entry in keyed) ...entry.$1];
+  }
+
+  static bool _sameLayout(
+    List<LeaderboardLayoutItem> a,
+    List<LeaderboardLayoutItem> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].key != b[i].key || a[i].hidden != b[i].hidden) return false;
+    }
+    return true;
   }
 
   // 旧版曾按内置平台的固定顺序迁移布局。应用已不内置平台，布局顺序由

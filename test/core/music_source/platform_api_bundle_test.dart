@@ -275,6 +275,47 @@ void main() {
       );
     });
 
+    test('勾选顺序决定导入平台顺序，搜索与榜单都按它排列', () async {
+      final bundle = await installPlatformApisJson(
+        _bundleJson([_platform('alpha'), _platform('beta'), _platform('gamma')]),
+        importedStore: importedStore,
+        source: 'file',
+        platformIds: ['gamma', 'alpha'],
+      );
+
+      expect(bundle.platformIds, ['gamma', 'alpha']);
+      expect(
+        ImportedPlatformRegistry.platforms.map((item) => item.id),
+        ['gamma', 'alpha'],
+      );
+      final persisted = decodeImportedPlatforms(
+        storage.getString(ImportedPlatformStore.storageKey),
+      );
+      expect(persisted.map((item) => item.id), ['gamma', 'alpha']);
+    });
+
+    test('重新导入已有平台时按新顺序整体换位，其它平台相对顺序不变', () async {
+      await installPlatformApisJson(
+        _bundleJson([_platform('alpha'), _platform('beta'), _platform('gamma')]),
+        importedStore: importedStore,
+        source: 'file',
+      );
+
+      // 把 alpha/beta 调整成 beta、alpha：这一组整体留在原来的位置（最前），
+      // gamma 不动。
+      await installPlatformApisJson(
+        _bundleJson([_platform('alpha'), _platform('beta')]),
+        importedStore: importedStore,
+        source: 'file',
+        platformIds: ['beta', 'alpha'],
+      );
+
+      expect(
+        ImportedPlatformRegistry.platforms.map((item) => item.id),
+        ['beta', 'alpha', 'gamma'],
+      );
+    });
+
     test('一个都不勾选时直接拒绝，不落盘', () async {
       await expectLater(
         installPlatformApisJson(
