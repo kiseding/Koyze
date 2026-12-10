@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/state/buildless_notifier.dart';
@@ -99,9 +100,10 @@ class AiScheduleRunResult {
 
 /// 到点检查。
 ///
-/// 只在有启用中的任务时才开轮询——没有任务时不留下任何定时器。每 30 秒看一次
-/// 「有没有哪个任务的计划时刻已经过去但还没执行」，有就串行跑一个（不并发，
-/// 免得同时开几个模型请求）。应用被杀掉期间错过的，只要在 6 小时内就补一次。
+/// 只在有启用中的任务、且应用在前台时才开轮询——没有任务或退到后台时不留下
+/// 任何定时器。每 30 秒看一次「有没有哪个任务的计划时刻已经过去但还没执行」，
+/// 有就串行跑一个（不并发，免得同时开几个模型请求）。应用被杀掉或退后台期间
+/// 错过的，只要在 6 小时内就补一次。
 final aiScheduleRunnerProvider = Provider<AiScheduleRunner>((ref) {
   final runner = AiScheduleRunner(ref);
   ref.onDispose(runner.dispose);
@@ -113,30 +115,48 @@ final aiScheduleRunnerProvider = Provider<AiScheduleRunner>((ref) {
   return runner;
 });
 
-class AiScheduleRunner {
-  AiScheduleRunner(this._ref);
+class AiScheduleRunner with WidgetsBindingObserver {
+  AiScheduleRunner(this._ref) {
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   static const Duration pollInterval = Duration(seconds: 30);
 
   final Ref _ref;
   Timer? _timer;
   bool _ticking = false;
+  bool _hasWork = false;
+  bool _foreground = true;
 
   /// 正在执行的任务 id，界面据此转圈、同时避免重复触发。
   final Set<String> _running = {};
 
   bool isRunning(String id) => _running.contains(id);
 
-  /// 按「有没有活要干」开关轮询。
+  /// 按「有没有活要干 + 是否在前台」开关轮询。
+  ///
+  /// 后台不轮询：到点时若应用在后台，等回前台由 [tick] 的补跑逻辑接手
+  /// （6 小时内错过的会补一次），不靠后台每 30 秒醒一次。
   void sync({required bool hasWork}) {
-    if (!hasWork) {
+    _hasWork = hasWork;
+    _syncTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _syncTimer();
+  }
+
+  void _syncTimer() {
+    if (!_hasWork || !_foreground) {
       _timer?.cancel();
       _timer = null;
       return;
     }
     if (_timer != null) return;
     _timer = Timer.periodic(pollInterval, (_) => unawaited(tick()));
-    // 刚打开应用时先补一次，别等第一个 30 秒。
+    // 刚打开应用 / 刚回前台时先补一次，别等第一个 30 秒。
     unawaited(tick());
   }
 
@@ -232,6 +252,7 @@ class AiScheduleRunner {
   }
 
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _timer = null;
     _running.clear();

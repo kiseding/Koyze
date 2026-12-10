@@ -479,6 +479,7 @@ class PositionNotifier extends BuildlessNotifier<Duration>
   StreamSubscription<Duration>? _posSub;
   StreamSubscription<void>? _discSub;
   StreamSubscription<MediaItem?>? _itemSub;
+  StreamSubscription<PlaybackState>? _stateSub;
   final TrackStartGate _trackStartGate = TrackStartGate();
   LxAudioHandler? _handler;
   String? _activeItemId;
@@ -521,14 +522,34 @@ class PositionNotifier extends BuildlessNotifier<Duration>
     _itemSub = handler.mediaItem.listen((_) => _syncTrack());
 
     // 兜底轮询，覆盖部分 iOS 场景下 positionStream 间歇停更。
-    _timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
-      if (!mounted || _frozen) return;
-      final player = _player;
-      if (player == null) return;
-      final p = player.position;
-      if (!_acceptEnginePosition(p)) return;
-      if ((p - value).inMilliseconds.abs() >= 30) update(p);
+    // 只在真正播放时跑：暂停/停止时位置本来就不动，每 100ms 醒一次纯属空转
+    // ——锁屏后台播放时这条定时器是最大的空闲耗电项。播放状态翻转时开关它。
+    _stateSub = handler.playbackState.listen((state) {
+      _syncPolling(state.playing);
     });
+    _syncPolling(handler.playbackState.value.playing);
+  }
+
+  /// 按播放状态开关兜底轮询。暂停/停止就停表，恢复播放再续上。
+  void _syncPolling(bool playing) {
+    if (playing) {
+      _timer ??= Timer.periodic(
+        const Duration(milliseconds: 100),
+        _pollPosition,
+      );
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  void _pollPosition(_) {
+    if (!mounted || _frozen) return;
+    final player = _player;
+    if (player == null) return;
+    final p = player.position;
+    if (!_acceptEnginePosition(p)) return;
+    if ((p - value).inMilliseconds.abs() >= 30) update(p);
   }
 
   /// 换歌：立刻把进度发布成 0，并挡住引擎残留的旧位置。
@@ -647,6 +668,8 @@ class PositionNotifier extends BuildlessNotifier<Duration>
     _posSub?.cancel();
     _discSub?.cancel();
     _itemSub?.cancel();
+    _stateSub?.cancel();
+    _stateSub = null;
     _handler = null;
   }
 }

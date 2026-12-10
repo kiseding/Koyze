@@ -190,6 +190,7 @@ class CloudSyncHost extends ConsumerStatefulWidget {
 class _CloudSyncHostState extends ConsumerState<CloudSyncHost>
     with WidgetsBindingObserver {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  bool _appForeground = true;
 
   @override
   void initState() {
@@ -199,7 +200,9 @@ class _CloudSyncHostState extends ConsumerState<CloudSyncHost>
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen((
       results,
     ) {
-      if (results.any((result) => result != ConnectivityResult.none)) {
+      // 回网时若在前台才触发补偿检查；后台收到网络事件不拉起同步。
+      if (_appForeground &&
+          results.any((result) => result != ConnectivityResult.none)) {
         ref.read(cloudSyncProvider.notifier).resumed();
       }
     });
@@ -207,11 +210,13 @@ class _CloudSyncHostState extends ConsumerState<CloudSyncHost>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appForeground = state == AppLifecycleState.resumed;
     final sync = ref.read(cloudSyncProvider.notifier);
     if (state == AppLifecycleState.resumed) {
       sync.resumed();
     } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
       sync.paused();
     }
   }

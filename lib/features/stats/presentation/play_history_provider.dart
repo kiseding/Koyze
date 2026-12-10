@@ -24,13 +24,30 @@ final playHistoryRevisionProvider = StreamProvider<int>((ref) {
 });
 
 /// 自动记录播放历史：定时读取当前歌曲 + 进度，驱动三段式 session。
+///
+/// 只在「有曲目且正在播放」时才开这条 1 秒表。以前它从启动一直跑到进程结束，
+/// 是后台播放时唯一还在周期性醒 CPU + 写 flash 的常驻任务；空闲（没歌/暂停/
+/// 锁屏）时彻底停表，恢复播放再续上同一个 session。
 final playHistoryRecorderProvider = Provider<void>((ref) {
   final store = ref.read(playHistoryStoreProvider);
   final songs = ref.read(playableSongStoreProvider);
-  final timer = Timer.periodic(const Duration(seconds: 1), (_) {
+  Timer? timer;
+
+  void stop() {
+    timer?.cancel();
+    timer = null;
+  }
+
+  void tick() {
     final mediaItem = audioHandler.mediaItem.value;
     if (mediaItem == null) {
+      stop();
       store.endSession();
+      return;
+    }
+    if (!audioHandler.playbackState.value.playing) {
+      // 暂停时进度不动，这一秒没有可记的；恢复播放再续上。
+      stop();
       return;
     }
     final music = _musicFromMedia(mediaItem);
@@ -49,9 +66,37 @@ final playHistoryRecorderProvider = Provider<void>((ref) {
       unawaited(songs.remember(music));
     }
     store.tick(position);
+  }
+
+  void ensureRunning() {
+    if (timer != null) return;
+    if (audioHandler.mediaItem.value == null) return;
+    if (!audioHandler.playbackState.value.playing) return;
+    timer = Timer.periodic(const Duration(seconds: 1), (_) => tick());
+  }
+
+  // 歌被清掉就收尾并停表；有歌且开始播放才启动。
+  final itemSub = audioHandler.mediaItem.listen((item) {
+    if (item == null) {
+      stop();
+      store.endSession();
+    } else {
+      ensureRunning();
+    }
   });
+  final stateSub = audioHandler.playbackState.listen((state) {
+    if (state.playing) {
+      ensureRunning();
+    } else {
+      stop();
+    }
+  });
+  ensureRunning();
+
   ref.onDispose(() {
-    timer.cancel();
+    unawaited(itemSub.cancel());
+    unawaited(stateSub.cancel());
+    stop();
     store.endSession();
   });
 });

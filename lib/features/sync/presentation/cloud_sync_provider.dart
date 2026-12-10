@@ -317,8 +317,10 @@ final class CloudSyncNotifier extends BuildlessNotifier<CloudSyncState> {
 
   void paused() {
     _foreground = false;
-    // 保留 debounce、重试和周期任务：同步由应用根部托管，离开页面或进入
-    // 后台后仍可继续；系统若挂起进程，恢复时 resumed() 会再次补偿检查。
+    // 后台不再每 15 分钟拉一轮远端：听歌/后台播放不依赖它，回前台 resumed()
+    // 会按 5 分钟规则补一次检查。debounce 与重试保留，避免丢本地变更。
+    _periodic?.cancel();
+    _periodic = null;
   }
 
   Future<void> checkRemote() async {
