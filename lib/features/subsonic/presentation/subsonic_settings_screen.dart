@@ -325,7 +325,7 @@ class _SubsonicSettingsScreenState
     final s = S.of(context);
     final confirmed = await showKoyzeDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => KoyzeDialog(
         title: Text(s.deleteServer),
         content: Text(s.deleteServerConfirm(server.label)),
         actions: [
@@ -335,6 +335,9 @@ class _SubsonicSettingsScreenState
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(dialogContext).colorScheme.error,
+            ),
             child: Text(s.deleteServer),
           ),
         ],

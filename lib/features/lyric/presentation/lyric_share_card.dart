@@ -142,14 +142,13 @@ class _LyricCardDialogState extends State<_LyricCardDialog> {
               ),
             ),
             const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            KoyzeDialogActions(
+              alignment: WrapAlignment.center,
               children: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
                   child: Text(s.cancel),
                 ),
-                const SizedBox(width: 8),
                 FilledButton.icon(
                   onPressed: _saving ? null : _save,
                   icon: const Icon(Icons.download_rounded, size: 18),

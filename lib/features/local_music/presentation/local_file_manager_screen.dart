@@ -6,6 +6,7 @@ import 'package:koyze/core/theme/app_colors.dart';
 import 'package:koyze/core/widgets/app_notification.dart';
 import 'package:koyze/core/widgets/fx_icon_button.dart';
 import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
+import 'package:koyze/core/widgets/koyze_modal.dart';
 import 'package:koyze/core/widgets/koyze_page_app_bar.dart';
 import 'package:koyze/core/widgets/koyze_sheet.dart';
 import 'package:koyze/features/local_music/domain/local_file_manager.dart';
@@ -155,9 +156,9 @@ class _LocalFileManagerScreenState
 
   Future<void> _deleteSelected() async {
     final count = _selected.length;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showKoyzeDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => KoyzeDialog(
         title: Text(S.of(ctx).fileManagerDeleteTitle),
         content: Text(S.of(ctx).fileManagerDeleteConfirm(count)),
         actions: [
@@ -167,7 +168,9 @@ class _LocalFileManagerScreenState
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(ctx).colorScheme.error,
+            ),
             child: Text(S.of(ctx).delete),
           ),
         ],
@@ -667,23 +670,41 @@ class _RenameDialogState extends State<_RenameDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return KoyzeDialog(
       title: Text(S.of(context).fileManagerRename),
       content: TextField(
         controller: _controller,
         autofocus: true,
+        style: TextStyle(color: AppColors.onScaffold(context)),
         decoration: InputDecoration(
-          labelText: S.of(context).fileManagerFileName,
+          hintText: S.of(context).fileManagerFileName,
+          hintStyle: TextStyle(color: AppColors.mutedText(context)),
+          filled: true,
+          fillColor: AppColors.fill2(context),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide.none,
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 8,
+          ),
         ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(S.of(context).cancel),
+          child: Text(
+            S.of(context).cancel,
+            style: TextStyle(color: AppColors.mutedText(context)),
+          ),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, _controller.text.trim()),
-          child: Text(S.of(context).save),
+          child: Text(
+            S.of(context).save,
+            style: TextStyle(color: AppColors.accentOf(context)),
+          ),
         ),
       ],
     );

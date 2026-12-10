@@ -827,7 +827,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
     final s = S.of(context);
     final confirmed = await showKoyzeDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => KoyzeDialog(
         title: Text(s.platformApiDelete),
         content: Text(s.platformApiDeleteConfirm(entry.api.name)),
         actions: [
@@ -837,12 +837,10 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(
-              s.delete,
-              style: TextStyle(
-                color: Theme.of(dialogContext).colorScheme.error,
-              ),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(dialogContext).colorScheme.error,
             ),
+            child: Text(s.delete),
           ),
         ],
       ),

@@ -1289,7 +1289,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final s = S.of(context);
     final confirmed = await showKoyzeDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => KoyzeDialog(
         title: Text(s.resetSettings),
         content: Text(s.resetSettingsConfirm),
         actions: [
@@ -1299,6 +1299,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: Text(s.resetSettingsAction),
           ),
         ],

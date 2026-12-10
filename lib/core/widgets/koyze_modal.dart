@@ -191,18 +191,10 @@ class KoyzeDialog extends StatelessWidget {
           ),
         if (actions != null && actions!.isNotEmpty) ...[
           const SizedBox(height: 20),
-          Theme(
-            data: _actionsTheme(context),
-            child: Padding(
-              padding: actionsPadding ?? EdgeInsets.zero,
-              child: Wrap(
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: actions!,
-              ),
-            ),
+          KoyzeDialogActions(
+            alignment: _wrapAlignment(actionsAlignment),
+            padding: actionsPadding,
+            children: actions!,
           ),
         ],
       ],
@@ -264,68 +256,6 @@ class KoyzeDialog extends StatelessWidget {
     );
   }
 
-  /// Dialog actions sit on a smaller type scale than page buttons and use a
-  /// pill radius, so the same `TextButton`/`FilledButton` call sites read as
-  /// iOS-style actions without being rewritten one by one.
-  ThemeData _actionsTheme(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    const size = Size(64, 38);
-    const padding = EdgeInsets.symmetric(horizontal: 16, vertical: 9);
-    // 必须从主题的 label 样式派生：裸 TextStyle 没有 fontFamily，
-    // 中文会掉进引擎兜底字体（渲染成方块）。
-    final label = theme.textTheme.labelLarge ?? const TextStyle();
-    return theme.copyWith(
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: AppColors.secondaryText(context),
-          minimumSize: size,
-          padding: padding,
-          textStyle: label.copyWith(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.1,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(13),
-          ),
-        ),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: scheme.primary,
-          foregroundColor: scheme.onPrimary,
-          minimumSize: size,
-          padding: padding,
-          elevation: 0,
-          textStyle: label.copyWith(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.1,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(13),
-          ),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.onScaffold(context),
-          minimumSize: size,
-          padding: padding,
-          side: BorderSide(color: AppColors.cardBorder(context)),
-          textStyle: const TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w600,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(13),
-          ),
-        ),
-      ),
-    );
-  }
-
   static double _radius(ShapeBorder? shape) {
     if (shape is RoundedRectangleBorder) {
       final borderRadius = shape.borderRadius;
@@ -333,6 +263,116 @@ class KoyzeDialog extends StatelessWidget {
     }
     return 26;
   }
+}
+
+/// 弹窗统一动作区：主题化按钮 + 自动换行布局。
+///
+/// [KoyzeDialog] 的 [KoyzeDialog.actions] 内部就是它；自定义弹层主体若需要
+/// 自己的动作行（歌词卡片、听歌报告海报等），也用它保证字号、圆角、间距与
+/// KoyzeDialog 的动作区完全一致，而不是各自手搓一行按钮。
+class KoyzeDialogActions extends StatelessWidget {
+  const KoyzeDialogActions({
+    super.key,
+    required this.children,
+    this.alignment = WrapAlignment.end,
+    this.padding,
+  });
+
+  final List<Widget> children;
+  final WrapAlignment alignment;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: dialogActionsTheme(context),
+      child: Padding(
+        padding: padding ?? EdgeInsets.zero,
+        child: Wrap(
+          alignment: alignment,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: children,
+        ),
+      ),
+    );
+  }
+}
+
+/// 把 [KoyzeDialog.actionsAlignment]（MainAxisAlignment 语义）映射到 Wrap
+/// 对齐——此前该字段声明了却没接线，动作区永远硬编码靠右。
+WrapAlignment _wrapAlignment(MainAxisAlignment alignment) {
+  return switch (alignment) {
+    MainAxisAlignment.start => WrapAlignment.start,
+    MainAxisAlignment.center => WrapAlignment.center,
+    MainAxisAlignment.end => WrapAlignment.end,
+    MainAxisAlignment.spaceBetween => WrapAlignment.spaceBetween,
+    MainAxisAlignment.spaceEvenly => WrapAlignment.spaceEvenly,
+    MainAxisAlignment.spaceAround => WrapAlignment.spaceAround,
+  };
+}
+
+/// Dialog actions sit on a smaller type scale than page buttons and use a
+/// pill radius, so the same `TextButton`/`FilledButton` call sites read as
+/// iOS-style actions without being rewritten one by one.
+ThemeData dialogActionsTheme(BuildContext context) {
+  final theme = Theme.of(context);
+  final scheme = theme.colorScheme;
+  const size = Size(64, 38);
+  const padding = EdgeInsets.symmetric(horizontal: 16, vertical: 9);
+  // 必须从主题的 label 样式派生：裸 TextStyle 没有 fontFamily，
+  // 中文会掉进引擎兜底字体（渲染成方块）。
+  final label = theme.textTheme.labelLarge ?? const TextStyle();
+  return theme.copyWith(
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.secondaryText(context),
+        minimumSize: size,
+        padding: padding,
+        textStyle: label.copyWith(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.1,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(13),
+        ),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        minimumSize: size,
+        padding: padding,
+        elevation: 0,
+        textStyle: label.copyWith(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.1,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(13),
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.onScaffold(context),
+        minimumSize: size,
+        padding: padding,
+        side: BorderSide(color: AppColors.cardBorder(context)),
+        textStyle: const TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(13),
+        ),
+      ),
+    ),
+  );
 }
 
 class _IconBadge extends StatelessWidget {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:koyze/l10n/app_strings.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/koyze_modal.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../domain/plex_client.dart';
 import '../../../core/logging/app_log.dart';
@@ -21,7 +22,7 @@ Future<PlexPinResult?> showPlexPinDialog(
   required PlexNasClient client,
   required String clientId,
 }) {
-  return showDialog<PlexPinResult>(
+  return showKoyzeDialog<PlexPinResult>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _PlexPinDialog(client: client, clientId: clientId),
@@ -106,16 +107,12 @@ class _PlexPinDialogState extends State<_PlexPinDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final on = AppColors.onScaffold(context);
     final muted = AppColors.mutedText(context);
     final accent = AppColors.accentOf(context);
     final session = _session;
 
-    return AlertDialog(
-      title: Text(
-        S.of(context).plexPinLogin,
-        style: TextStyle(color: on, fontSize: 16, fontWeight: FontWeight.w700),
-      ),
+    return KoyzeDialog(
+      title: Text(S.of(context).plexPinLogin),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
