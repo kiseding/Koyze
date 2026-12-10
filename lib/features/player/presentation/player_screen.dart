@@ -1571,16 +1571,28 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           // chrome 已淡到 0 的收拢尾段例外，那时按全透明放行点击。
           final double liveOpacity;
           if (_snapshotCaptureFailed) {
-            // 没有位图：打开时实时正文就是唯一画面，必须完整可见；关闭时
-            // 和其它路径一样随 chromeFade 淡出——否则封面缩小时标题/歌词/
-            // 按钮/背景一直亮着，就是「封面在动、其它元素没跟着变透明」。
-            liveOpacity = closing ? chromeFade : 1.0;
+            // 没有位图：打开时正文随进度淡入（contentOpacity），不再首帧
+            // 全亮——否则顶栏「正在播放」、歌名、控件会在 morph 成形前就整体
+            // 落位，就是用户看到的「正在播放先落位」。关闭时和其它路径一样
+            // 随 chromeFade 淡出——否则封面缩小时标题/歌词/按钮/背景一直亮着，
+            // 就是「封面在动、其它元素没跟着变透明」。
+            //
+            // 下限留 1%（[_hiddenLiveOpacity]）：RenderOpacity 在 alpha=0 时
+            // 整棵子树跳过绘制，抓图边界拿不到 layer；1% 肉眼不可见，又能让
+            // toImage 始终拍到全 alpha 的终态内容（外层 Opacity 不进入
+            // OffsetLayer.toImage 的场景，见 framework layer.dart）。
+            liveOpacity = closing
+                ? chromeFade
+                : math.max(contentOpacity, _hiddenLiveOpacity);
           } else if (chromeFade <= 0) {
             liveOpacity = 0.0;
           } else if (!_snapshotReady) {
-            // 没有有效位图时实时正文就是唯一内容源，必须完整可见；
-            // 透明 barrier 已经接管命中测试，但不能因此把正文压成 1%。
-            liveOpacity = 1.0;
+            // 抓图进行中：打开时同样随进度淡入，位图若早到（≤接管窗口）就
+            // 由窗口内容顶替，正文保持 1% 不抢戏；关闭时正文是唯一画面，
+            // 保持全亮等位图或 chromeFade 接管。
+            liveOpacity = closing
+                ? 1.0
+                : math.max(contentOpacity, _hiddenLiveOpacity);
           } else if (useSnapshot) {
             liveOpacity = chromeFade * _hiddenLiveOpacity;
           } else if (progress >= 1) {

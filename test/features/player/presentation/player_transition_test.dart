@@ -245,6 +245,56 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('打开时无位图正文随进度淡入，不首帧落位', (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // 慢回读设备（真机常见）：抓图迟迟不回或翻成 failed，打开全程没有位图，
+    // 实时正文是唯一画面。旧代码这一支写死 1.0，首帧整页就全亮落位——顶栏
+    // 「正在播放」先于 morph 成形出现。现在正文应随进度淡入。
+    playerRouteProgress.value = 0.2;
+    await tester.pumpWidget(harness());
+    await settleSnapshot(tester);
+
+    // 若意外抓到了位图，说明走的是位图接管路径，本测试前提（无位图）不成立。
+    final hasBitmap = tester
+        .widgetList<RawImage>(
+          find.descendant(
+            of: find.byType(PlayerScreen),
+            matching: find.byType(RawImage),
+          ),
+        ).any((widget) => widget.image != null);
+    if (hasBitmap) return;
+
+    double minBodyOpacity() => find
+        .ancestor(
+          of: find.text('测试歌曲名称'),
+          matching: find.byType(Opacity),
+        )
+        .evaluate()
+        .map((element) => (element.widget as Opacity).opacity)
+        .reduce((a, b) => a < b ? a : b);
+
+    expect(
+      minBodyOpacity(),
+      lessThanOrEqualTo(0.05),
+      reason: '进度 0.2 时正文应几乎不可见（淡入下限 1%），不能首帧全亮落位',
+    );
+
+    // 进度走完：正文应已浮现。
+    playerRouteProgress.value = 0.95;
+    await tester.pump();
+    await tester.pump();
+    expect(
+      minBodyOpacity(),
+      greaterThanOrEqualTo(0.9),
+      reason: '进度 0.95 时正文应基本浮现',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('关到一半时位图与 chrome 一起淡出', (tester) async {
     tester.view.physicalSize = const Size(420, 900);
     tester.view.devicePixelRatio = 1.0;
