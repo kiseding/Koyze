@@ -53,69 +53,93 @@ class NasCollectionScreen extends ConsumerWidget {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: SizedBox(
-                      width: 72,
-                      height: 72,
-                      child: collection.artwork == null
-                          ? ColoredBox(
-                              color: AppGlass.fill(
-                                context,
-                                style: AppGlassStyle.regular,
-                              ),
-                              child: Icon(
-                                Icons.album_outlined,
-                                color: muted,
-                                size: 30,
-                              ),
-                            )
-                          : ArtworkImage(
-                              collection.artwork!,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Icon(
-                                Icons.album_outlined,
-                                color: muted,
-                                size: 30,
-                              ),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              child: GlassSurface(
+                style: AppGlassStyle.regular,
+                backdrop: false,
+                solidBehind: true,
+                borderRadius: BorderRadius.circular(AppSpace.cardRadius),
+                border: Border.fromBorderSide(
+                  AppGlass.hairline(context, emphasized: false),
+                ),
+                child: SizedBox(
+                  height: 72,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Row(
                       children: [
-                        Text(
-                          collection.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: on,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
+                        Container(
+                          width: 54,
+                          height: 54,
+                          foregroundDecoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.hairline(context),
+                              width: 0.6,
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: collection.artwork == null
+                                ? ColoredBox(
+                                    color: AppGlass.fill(
+                                      context,
+                                      style: AppGlassStyle.regular,
+                                    ),
+                                    child: Icon(
+                                      Icons.album_outlined,
+                                      color: muted,
+                                      size: 26,
+                                    ),
+                                  )
+                                : ArtworkImage(
+                                    collection.artwork!,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Icon(
+                                      Icons.album_outlined,
+                                      color: muted,
+                                      size: 26,
+                                    ),
+                                  ),
                           ),
                         ),
-                        if (collection.subtitle.trim().isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            collection.subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: muted, fontSize: 12),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                collection.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: on,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                [
+                                  if (collection.subtitle.trim().isNotEmpty)
+                                    collection.subtitle,
+                                  S.of(context).songCountValue(songs.length),
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: muted,
+                                  fontSize: 12.5,
+                                  fontFeatures: AppText.tabular,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                        const SizedBox(height: 6),
-                        Text(
-                          S.of(context).songCountValue(songs.length),
-                          style: TextStyle(color: muted, fontSize: 12),
                         ),
                       ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),

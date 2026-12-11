@@ -120,22 +120,21 @@ void main() {
     expect(source, isNot(contains('body: SafeArea(')));
   });
 
-  test('playlist detail rows embed favorite before overflow button', () {
+  test('playlist detail rows hide row overflow button and use left-swipe remove', () {
     final source = File(
       'lib/features/playlist/presentation/playlist_detail_screen.dart',
     ).readAsStringSync();
 
-    // 非多选模式 trailing 区域：FavoriteButton 在 more_vert 之前。
-    final trailing = source.substring(
-      source.indexOf('trailing: isSelectionMode'),
+    // 所有歌单的歌曲行都去掉行尾三点菜单，改用左滑露出移除操作，行尾仅保留心形收藏按钮。
+    final normalList = source.substring(
+      source.indexOf('Widget _buildNormalList('),
+      source.indexOf('Widget _buildPageLoading('),
     );
-    expect(trailing, contains('FavoriteButton('));
-    expect(trailing, contains('song: song'));
-    expect(trailing, contains('Icons.more_vert'));
-    expect(
-      trailing.indexOf('FavoriteButton('),
-      lessThan(trailing.indexOf('Icons.more_vert')),
-    );
+    expect(normalList, contains('KoyzeSwipeActionTile('));
+    expect(normalList, contains('FavoriteButton('));
+    expect(normalList, contains('song: song'));
+    expect(normalList, isNot(contains('Icons.more_vert')));
+    expect(source, contains('removeSongOccurrence('));
   });
 
   test('local playlist menu offers favorite-all and hides delete', () {

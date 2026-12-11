@@ -78,6 +78,7 @@ class EmptyWidget extends StatelessWidget {
                       backgroundColor: AppColors.accentOf(context),
                       foregroundColor: AppColors.onAccentOf(context),
                       elevation: 0,
+                      minimumSize: const Size(124, 40),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(999),
                       ),

@@ -143,7 +143,7 @@ class _PlaylistHeroHeaderState extends State<PlaylistHeroHeader> {
                 height: size,
                 fit: BoxFit.cover,
               ),
-              fallback: _fallbackCover(context, name, accent),
+              fallback: _fallbackCover(context, playlist.id, name, accent),
             ),
           ),
           const SizedBox(width: 14),
@@ -197,24 +197,38 @@ class _PlaylistHeroHeaderState extends State<PlaylistHeroHeader> {
     );
   }
 
-  Widget _fallbackCover(BuildContext context, String name, Color accent) {
+  Widget _fallbackCover(
+    BuildContext context,
+    String playlistId,
+    String name,
+    Color accent,
+  ) {
+    final isDark = AppColors.isDark(context);
+    final (Color tone, IconData? icon) = switch (playlistId) {
+      'local' => (const Color(0xFFAF6BFF), Icons.folder_rounded),
+      'recent' => (const Color(0xFF3E8BFF), Icons.history_rounded),
+      'favorites' => (const Color(0xFFFF453A), Icons.favorite_rounded),
+      _ => (accent, null),
+    };
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [accent.withValues(alpha: 0.40), accent.withValues(alpha: 0.16)],
+        color: tone.withValues(alpha: isDark ? 0.22 : 0.14),
+        border: Border.all(
+          color: tone.withValues(alpha: isDark ? 0.34 : 0.22),
+          width: 0.8,
         ),
       ),
       child: Center(
-        child: Text(
-          name.isEmpty ? '♪' : name.substring(0, 1),
-          style: TextStyle(
-            color: AppColors.onScaffold(context),
-            fontSize: 30,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+        child: icon != null
+            ? Icon(icon, size: 34, color: tone)
+            : Text(
+                name.isEmpty ? '♪' : name.substring(0, 1),
+                style: TextStyle(
+                  color: AppColors.onScaffold(context),
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
       ),
     );
   }
@@ -237,11 +251,12 @@ class _CapsuleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
-    final onAccent = Theme.of(context).colorScheme.onPrimary;
+    final accentText = AppColors.accentTextOf(context);
+    final onAccent = AppColors.onAccentOf(context);
     final enabled = onTap != null;
     final fg = filled
         ? onAccent
-        : (enabled ? accent : AppColors.mutedText(context));
+        : (enabled ? accentText : AppColors.mutedText(context));
     return Pressable(
       semanticLabel: label,
       onTap: onTap,
@@ -256,7 +271,9 @@ class _CapsuleButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           border: filled
               ? null
-              : Border.all(color: accent.withValues(alpha: enabled ? 0.3 : 0.12)),
+              : Border.all(
+                  color: accent.withValues(alpha: enabled ? 0.32 : 0.12),
+                ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

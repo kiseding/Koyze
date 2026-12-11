@@ -20,6 +20,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/koyze_song_tile.dart';
+import '../../../core/widgets/koyze_swipe_action_tile.dart';
 import '../../../core/widgets/song_artwork.dart';
 import '../../../core/widgets/auto_text_input.dart';
 import '../../../core/widgets/favorite_button.dart';
@@ -39,7 +40,6 @@ import '../../download/presentation/download_provider.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
 import '../../../core/widgets/fx_icon_button.dart';
-import '../../../core/widgets/koyze_sheet.dart';
 import '../../../core/widgets/koyze_menu.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
@@ -69,6 +69,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   final List<PlaylistSongOccurrence> _reorderedSongs = [];
   String? _reorderedPlaylistId;
   final ScrollController _scrollController = ScrollController();
+  final KoyzeSwipeController _swipeController = KoyzeSwipeController();
   bool _initialFocusStarted = false;
   int? _pendingCenteredSongIndex;
   int? _pendingPageScrollReset;
@@ -86,11 +87,13 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.playlistId != widget.playlistId) {
       _selectedFavoriteIds.clear();
+      _swipeController.close();
     }
   }
 
   @override
   void dispose() {
+    _swipeController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -203,6 +206,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
       _pendingCenteredSongIndex = null;
       _pendingPageScrollReset = targetPage;
       _selectedFavoriteIds.clear();
+      _swipeController.close();
       _pageIndex = PageRange(
         itemCount: itemCount,
         pageIndex: pageIndex,
@@ -686,15 +690,25 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         ),
         body: playlist.songCount == 0
             ? playlist.id == 'local'
-                  ? Center(
-                      child: FilledButton.icon(
-                        onPressed: () => context.push('/local-music'),
-                        icon: const Icon(Icons.create_new_folder_outlined),
-                        label: Text(S.of(context).addLocalMusicFolder),
-                      ),
+                  ? EmptyWidget(
+                      icon: Icons.folder_open_rounded,
+                      iconColor: const Color(0xFFAF6BFF),
+                      message: S.of(context).localMusic,
+                      subtitle: S.of(context).chooseFolderToScan,
+                      actionText: S.of(context).addLocalMusicFolder,
+                      onAction: () => context.push('/local-music'),
                     )
                   : EmptyWidget(
-                      icon: Icons.queue_music_rounded,
+                      icon: playlist.id == 'favorites'
+                          ? Icons.favorite_rounded
+                          : playlist.id == 'recent'
+                          ? Icons.history_rounded
+                          : Icons.queue_music_rounded,
+                      iconColor: playlist.id == 'favorites'
+                          ? const Color(0xFFFF453A)
+                          : playlist.id == 'recent'
+                          ? const Color(0xFF3E8BFF)
+                          : null,
                       message: S.of(context).noSongs,
                     )
             : _isEditing
@@ -872,148 +886,96 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                       onShuffle: () => _playShuffled(playerService, playlist),
                     ),
                   Expanded(
-                    child: AdaptiveSongList.builder(
-              key: PageStorageKey('playlist-${playlist.id}-${range.pageIndex}'),
-              controller: _scrollController,
-              itemExtent: AppSong.rowExtent,
-              landscapeItemExtent: AppSong.rowExtent + 4,
-              itemCount: songs.length,
-              padding: EdgeInsets.only(
-                // 有页头时，顶栏那一截由页头让出来，这里只留页头下的呼吸量；
-                // 没有页头（收藏页）时列表照旧从顶栏下缘开始，滚到栏背后。
-                top: showHero ? 8 : topInset,
-                // 页码栏是悬浮控件，列表继续延伸到屏幕底部。
-                bottom:
-                    bottomInset +
-                    (range.pageCount > 1
-                        ? PageNavigationBar.listBottomPadding
-                        : 16),
-              ),
-              itemBuilder: (context, index) {
-                final song = songs[index];
-                final songIndex = range.start + index;
-                final focused = focusId != null && song.id == focusId;
-                final selected = _selectedFavoriteIds.contains(
-                  song.identityKey,
-                );
-                return KoyzeSongTile(
-                  song: song,
-                  focused: focused,
-                  selected: selected,
-                  showAlbum: true,
-                  showDuration: isFavorites && !isSelectionMode,
-                  playFeedbackOnTap: !isSelectionMode,
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.pageHorizontal,
-                    vertical: 4,
-                  ),
-                  onLongPress: isFavorites
-                      ? () => _toggleFavoriteSelection(song)
-                      : null,
-                  onTap: isSelectionMode
-                      ? () => _toggleFavoriteSelection(song)
-                      : () => _playSong(playerService, playlist, songIndex),
-                  leadingOverride: isSelectionMode
-                      ? SizedBox(
-                          width: AppSong.coverExtent,
-                          height: AppSong.coverExtent,
-                          child: Center(
-                            child: Checkbox(
-                              value: selected,
-                              activeColor: AppColors.accentOf(context),
-                              onChanged: (_) => _toggleFavoriteSelection(song),
-                            ),
-                          ),
-                        )
-                      : null,
-                  trailing: isSelectionMode
-                      ? null
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            // 收藏按钮与更多按钮分开，留出呼吸感避免误触；
-                            // 收藏列表去掉行尾三点菜单，仅保留简洁的心形收藏按钮。
-                            FavoriteButton(
-                              song: song,
-                              isFavorite: isFavorites
-                                  ? true
-                                  : isFavoriteMusic(song, favoriteSongs),
-                            ),
-                            if (!isFavorites)
-                              FxIconButton(
-                                tooltip: S.of(context).moreActions,
-                                icon: Icon(
-                                  Icons.more_vert,
-                                  color: AppColors.mutedText(context),
-                                  size: 20,
-                                ),
-                                onPressed: () {
-                                  showKoyzeSheet(
-                                    context: context,
-                                    isScrollControlled: true,
-                                    builder: (ctx) => SafeArea(
-                                      top: false,
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          KoyzeSheetTitle(
-                                            title: S.of(context).moreActions,
-                                            onClose: () => Navigator.pop(ctx),
-                                          ),
-                                          KoyzeSheetAction(
-                                            icon: Icons.play_arrow_rounded,
-                                            label: S.of(context).play,
-                                            onTap: () {
-                                              Navigator.pop(ctx);
-                                              _playSong(
-                                                playerService,
-                                                playlist,
-                                                songIndex,
-                                              );
-                                            },
-                                          ),
-                                          KoyzeSheetAction(
-                                            icon: Icons.playlist_remove_rounded,
-                                            label: S
-                                                .of(context)
-                                                .removeFromPlaylist,
-                                            danger: true,
-                                            onTap: () async {
-                                              try {
-                                                await ref
-                                                    .read(
-                                                      playlistServiceProvider,
-                                                    )
-                                                    .removeSongOccurrence(
-                                                      playlist.id,
-                                                      songIndex,
-                                                    );
-                                              } catch (error) {
-                                                if (context.mounted) {
-                                                  _showMutationError(
-                                                    S.of(context).removeFailed,
-                                                    error,
-                                                  );
-                                                }
-                                                return;
-                                              }
-                                              if (!ctx.mounted) return;
-                                              Navigator.pop(ctx);
-                                            },
-                                          ),
-                                          const SizedBox(height: 4),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                          ],
+                    child: NotificationListener<ScrollStartNotification>(
+                      onNotification: (_) {
+                        _swipeController.close();
+                        return false;
+                      },
+                      child: AdaptiveSongList.builder(
+                        key: PageStorageKey(
+                          'playlist-${playlist.id}-${range.pageIndex}',
                         ),
-                );
-              },
+                        controller: _scrollController,
+                        itemExtent: AppSong.rowExtent,
+                        landscapeItemExtent: AppSong.rowExtent + 4,
+                        itemCount: songs.length,
+                        padding: EdgeInsets.only(
+                          // 有页头时，顶栏那一截由页头让出来，这里只留页头下的呼吸量；
+                          // 没有页头（收藏页）时列表照旧从顶栏下缘开始，滚到栏背后。
+                          top: showHero ? 8 : topInset,
+                          // 页码栏是悬浮控件，列表继续延伸到屏幕底部。
+                          bottom:
+                              bottomInset +
+                              (range.pageCount > 1
+                                  ? PageNavigationBar.listBottomPadding
+                                  : 16),
+                        ),
+                        itemBuilder: (context, index) {
+                          final song = songs[index];
+                          final songIndex = range.start + index;
+                          final focused = focusId != null && song.id == focusId;
+                          final selected = _selectedFavoriteIds.contains(
+                            song.identityKey,
+                          );
+                          return KoyzeSwipeActionTile(
+                            itemKey:
+                                '${playlist.id}:$songIndex:${song.identityKey}',
+                            controller: _swipeController,
+                            enabled: !isSelectionMode,
+                            margin: const EdgeInsets.symmetric(
+                              horizontal: AppSpace.pageHorizontal,
+                              vertical: 4,
+                            ),
+                            actionLabel: S.of(context).remove,
+                            onAction: () =>
+                                _removeSongFromPlaylist(playlist.id, songIndex),
+                            child: KoyzeSongTile(
+                              song: song,
+                              focused: focused,
+                              selected: selected,
+                              showAlbum: true,
+                              showDuration: !isSelectionMode,
+                              playFeedbackOnTap: !isSelectionMode,
+                              onLongPress: isFavorites
+                                  ? () => _toggleFavoriteSelection(song)
+                                  : null,
+                              onTap: isSelectionMode
+                                  ? () => _toggleFavoriteSelection(song)
+                                  : () => _playSong(
+                                      playerService,
+                                      playlist,
+                                      songIndex,
+                                    ),
+                              leadingOverride: isSelectionMode
+                                  ? SizedBox(
+                                      width: AppSong.coverExtent,
+                                      height: AppSong.coverExtent,
+                                      child: Center(
+                                        child: Checkbox(
+                                          value: selected,
+                                          activeColor: AppColors.accentOf(
+                                            context,
+                                          ),
+                                          onChanged: (_) =>
+                                              _toggleFavoriteSelection(song),
+                                        ),
+                                      ),
+                                    )
+                                  : null,
+                              // 所有歌单歌曲行统一去掉右侧三点菜单：右侧仅保留简洁的时长 + 收藏心形，
+                              // 需要从当前歌单移除歌曲时通过左滑手势露出红色「移除」操作。
+                              trailing: isSelectionMode
+                                  ? null
+                                  : FavoriteButton(
+                                      song: song,
+                                      isFavorite: isFavorites
+                                          ? true
+                                          : isFavoriteMusic(song, favoriteSongs),
+                                    ),
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ],
@@ -1053,11 +1015,26 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   }
 
   void _toggleFavoriteSelection(MusicItem song) {
+    _swipeController.close();
     setState(() {
       if (!_selectedFavoriteIds.add(song.identityKey)) {
         _selectedFavoriteIds.remove(song.identityKey);
       }
     });
+  }
+
+  Future<void> _removeSongFromPlaylist(
+    String playlistId,
+    int songIndex,
+  ) async {
+    try {
+      await ref
+          .read(playlistServiceProvider)
+          .removeSongOccurrence(playlistId, songIndex);
+    } catch (error) {
+      if (!mounted) return;
+      _showMutationError(S.of(context).removeFailed, error);
+    }
   }
 
   void _toggleAllFavoriteSelection(

@@ -8,6 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/artwork_image.dart';
+import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/loading_widget.dart';
@@ -164,12 +165,19 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
           bottom: connected && tabCount > 1
               ? TabBar(
                   isScrollable: false,
-                  labelColor: on,
+                  labelColor: AppColors.accentTextOf(context),
                   unselectedLabelColor: muted,
                   indicatorColor: accent,
+                  indicatorWeight: 2.5,
+                  indicatorSize: TabBarIndicatorSize.label,
+                  dividerColor: AppColors.hairline(context),
                   labelStyle: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
                   ),
                   tabs: [for (final label in tabLabels) Tab(text: label)],
                 )
@@ -189,8 +197,17 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
                 ),
               )
             : songsAsync.when(
-                loading: () =>
-                    _status(const Center(child: AppLoadingIndicator())),
+                loading: () => _status(
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpace.pageHorizontal,
+                      8,
+                      AppSpace.pageHorizontal,
+                      24,
+                    ),
+                    child: KoyzeSongListSkeleton(),
+                  ),
+                ),
                 error: (error, _) => _status(
                   _empty(
                     context,
@@ -278,52 +295,96 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
       semanticChildCount: collections.length,
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
+          padding: EdgeInsets.fromLTRB(
+            AppSpace.pageHorizontal,
+            8,
+            AppSpace.pageHorizontal,
+            32 + MediaQuery.paddingOf(context).bottom,
+          ),
           sliver: SliverList.builder(
             itemCount: collections.length,
             itemBuilder: (context, index) {
               final collection = collections[index];
-              return ListTile(
-                onTap: () =>
-                    context.push('/subsonic/collection', extra: collection),
-                leading: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: collection.artwork == null
-                        ? ColoredBox(
-                            color: AppGlass.fill(
-                              context,
-                              style: AppGlassStyle.regular,
-                            ),
-                            child: Icon(icon, color: muted, size: 22),
-                          )
-                        : ArtworkImage(
-                            collection.artwork!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                                Icon(icon, color: muted, size: 22),
-                          ),
+              final coverRadius = BorderRadius.circular(AppSong.coverRadius);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: GlassSurface(
+                  style: AppGlassStyle.regular,
+                  backdrop: false,
+                  solidBehind: true,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.fromBorderSide(
+                    AppGlass.hairline(context, emphasized: false),
+                  ),
+                  child: ListTile(
+                    minTileHeight: 62,
+                    minVerticalPadding: 4,
+                    horizontalTitleGap: 12,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    contentPadding: const EdgeInsets.fromLTRB(12, 0, 10, 0),
+                    onTap: () =>
+                        context.push('/subsonic/collection', extra: collection),
+                    leading: Container(
+                      width: 46,
+                      height: 46,
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: coverRadius,
+                        border: Border.all(
+                          color: AppColors.hairline(context),
+                          width: 0.6,
+                        ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: coverRadius,
+                        child: collection.artwork == null
+                            ? ColoredBox(
+                                color: AppGlass.fill(
+                                  context,
+                                  style: AppGlassStyle.regular,
+                                ),
+                                child: Icon(icon, color: muted, size: 22),
+                              )
+                            : ArtworkImage(
+                                collection.artwork!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) =>
+                                    Icon(icon, color: muted, size: 22),
+                              ),
+                      ),
+                    ),
+                    title: Text(
+                      collection.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: on,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      [
+                        if (collection.subtitle.trim().isNotEmpty)
+                          collection.subtitle,
+                        S.of(context).songCountValue(collection.songs.length),
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: muted,
+                        fontSize: 12,
+                        fontFeatures: AppText.tabular,
+                      ),
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      color: muted,
+                      size: 20,
+                    ),
                   ),
                 ),
-                title: Text(
-                  collection.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: on, fontSize: 14),
-                ),
-                subtitle: Text(
-                  [
-                    if (collection.subtitle.trim().isNotEmpty)
-                      collection.subtitle,
-                    S.of(context).songCountValue(collection.songs.length),
-                  ].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: muted, fontSize: 12),
-                ),
-                trailing: const Icon(Icons.chevron_right, size: 18),
               );
             },
           ),
@@ -396,35 +457,15 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
     required String actionLabel,
     required VoidCallback onAction,
   }) {
-    final muted = AppColors.mutedText(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 56, color: muted),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppColors.onScaffold(context),
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: muted, fontSize: 13, height: 1.4),
-            ),
-            const SizedBox(height: 20),
-            FilledButton(onPressed: onAction, child: Text(actionLabel)),
-          ],
-        ),
-      ),
+    return EmptyWidget(
+      icon: icon,
+      iconColor: icon == Icons.error_outline
+          ? AppColors.error
+          : const Color(0xFF38BDF8),
+      message: title,
+      subtitle: subtitle,
+      actionText: actionLabel,
+      onAction: onAction,
     );
   }
 }

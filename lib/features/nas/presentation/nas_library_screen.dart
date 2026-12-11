@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_notification.dart';
+import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
@@ -120,7 +121,15 @@ class _NasLibraryScreenState extends ConsumerState<NasLibraryScreen> {
             songsAsync.when(
               loading: () => const SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(child: AppLoadingIndicator()),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpace.pageHorizontal,
+                    8,
+                    AppSpace.pageHorizontal,
+                    24,
+                  ),
+                  child: KoyzeSongListSkeleton(),
+                ),
               ),
               error: (error, _) => SliverFillRemaining(
                 hasScrollBody: false,
@@ -230,35 +239,15 @@ class _NasLibraryScreenState extends ConsumerState<NasLibraryScreen> {
     required String actionLabel,
     required VoidCallback onAction,
   }) {
-    final muted = AppColors.mutedText(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 56, color: muted),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppColors.onScaffold(context),
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: muted, fontSize: 13, height: 1.4),
-            ),
-            const SizedBox(height: 20),
-            FilledButton(onPressed: onAction, child: Text(actionLabel)),
-          ],
-        ),
-      ),
+    return EmptyWidget(
+      icon: icon,
+      iconColor: icon == Icons.error_outline
+          ? AppColors.error
+          : const Color(0xFF38BDF8),
+      message: title,
+      subtitle: subtitle,
+      actionText: actionLabel,
+      onAction: onAction,
     );
   }
 }
