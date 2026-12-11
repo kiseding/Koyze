@@ -939,44 +939,47 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             ],
           ),
-          title: _HighlightedText(
-            text: local.name,
-            query: query,
-            style: TextStyle(
-              color: playing
-                  ? AppColors.accentTextOf(context)
-                  : AppColors.onScaffold(context),
-              fontSize: 14.5,
-              height: 1.25,
-              fontWeight: playing ? FontWeight.w700 : FontWeight.w600,
-              letterSpacing: -0.1,
+          title: KoyzeCoverAlignedText(
+            title: _HighlightedText(
+              text: local.name,
+              query: query,
+              style: TextStyle(
+                color: playing
+                    ? AppColors.accentTextOf(context)
+                    : AppColors.onScaffold(context),
+                fontSize: 14.5,
+                height: 1.18,
+                fontWeight: playing ? FontWeight.w700 : FontWeight.w600,
+                letterSpacing: -0.1,
+              ),
             ),
-          ),
-          // 歌手名只是行内信息，不再是第二个跳转入口：结果行的点击已经
-          // 是「播放这首」，副标题再抢一次点击只会让人误触。副题开头带
-          // 强调色「本地」，和在线曲目区分开。
-          subtitle: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: S.of(context).localTag,
-                  style: TextStyle(
-                    color: AppColors.accentTextOf(context),
-                    fontWeight: FontWeight.w600,
+            // 歌手名只是行内信息，不再是第二个跳转入口：结果行的点击已经
+            // 是「播放这首」，副标题再抢一次点击只会让人误触。副题开头带
+            // 强调色「本地」，和在线曲目区分开。
+            subtitle: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: S.of(context).localTag,
+                    style: TextStyle(
+                      color: AppColors.accentTextOf(context),
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                if (local.singer.trim().isNotEmpty)
-                  TextSpan(text: ' · ${local.singer}'),
-              ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: playing
-                  ? AppColors.secondaryText(context)
-                  : AppColors.mutedText(context),
-              fontSize: 12,
-              height: 1.3,
+                  if (local.singer.trim().isNotEmpty)
+                    TextSpan(text: ' · ${local.singer}'),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textHeightBehavior: koyzeFlushTextHeightBehavior,
+              style: TextStyle(
+                color: playing
+                    ? AppColors.secondaryText(context)
+                    : AppColors.mutedText(context),
+                fontSize: 12,
+                height: 1.2,
+              ),
             ),
           ),
           trailing: _DurationLabel(duration: local.duration),
@@ -1076,42 +1079,46 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             ],
           ),
-          title: _HighlightedText(
-            text: item.name,
-            query: query,
-            style: TextStyle(
-              color: playing
-                  ? AppColors.accentTextOf(context)
-                  : AppColors.onScaffold(context),
-              fontSize: 14.5,
-              height: 1.25,
-              fontWeight: playing ? FontWeight.w700 : FontWeight.w600,
-              letterSpacing: -0.1,
+          title: KoyzeCoverAlignedText(
+            title: _HighlightedText(
+              text: item.name,
+              query: query,
+              style: TextStyle(
+                color: playing
+                    ? AppColors.accentTextOf(context)
+                    : AppColors.onScaffold(context),
+                fontSize: 14.5,
+                height: 1.18,
+                fontWeight: playing ? FontWeight.w700 : FontWeight.w600,
+                letterSpacing: -0.1,
+              ),
             ),
+            subtitle: isSonglist
+                ? Text(
+                    item.singer,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textHeightBehavior: koyzeFlushTextHeightBehavior,
+                    style: TextStyle(
+                      color: AppColors.mutedText(context),
+                      fontSize: 12,
+                      height: 1.2,
+                    ),
+                  )
+                : Text(
+                    '${item.singer}${item.album.isNotEmpty ? ' · ${item.album}' : ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textHeightBehavior: koyzeFlushTextHeightBehavior,
+                    style: TextStyle(
+                      color: playing
+                          ? AppColors.secondaryText(context)
+                          : AppColors.mutedText(context),
+                      fontSize: 12,
+                      height: 1.2,
+                    ),
+                  ),
           ),
-          subtitle: isSonglist
-              ? Text(
-                  item.singer,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.mutedText(context),
-                    fontSize: 12,
-                    height: 1.3,
-                  ),
-                )
-              : Text(
-                  '${item.singer}${item.album.isNotEmpty ? ' · ${item.album}' : ''}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: playing
-                        ? AppColors.secondaryText(context)
-                        : AppColors.mutedText(context),
-                    fontSize: 12,
-                    height: 1.3,
-                  ),
-                ),
           trailing: isSonglist
               ? Row(
                   mainAxisSize: MainAxisSize.min,
@@ -1880,61 +1887,59 @@ class _CompactResultTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _HighlightedText(
-                        text: item.name,
-                        query: query,
-                        style: TextStyle(
-                          color: playing
-                              ? accentText
-                              : AppColors.onScaffold(context),
-                          fontSize: 13.5,
-                          height: 1.2,
-                          fontWeight: playing ? FontWeight.w700 : FontWeight.w600,
-                          letterSpacing: -0.1,
-                        ),
+                  child: KoyzeCoverAlignedText(
+                    coverExtent: 42,
+                    gap: 5,
+                    title: _HighlightedText(
+                      text: item.name,
+                      query: query,
+                      style: TextStyle(
+                        color: playing
+                            ? accentText
+                            : AppColors.onScaffold(context),
+                        fontSize: 13.5,
+                        height: 1.18,
+                        fontWeight: playing ? FontWeight.w700 : FontWeight.w600,
+                        letterSpacing: -0.1,
                       ),
-                      const SizedBox(height: 2),
-                      // 副标题不再单独做跳转：整行点击就是播放，行内再套一层
-                      // 可点区域会把点击分成两个含义。
-                      localTag
-                          ? Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: S.of(context).localTag,
-                                    style: TextStyle(
-                                      color: accentText,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                    ),
+                    // 副标题不再单独做跳转：整行点击就是播放，行内再套一层
+                    // 可点区域会把点击分成两个含义。
+                    subtitle: localTag
+                        ? Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: S.of(context).localTag,
+                                  style: TextStyle(
+                                    color: accentText,
+                                    fontWeight: FontWeight.w600,
                                   ),
-                                  if (subtitle.isNotEmpty)
-                                    TextSpan(text: ' · $subtitle'),
-                                ],
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: AppColors.mutedText(context),
-                                fontSize: 12,
-                                height: 1.25,
-                              ),
-                            )
-                          : Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: AppColors.mutedText(context),
-                                fontSize: 12,
-                                height: 1.25,
-                              ),
+                                ),
+                                if (subtitle.isNotEmpty)
+                                  TextSpan(text: ' · $subtitle'),
+                              ],
                             ),
-                    ],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textHeightBehavior: koyzeFlushTextHeightBehavior,
+                            style: TextStyle(
+                              color: AppColors.mutedText(context),
+                              fontSize: 12,
+                              height: 1.2,
+                            ),
+                          )
+                        : Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textHeightBehavior: koyzeFlushTextHeightBehavior,
+                            style: TextStyle(
+                              color: AppColors.mutedText(context),
+                              fontSize: 12,
+                              height: 1.2,
+                            ),
+                          ),
                   ),
                 ),
                 SizedBox(
@@ -2017,6 +2022,7 @@ class _HighlightedText extends StatelessWidget {
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
+        textHeightBehavior: koyzeFlushTextHeightBehavior,
         style: style,
       );
     }
@@ -2045,6 +2051,7 @@ class _HighlightedText extends StatelessWidget {
       TextSpan(style: style, children: spans),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
+      textHeightBehavior: koyzeFlushTextHeightBehavior,
     );
   }
 }
@@ -2179,13 +2186,21 @@ class _SkeletonRow extends StatelessWidget {
             ),
             const SizedBox(width: 16),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SkeletonBar(widthFactor: titleFactor, height: 11),
-                  const SizedBox(height: 8),
-                  _SkeletonBar(widthFactor: subFactor, height: 9),
-                ],
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: AppSong.coverExtent,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 2),
+                    _SkeletonBar(widthFactor: titleFactor, height: 11),
+                    const SizedBox(height: 10),
+                    _SkeletonBar(widthFactor: subFactor, height: 9),
+                  ],
+                ),
               ),
             ),
           ],

@@ -16,6 +16,7 @@ import '../domain/download_task.dart';
 import 'download_provider.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/koyze_menu.dart';
+import '../../../core/widgets/koyze_song_tile.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/route_entrance_gate.dart';
 import 'package:koyze/core/widgets/koyze_modal.dart';
@@ -595,48 +596,57 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
                   const SizedBox(width: 12),
                   // 信息
                   Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          task.name,
-                          style: AppText.body(
-                            isFailed
-                                ? AppColors.error
-                                : AppColors.onScaffold(context),
-                          ).copyWith(fontWeight: FontWeight.w600),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          _buildMetaText(task),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isFailed
-                                ? AppColors.error
-                                : AppColors.mutedText(context),
-                            fontFeatures: AppText.tabular,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            task.name,
+                            textHeightBehavior: koyzeFlushTextHeightBehavior,
+                            style: AppText.body(
+                              isFailed
+                                  ? AppColors.error
+                                  : AppColors.onScaffold(context),
+                            ).copyWith(fontWeight: FontWeight.w600, height: 1.18),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        // 下载进度条
-                        if (isDownloading ||
-                            task.status == DownloadStatus.paused) ...[
-                          const SizedBox(height: 6),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(2),
-                            child: LinearProgressIndicator(
-                              value: task.progress,
-                              backgroundColor: AppColors.fill2(context),
-                              valueColor: AlwaysStoppedAnimation<Color>(accent),
-                              minHeight: 3,
+                          const SizedBox(height: 5),
+                          Text(
+                            _buildMetaText(task),
+                            textHeightBehavior: koyzeFlushTextHeightBehavior,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.2,
+                              color: isFailed
+                                  ? AppColors.error
+                                  : AppColors.mutedText(context),
+                              fontFeatures: AppText.tabular,
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
+                          // 下载进度条
+                          if (isDownloading ||
+                              task.status == DownloadStatus.paused) ...[
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(2),
+                              child: LinearProgressIndicator(
+                                value: task.progress,
+                                backgroundColor: AppColors.fill2(context),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  accent,
+                                ),
+                                minHeight: 3,
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),

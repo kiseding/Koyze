@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
+import 'package:koyze/core/widgets/koyze_song_tile.dart';
+import 'package:koyze/core/widgets/song_artwork.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/player/presentation/player_provider.dart';
 import 'package:koyze/features/playlist/presentation/playlist_provider.dart';
@@ -231,9 +233,74 @@ void main() {
     expect(find.byTooltip('Favorite'), findsOneWidget);
     expect(find.byTooltip('More'), findsOneWidget);
 
+    final coverTop = tester.getRect(find.byType(SongArtwork).first).top;
+    final titleTop = tester
+        .getRect(
+          find.descendant(
+            of: find.byType(KoyzeCoverAlignedText).first,
+            matching: find.text('稻香'),
+          ),
+        )
+        .top;
+    expect(titleTop, closeTo(coverTop, 0.5), reason: '横屏搜索结果歌名顶边应平齐封面顶部');
+
     await tester.tap(find.byTooltip('Favorite'));
     await tester.pumpAndSettle();
     expect(toggled, 1);
+  });
+
+  testWidgets('竖屏搜索结果列表歌名顶边与封面顶部严格平齐', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    addTearDown(tester.view.reset);
+
+    final song = MusicItem(
+      id: 's-portrait',
+      name: '晴天',
+      singer: '周杰伦',
+      album: '叶惠美',
+      duration: const Duration(seconds: 269),
+      source: 'tx',
+      platform: 'tx',
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchStateProvider.overrideWith(
+            () => SearchNotifier(
+              (query, sourceId, page) async => [song],
+              () => 'tx',
+            ),
+          ),
+          hotSearchProvider.overrideWith((ref) async => const []),
+          searchHistoryProvider.overrideWith(SearchHistoryNotifier.new),
+          allSearchSourcesProvider.overrideWith(
+            (ref) => [SearchSourceItem(id: 'tx', name: 'QQ')],
+          ),
+          isSongFavoriteProvider.overrideWith((ref, id) async => false),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SearchScreen())),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '晴天');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    final resultTile = find.byType(ListTile).first;
+    final coverTop = tester
+        .getRect(
+          find.descendant(of: resultTile, matching: find.byType(SongArtwork)),
+        )
+        .top;
+    final titleTop = tester
+        .getRect(
+          find.descendant(
+            of: find.byType(KoyzeCoverAlignedText).first,
+            matching: find.text('晴天'),
+          ),
+        )
+        .top;
+    expect(titleTop, closeTo(coverTop, 0.5), reason: '竖屏搜索结果歌名顶边应平齐封面顶部');
   });
 
   testWidgets('独立搜索页在入场动效期间照常构建结果区', (tester) async {

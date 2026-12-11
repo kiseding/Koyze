@@ -197,32 +197,39 @@ class KoyzeSongListSkeleton extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          FractionallySizedBox(
-                            widthFactor: i.isEven ? 0.62 : 0.48,
-                            child: Container(
-                              height: 13,
-                              decoration: BoxDecoration(
-                                color: fill,
-                                borderRadius: BorderRadius.circular(6),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: AppSong.coverExtent,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: 2),
+                            FractionallySizedBox(
+                              widthFactor: i.isEven ? 0.62 : 0.48,
+                              child: Container(
+                                height: 13,
+                                decoration: BoxDecoration(
+                                  color: fill,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          FractionallySizedBox(
-                            widthFactor: i.isEven ? 0.36 : 0.44,
-                            child: Container(
-                              height: 10,
-                              decoration: BoxDecoration(
-                                color: subtle,
-                                borderRadius: BorderRadius.circular(5),
+                            const SizedBox(height: 10),
+                            FractionallySizedBox(
+                              widthFactor: i.isEven ? 0.36 : 0.44,
+                              child: Container(
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: subtle,
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ],

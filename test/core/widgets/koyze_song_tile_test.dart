@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/widgets/koyze_song_tile.dart';
+import 'package:koyze/core/widgets/song_artwork.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 
 void main() {
@@ -130,6 +131,55 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('1024'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('歌名顶边与封面顶部严格平齐，大字体缩放亦不溢出', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: KoyzeSongTile(
+              song: sampleSong,
+              index: 0,
+              showAlbum: true,
+              showDuration: true,
+              onTap: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final coverTop = tester.getRect(find.byType(SongArtwork)).top;
+    final titleTop = tester.getRect(find.text('晴天')).top;
+    expect(
+      titleTop,
+      closeTo(coverTop, 0.5),
+      reason: '歌名顶边应与封面顶部平齐，不应因居中下沉',
+    );
+
+    // 系统放大字体 1.5x 时容器自然撑高，不发生溢出。
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: Scaffold(
+              body: KoyzeSongTile(
+                song: sampleSong,
+                index: 0,
+                showAlbum: true,
+                showDuration: true,
+                onTap: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 }

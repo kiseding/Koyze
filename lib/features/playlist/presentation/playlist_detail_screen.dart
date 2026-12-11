@@ -828,23 +828,29 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                         ),
                       ],
                     ),
-                    title: Text(
-                      song.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.onScaffold(context),
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
+                    title: KoyzeCoverAlignedText(
+                      title: Text(
+                        song.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textHeightBehavior: koyzeFlushTextHeightBehavior,
+                        style: TextStyle(
+                          color: AppColors.onScaffold(context),
+                          fontSize: 14.5,
+                          height: 1.18,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    subtitle: Text(
-                      song.singer,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.mutedText(context),
-                        fontSize: 12,
+                      subtitle: Text(
+                        song.singer,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textHeightBehavior: koyzeFlushTextHeightBehavior,
+                        style: TextStyle(
+                          color: AppColors.mutedText(context),
+                          fontSize: 12,
+                          height: 1.2,
+                        ),
                       ),
                     ),
                   ),

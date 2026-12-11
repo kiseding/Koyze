@@ -11,6 +11,7 @@ import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/koyze_song_tile.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../local_music/domain/local_music_scraper.dart';
@@ -358,28 +359,34 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
                               ),
                       ),
                     ),
-                    title: Text(
-                      collection.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: on,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
+                    title: KoyzeCoverAlignedText(
+                      title: Text(
+                        collection.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textHeightBehavior: koyzeFlushTextHeightBehavior,
+                        style: TextStyle(
+                          color: on,
+                          fontSize: 14.5,
+                          height: 1.18,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    subtitle: Text(
-                      [
-                        if (collection.subtitle.trim().isNotEmpty)
-                          collection.subtitle,
-                        S.of(context).songCountValue(collection.songs.length),
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: 12,
-                        fontFeatures: AppText.tabular,
+                      subtitle: Text(
+                        [
+                          if (collection.subtitle.trim().isNotEmpty)
+                            collection.subtitle,
+                          S.of(context).songCountValue(collection.songs.length),
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textHeightBehavior: koyzeFlushTextHeightBehavior,
+                        style: TextStyle(
+                          color: muted,
+                          fontSize: 12,
+                          height: 1.2,
+                          fontFeatures: AppText.tabular,
+                        ),
                       ),
                     ),
                       trailing: Icon(

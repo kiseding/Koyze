@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/koyze_sheet.dart';
+import '../../../core/widgets/koyze_song_tile.dart';
 import '../../../l10n/app_strings.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
@@ -460,26 +461,32 @@ class _SimilarRow extends ConsumerWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    song.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: primary,
-                    ),
+              child: KoyzeCoverAlignedText(
+                coverExtent: 40,
+                gap: 4,
+                title: Text(
+                  song.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textHeightBehavior: koyzeFlushTextHeightBehavior,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.18,
+                    fontWeight: FontWeight.w500,
+                    color: primary,
                   ),
-                  Text(
-                    song.singer,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, color: secondary),
+                ),
+                subtitle: Text(
+                  song.singer,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textHeightBehavior: koyzeFlushTextHeightBehavior,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.2,
+                    color: secondary,
                   ),
-                ],
+                ),
               ),
             ),
             Icon(Icons.play_arrow_rounded, size: 18, color: secondary),

@@ -44,6 +44,51 @@ String formatSongSubtitle(MusicItem song, {bool includeAlbum = false}) {
   return '$singer · $album';
 }
 
+/// 去除首行上方与末行下方多余行距，让歌名墨迹顶边与封面顶部严格平齐。
+const TextHeightBehavior koyzeFlushTextHeightBehavior = TextHeightBehavior(
+  applyHeightToFirstAscent: false,
+  applyHeightToLastDescent: false,
+);
+
+/// 让歌曲名与封面顶部平齐的排版容器。
+///
+/// `ListTile` 默认把 `title + subtitle` 整体垂直居中；当封面高 46pt 而两行文字
+/// 高约 34pt 时，歌名会被往下推约 6pt。将容器最小高度对齐到 [coverExtent] 并
+/// 从顶部起排后，歌名顶边与封面顶边逐像素平齐；系统放大字体时仍可自然撑高。
+class KoyzeCoverAlignedText extends StatelessWidget {
+  const KoyzeCoverAlignedText({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.coverExtent = AppSong.coverExtent,
+    this.gap = 6,
+  });
+
+  final Widget title;
+  final Widget? subtitle;
+  final double coverExtent;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: coverExtent),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          if (subtitle != null) ...[
+            SizedBox(height: gap),
+            subtitle!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 enum KoyzeSongTileStyle {
   /// 独立圆角玻璃卡片行（适用于歌单详情、榜单、推荐、NAS/Subsonic 等独立歌曲列表）。
   card,
@@ -186,6 +231,39 @@ class _KoyzeSongTileState extends ConsumerState<KoyzeSongTile>
       durationText: durationText,
     );
 
+    final titleWidget =
+        widget.titleWidget ??
+        Text(
+          widget.song.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textHeightBehavior: koyzeFlushTextHeightBehavior,
+          style: TextStyle(
+            color: effectivePlaying
+                ? accentText
+                : AppColors.onScaffold(context),
+            fontSize: 14.5,
+            height: 1.18,
+            letterSpacing: -0.1,
+            fontWeight: emphasized ? FontWeight.w700 : FontWeight.w600,
+          ),
+        );
+    final subtitleWidget = subtitleText.isEmpty
+        ? null
+        : Text(
+            subtitleText,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textHeightBehavior: koyzeFlushTextHeightBehavior,
+            style: TextStyle(
+              color: effectivePlaying
+                  ? AppColors.secondaryText(context)
+                  : AppColors.mutedText(context),
+              fontSize: 12,
+              height: 1.2,
+            ),
+          );
+
     final tile = ListTile(
       dense: false,
       minTileHeight: 62,
@@ -203,36 +281,14 @@ class _KoyzeSongTileState extends ConsumerState<KoyzeSongTile>
       onTap: widget.onTap == null ? null : _handleTap,
       onLongPress: widget.onLongPress,
       leading: leading,
-      title:
-          widget.titleWidget ??
-          Text(
-            widget.song.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: effectivePlaying
-                  ? accentText
-                  : AppColors.onScaffold(context),
-              fontSize: 14.5,
-              height: 1.25,
-              letterSpacing: -0.1,
-              fontWeight: emphasized ? FontWeight.w700 : FontWeight.w600,
-            ),
-          ),
-      subtitle: subtitleText.isEmpty
-          ? null
-          : Text(
-              subtitleText,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: effectivePlaying
-                    ? AppColors.secondaryText(context)
-                    : AppColors.mutedText(context),
-                fontSize: 12,
-                height: 1.3,
-              ),
-            ),
+      title: widget.showArtwork
+          ? KoyzeCoverAlignedText(
+              title: titleWidget,
+              subtitle: subtitleWidget,
+              coverExtent: AppSong.coverExtent,
+            )
+          : titleWidget,
+      subtitle: widget.showArtwork ? null : subtitleWidget,
       trailing: composedTrailing,
     );
 
