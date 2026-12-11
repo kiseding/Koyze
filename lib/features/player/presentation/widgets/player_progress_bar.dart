@@ -24,9 +24,9 @@ class PlayerProgressGeometry {
   /// 已播放部分的宽度，从轨道左端算起。
   final double fillWidth;
 
-  static const double trackHeight = 6;
-  static const double seekingTrackHeight = 9;
-  static const double thumbSize = 14;
+  static const double trackHeight = 16;
+  static const double seekingTrackHeight = 20;
+  static const double thumbSize = 22;
   static const double thumbRadius = thumbSize / 2;
 
   factory PlayerProgressGeometry.resolve({
@@ -94,6 +94,7 @@ class PlayerProgressBar extends StatelessWidget {
           trackWidth: width,
           ratio: ratio,
         );
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         final thumbColor = thumbColorOf(accentColor);
         final activeHeight = seeking
             ? PlayerProgressGeometry.seekingTrackHeight
@@ -106,7 +107,7 @@ class PlayerProgressBar extends StatelessWidget {
             clipBehavior: Clip.none,
             alignment: Alignment.centerLeft,
             children: [
-              // 轨道与填充一起裁成圆角：静止态 6px 纤细轨道，拖动时顺滑舒展至 9px。
+              // 粗胶囊轨道与填充一起裁成圆角：静止态 16px 易触控，拖动时舒展至 20px。
               AnimatedContainer(
                 duration: animationDuration,
                 curve: MotionCurve.iosSpring,
@@ -116,6 +117,15 @@ class PlayerProgressBar extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: trackColor,
                   borderRadius: BorderRadius.circular(activeHeight / 2),
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(activeHeight / 2),
+                  border: Border.all(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.08)
+                        : Colors.black.withValues(alpha: 0.06),
+                    width: 0.8,
+                  ),
                 ),
                 child: Stack(
                   children: [
@@ -135,7 +145,7 @@ class PlayerProgressBar extends StatelessWidget {
                 left: geometry.thumbLeft,
                 top: 0,
                 child: AnimatedScale(
-                  scale: seeking ? 1.32 : 1.0,
+                  scale: seeking ? 1.18 : 1.0,
                   duration: animationDuration,
                   curve: MotionCurve.iosSpring,
                   child: Container(
@@ -146,7 +156,7 @@ class PlayerProgressBar extends StatelessWidget {
                       color: thumbColor,
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: Colors.black.withValues(alpha: 0.14),
+                        color: Colors.black.withValues(alpha: 0.16),
                         width: 1.0,
                       ),
                     ),

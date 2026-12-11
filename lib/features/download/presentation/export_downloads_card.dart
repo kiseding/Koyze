@@ -7,6 +7,7 @@ import '../../../core/logging/app_log.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_notification.dart';
+import '../../../core/widgets/loading_widget.dart';
 import '../../../l10n/app_strings.dart';
 import '../../local_music/domain/local_file_system.dart';
 import '../../local_music/presentation/local_file_manager_provider.dart';
@@ -109,9 +110,10 @@ class _ExportDownloadsCardState extends ConsumerState<ExportDownloadsCard> {
     final enabled = count > 0 && !_exporting;
 
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: AppSpace.cardGap),
       child: GlassSurface(
         style: AppGlassStyle.regular,
+        solidBehind: true,
         borderRadius: BorderRadius.circular(18),
         border: Border.fromBorderSide(
           AppGlass.hairline(context, emphasized: false),
@@ -152,23 +154,28 @@ class _ExportDownloadsCardState extends ConsumerState<ExportDownloadsCard> {
                         style: TextStyle(
                           color: AppColors.mutedText(context),
                           fontSize: 12,
+                          fontFeatures: AppText.tabular,
                         ),
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(width: 12),
                 FilledButton(
                   onPressed: enabled ? _export : null,
                   style: FilledButton.styleFrom(
                     backgroundColor: accent,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    minimumSize: const Size(0, 40),
+                    minimumSize: const Size(0, 42),
                   ),
                   child: _exporting
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: AppLoadingIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.onAccentOf(context),
+                          ),
                         )
                       : Text(s.start),
                 ),

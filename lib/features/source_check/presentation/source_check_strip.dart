@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/loading_widget.dart';
 import '../../../l10n/app_strings.dart';
 import '../../custom_source/domain/custom_source.dart';
 import '../domain/source_check_runner.dart';
@@ -71,11 +73,11 @@ class SourceCheckStrip extends ConsumerWidget {
         : s.sourceCheckNoDeclared;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
       decoration: BoxDecoration(
         color: AppColors.fill2(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.cardBorder(context)),
+        border: Border.all(color: AppColors.hairline(context), width: 0.8),
       ),
       child: Row(
         children: [
@@ -83,7 +85,7 @@ class SourceCheckStrip extends ConsumerWidget {
             width: 18,
             height: 18,
             child: running
-                ? CircularProgressIndicator(strokeWidth: 2, color: tone)
+                ? AppLoadingIndicator(strokeWidth: 2, color: tone)
                 : Icon(icon, size: 18, color: tone),
           ),
           const SizedBox(width: 10),
@@ -107,6 +109,7 @@ class SourceCheckStrip extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 12,
                     color: ran || running ? tone : AppColors.mutedText(context),
+                    fontFeatures: AppText.tabular,
                   ),
                 ),
                 // 检测进行中给一条细进度：取样/测试各报各的 done/total，
@@ -119,19 +122,24 @@ class SourceCheckStrip extends ConsumerWidget {
                       value: state.total > 0 ? state.fraction : null,
                       minHeight: 3,
                       color: tone,
-                      backgroundColor: AppColors.cardBorder(context),
+                      backgroundColor: AppColors.fill(context),
                     ),
                   ),
                 ],
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           if (running)
             TextButton(
               onPressed: ref
                   .read(sourceCheckControllerProvider.notifier)
                   .cancel,
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.secondaryText(context),
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
               child: Text(s.cancel),
             )
           else ...[
@@ -141,6 +149,11 @@ class SourceCheckStrip extends ConsumerWidget {
                   : () => ref
                         .read(sourceCheckControllerProvider.notifier)
                         .runSource(source),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.accentTextOf(context),
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
               child: Text(tested ? s.sourceCheckRerun : s.sourceCheckStart),
             ),
             // 检测完成后才出现：点开看每个平台、每一档音质的明细。
@@ -204,36 +217,42 @@ class _DetailsBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(left: 2),
-      child: Tooltip(
-        message: s.sourceCheckDetailsOpen,
-        child: Semantics(
-          button: true,
-          label: s.sourceCheckDetailsOpen,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: onTap,
-              customBorder: const CircleBorder(),
-              child: Container(
-                width: 22,
-                height: 22,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  // 用卡片底色而不是 fill2：这枚按钮本身就在 fill2 的条上，
-                  // 同色会让它看起来只是块描边，像「挖」出来的按钮更清楚。
-                  color: AppColors.card(context),
-                  border: Border.all(color: AppColors.cardBorder(context)),
-                ),
-                child: Text(
-                  '?',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.1,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.secondaryText(context),
+    return Tooltip(
+      message: s.sourceCheckDetailsOpen,
+      child: Semantics(
+        button: true,
+        label: s.sourceCheckDetailsOpen,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: const CircleBorder(),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(
+                child: Container(
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    // 用卡片底色而不是 fill2：这枚按钮本身就在 fill2 的条上，
+                    // 同色会让它看起来只是块描边，像「挖」出来的按钮更清楚。
+                    color: AppColors.card(context),
+                    border: Border.all(
+                      color: AppColors.hairline(context),
+                      width: 0.8,
+                    ),
+                  ),
+                  child: Text(
+                    '?',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.1,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.secondaryText(context),
+                    ),
                   ),
                 ),
               ),

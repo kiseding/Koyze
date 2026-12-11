@@ -3,10 +3,14 @@ import 'package:koyze/l10n/app_strings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_notification.dart';
+import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/favorite_button.dart';
+import '../../../core/widgets/root_shell_layout.dart';
+import '../../../core/widgets/song_artwork.dart';
 import '../../ai/presentation/ai_provider.dart';
 import '../../player/presentation/player_provider.dart';
 import '../domain/recommendation_tuning.dart';
@@ -16,6 +20,7 @@ import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/loading_widget.dart';
 
 const Color kRecommendColor = Color(0xFFFF8F1F);
+const Color _kRecommendColorLight = Color(0xFFC86400);
 
 class RecommendationScreen extends ConsumerStatefulWidget {
   const RecommendationScreen({super.key});
@@ -96,99 +101,139 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
           child: recommendationsAsync.when(
             skipLoadingOnReload: true,
             skipLoadingOnRefresh: true,
-            loading: () => const SafeArea(
-              top: false,
-              child: Center(child: AppLoadingIndicator()),
+            loading: () => ShellContentFrame(
+              child: Builder(
+                builder: (bodyContext) => SingleChildScrollView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: _listPadding(bodyContext),
+                  child: const KoyzeSongListSkeleton(showIndex: true),
+                ),
+              ),
             ),
             error: (error, _) =>
                 SafeArea(top: false, child: _buildError(context, ref, error)),
             // body 内的 MediaQuery 才包含 Scaffold 实际铺开的完整顶栏高度。
-            data: (recommendations) => Builder(
-              builder: (bodyContext) => RefreshIndicator(
-                color: kRecommendColor,
-                // 视口现在从屏幕顶开始（为了让内容能钻到标题栏背后），
-                // 指示器默认也会贴着屏幕顶出现，正好压在状态栏和标题上。
-                // 按完整栏高往下推，让它落在栏下沿。
-                edgeOffset: koyzeAppBarExtent(bodyContext),
-                // 手动下拉永远绕过 TTL：用户都已经做出「刷新」这个动作了，
-                // 不该再被缓存挡一次。
-                onRefresh: () =>
-                    ref.read(recommendationProvider.notifier).retry(),
-                child: recommendations.isEmpty
-                    ? _buildEmptyScrollable(bodyContext)
-                    : AdaptiveSongList.builder(
-                        padding: _listPadding(bodyContext),
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        landscapeItemExtent: 76,
-                        itemCount: recommendations.length,
-                        itemBuilder: (context, index) {
-                          final rec = recommendations[index];
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            leading: SizedBox(
-                              width: 28,
-                              child: Consumer(
-                                builder: (context, ref, _) {
-                                  final isPlaying = ref.watch(
-                                    currentMusicProvider.select(
-                                      (current) =>
-                                          current?.identityKey ==
-                                          rec.song.identityKey,
+            data: (recommendations) => ShellContentFrame(
+              child: Builder(
+                builder: (bodyContext) => RefreshIndicator(
+                  color: kRecommendColor,
+                  // 视口现在从屏幕顶开始（为了让内容能钻到标题栏背后），
+                  // 指示器默认也会贴着屏幕顶出现，正好压在状态栏和标题上。
+                  // 按完整栏高往下推，让它落在栏下沿。
+                  edgeOffset: koyzeAppBarExtent(bodyContext),
+                  // 手动下拉永远绕过 TTL：用户都已经做出「刷新」这个动作了，
+                  // 不该再被缓存挡一次。
+                  onRefresh: () =>
+                      ref.read(recommendationProvider.notifier).retry(),
+                  child: recommendations.isEmpty
+                      ? _buildEmptyScrollable(bodyContext)
+                      : AdaptiveSongList.builder(
+                          padding: _listPadding(bodyContext),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          landscapeItemExtent: 76,
+                          itemCount: recommendations.length,
+                          itemBuilder: (context, index) {
+                            final rec = recommendations[index];
+                            final rankColor = AppColors.isDark(context)
+                                ? kRecommendColor
+                                : _kRecommendColorLight;
+                            final accentText = AppColors.accentTextOf(context);
+                            return Consumer(
+                              builder: (context, ref, _) {
+                                final isPlaying = ref.watch(
+                                  currentMusicProvider.select(
+                                    (current) =>
+                                        current?.identityKey ==
+                                        rec.song.identityKey,
+                                  ),
+                                );
+                                return ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 2,
+                                  ),
+                                  leading: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      SizedBox(
+                                        width: 24,
+                                        child: isPlaying
+                                            ? Icon(
+                                                Icons.play_arrow_rounded,
+                                                size: 20,
+                                                color: accentText,
+                                              )
+                                            : Text(
+                                                '${index + 1}',
+                                                textAlign: TextAlign.center,
+                                                style: TextStyle(
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  fontFeatures: AppText.tabular,
+                                                  color: index < 3
+                                                      ? rankColor
+                                                      : AppColors.mutedText(
+                                                          context,
+                                                        ),
+                                                ),
+                                              ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(
+                                          AppSong.coverRadius,
+                                        ),
+                                        child: SizedBox(
+                                          width: AppSong.coverExtent,
+                                          height: AppSong.coverExtent,
+                                          child: SongArtwork(
+                                            rec.song,
+                                            width: AppSong.coverExtent,
+                                            height: AppSong.coverExtent,
+                                            cacheWidth: 132,
+                                            fit: BoxFit.cover,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  title: Text(
+                                    rec.song.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.body(
+                                      isPlaying
+                                          ? accentText
+                                          : AppColors.onScaffold(context),
+                                    ).copyWith(
+                                      fontWeight: isPlaying
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
                                     ),
-                                  );
-                                  if (isPlaying) {
-                                    return Icon(
-                                      Icons.play_arrow,
-                                      size: 22,
-                                      color: AppColors.accentOf(context),
-                                    );
-                                  }
-                                  return Text(
-                                    '${index + 1}',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w800,
-                                      color: index < 3
-                                          ? kRecommendColor
-                                          : AppColors.mutedText(context),
+                                  ),
+                                  subtitle: Text(
+                                    rec.reasons.isEmpty
+                                        ? rec.song.singer
+                                        : '${rec.song.singer} · ${rec.reasons.join('、')}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.caption(
+                                      AppColors.mutedText(context),
                                     ),
-                                  );
-                                },
-                              ),
-                            ),
-                            title: Text(
-                              rec.song.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: AppColors.onScaffold(context),
-                              ),
-                            ),
-                            subtitle: Text(
-                              rec.reasons.isEmpty
-                                  ? rec.song.singer
-                                  : '${rec.song.singer} · ${rec.reasons.join('、')}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.mutedText(context),
-                              ),
-                            ),
-                            trailing: FavoriteButton(song: rec.song),
-                            onTap: () => playProvider.playPlaylist(
-                              recommendations.map((r) => r.song).toList(),
-                              index: index,
-                              manualPlayName: recommendations[index].song.name,
-                            ),
-                          );
-                        },
-                      ),
+                                  ),
+                                  trailing: FavoriteButton(song: rec.song),
+                                  onTap: () => playProvider.playPlaylist(
+                                    recommendations.map((r) => r.song).toList(),
+                                    index: index,
+                                    manualPlayName:
+                                        recommendations[index].song.name,
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                ),
               ),
             ),
           ),
@@ -235,10 +280,8 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
   /// 一行 11.5 号字」折算；字号跟着 textScaler 走，所以系统字体放大时
   /// AppBar 总高一起涨，列表的让位量不会漏，也就不会把提示条挤出边界。
   double _tuningBarHeight(BuildContext context) {
-    final text = MediaQuery.textScalerOf(context).scale(11.5);
-    // 系数 1.7 是行高留的余量：11.5 号字的 ascent+descent 约 1.35 倍，
-    // 再给按钮边框与抗锯齿留一点，宁可多出几个像素也不要溢出。
-    return 8 + text * 1.7;
+    final text = MediaQuery.textScalerOf(context).scale(12);
+    return (16 + text * 2.1).clamp(40.0, 64.0);
   }
 
   /// 被 AI 调整过时，在列表上方留一句话 + 一个重置入口。
@@ -251,11 +294,12 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
     RecommendationTuning tuning,
   ) {
     final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 8, 0),
+      padding: const EdgeInsets.fromLTRB(16, 4, 12, 8),
       child: Row(
         children: [
-          Icon(Icons.auto_awesome, size: 13, color: accent),
+          Icon(Icons.auto_awesome_rounded, size: 14, color: accentText),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
@@ -263,11 +307,12 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11.5,
-                color: AppColors.mutedText(context),
+                fontSize: 12,
+                color: AppColors.secondaryText(context),
               ),
             ),
           ),
+          const SizedBox(width: 8),
           TextButton(
             onPressed: () async {
               await ref.read(recommendationTuningProvider.notifier).clear();
@@ -276,14 +321,17 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
               showAppNotification(S.of(context).recommendTuningCleared);
             },
             style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              foregroundColor: accent,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: const Size(0, 32),
+              shape: const StadiumBorder(),
+              backgroundColor: accent.withValues(
+                alpha: AppColors.isDark(context) ? 0.16 : 0.11,
+              ),
+              foregroundColor: accentText,
             ),
             child: Text(
               S.of(context).recommendTuningReset,
-              style: const TextStyle(fontSize: 11.5),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -331,49 +379,24 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
   }
 
   Widget _buildEmpty(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.auto_awesome, size: 56, color: kRecommendColor),
-          const SizedBox(height: 12),
-          Text(
-            S.of(context).noRecommendations,
-            style: TextStyle(color: AppColors.mutedText(context), fontSize: 14),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            S.of(context).recommendationsNeedFavorites,
-            style: TextStyle(color: AppColors.mutedText(context), fontSize: 12),
-          ),
-        ],
-      ),
+    return EmptyWidget(
+      icon: Icons.auto_awesome_rounded,
+      iconColor: AppColors.isDark(context)
+          ? kRecommendColor
+          : _kRecommendColorLight,
+      message: S.of(context).noRecommendations,
+      subtitle: S.of(context).recommendationsNeedFavorites,
     );
   }
 
   Widget _buildError(BuildContext context, WidgetRef ref, Object error) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.error_outline,
-            size: 48,
-            color: Theme.of(context).colorScheme.error,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            '${S.of(context).loadFailed}: $error',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.secondaryText(context)),
-          ),
-          const SizedBox(height: 12),
-          FilledButton.tonal(
-            onPressed: () => ref.read(recommendationProvider.notifier).retry(),
-            child: Text(S.of(context).retry),
-          ),
-        ],
-      ),
+    return EmptyWidget(
+      icon: Icons.error_outline_rounded,
+      iconColor: AppColors.error,
+      message: S.of(context).loadFailed,
+      subtitle: '$error',
+      actionText: S.of(context).retry,
+      onAction: () => ref.read(recommendationProvider.notifier).retry(),
     );
   }
 }

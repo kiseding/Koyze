@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_tokens.dart';
 import 'lyric_effects.dart';
 import 'lyric_text_align.dart';
 
@@ -73,20 +74,21 @@ class _LyricPreviewState extends State<LyricPreview> {
     final playOnMount = _playedOnce;
     _playedOnce = true;
 
-    return Container(
-      // 高度跟着内容走：5 行 × 每种字号的组合在不同 scale 下差很多，写死一个
-      // 高度总有一档会溢出（放大到 135% 就装不下了）。
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.card(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.cardBorder(context), width: 0.8),
-      ),
+    return GlassSurface(
+      style: AppGlassStyle.regular,
+      backdrop: false,
+      solidBehind: true,
+      borderRadius: BorderRadius.circular(AppSpace.cardRadius),
+      border: Border.fromBorderSide(AppGlass.hairline(context)),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Stack(
         children: [
           // 中间一条淡淡的参考线，说明「当前行」在哪。
-          Positioned.fill(child: CustomPaint(painter: _CenterGuidePainter())),
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _CenterGuidePainter(color: AppColors.hairline(context)),
+            ),
+          ),
           // 不能再套 Center：Center 给的是 loose 约束，Column 会按最宽那行
           // 收缩，textAlign 照样没有富余宽度可用。改成左右固定 gutter，
           // 让 Column 拿到撑满的宽度，预览才和播放页表现一致。
@@ -145,7 +147,7 @@ class _PreviewLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isCurrent = distance == 0;
-    final accent = AppColors.accentOf(context);
+    final accent = AppColors.accentTextOf(context);
     final primary = AppColors.onScaffold(context);
     final secondary = AppColors.secondaryText(context);
 
@@ -202,11 +204,15 @@ class _PreviewLine extends StatelessWidget {
 
 /// 当前行位置的虚线参考。
 class _CenterGuidePainter extends CustomPainter {
+  const _CenterGuidePainter({required this.color});
+
+  final Color color;
+
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..strokeWidth = 0.6
-      ..color = Colors.white.withValues(alpha: 0.05);
+      ..strokeWidth = 0.8
+      ..color = color;
     final y = size.height / 2;
     const dash = 4.0;
     const gap = 5.0;
@@ -218,5 +224,6 @@ class _CenterGuidePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _CenterGuidePainter oldDelegate) => false;
+  bool shouldRepaint(covariant _CenterGuidePainter oldDelegate) =>
+      oldDelegate.color != color;
 }

@@ -17,6 +17,7 @@ import '../../../core/widgets/auto_text_input.dart';
 import '../../../core/widgets/card_play_button.dart';
 import '../../../core/widgets/artwork_collage.dart';
 import '../../../core/widgets/artwork_image.dart';
+import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/origo_chrome.dart';
 import '../domain/playlist.dart';
 import '../domain/m3u_import.dart';
@@ -127,8 +128,11 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
             ? KoyzePageAppBar(
                 title: s.playlists,
                 actions: [
-                  IconButton(
-                    icon: const Icon(Icons.playlist_add_rounded),
+                  FxIconButton(
+                    icon: Icon(
+                      Icons.playlist_add_rounded,
+                      color: AppColors.onScaffold(context),
+                    ),
                     tooltip: s.importPlaylist,
                     onPressed: openImport,
                   ),
@@ -160,7 +164,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                 ? koyzeAppBarExtent(bodyContext)
                 : (isLandscapeShell ? 0.0 : FrostedTabHeader.extent(context));
             final bottomInset = widget.standalone
-                ? MediaQuery.paddingOf(bodyContext).bottom
+                ? MediaQuery.paddingOf(bodyContext).bottom + 16
                 : RootShellLayout.obscuredBottomOf(context);
             return Stack(
               children: [
@@ -342,13 +346,34 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
     required List<Playlist> filteredPlaylists,
     required bool isLoading,
   }) {
+    final size = MediaQuery.sizeOf(context);
+    final twoColPlaylists = size.width >= 480;
+    List<_PlaylistBodyItem> playlistRows(List<Playlist> list) {
+      if (!twoColPlaylists) {
+        return [for (final playlist in list) _BodyPlaylistItem(playlist)];
+      }
+      final rows = <_PlaylistBodyItem>[];
+      for (var i = 0; i < list.length; i += 2) {
+        rows.add(
+          _BodyPlaylistPair(
+            list[i],
+            i + 1 < list.length ? list[i + 1] : null,
+          ),
+        );
+      }
+      return rows;
+    }
+
     if (_searchQuery.isEmpty) {
       return [
         const _BodyPresetGrid(),
         const _BodyGap(24),
         _BodyHeader(title: S.of(context).customPlaylists, trailing: true),
         const _BodyGap(12),
-        for (final playlist in filteredPlaylists) _BodyPlaylistItem(playlist),
+        if (filteredPlaylists.isEmpty)
+          const _BodyEmptyCustomPlaylists()
+        else
+          ...playlistRows(filteredPlaylists),
       ];
     }
     final items = <_PlaylistBodyItem>[
@@ -368,12 +393,11 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
           trailing: false,
         ),
         const _BodyGap(8),
-        for (final playlist in filteredPlaylists) _BodyPlaylistItem(playlist),
+        ...playlistRows(filteredPlaylists),
       ],
       if (songHits.isEmpty && filteredPlaylists.isEmpty)
         const _BodyEmptyResult(),
     ];
-    final size = MediaQuery.sizeOf(context);
     if (size.width <= size.height) return items;
     final rows = <_PlaylistBodyItem>[];
     for (var index = 0; index < items.length; index++) {
@@ -400,7 +424,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
     required Playlist? local,
     required Playlist? recent,
   }) {
-    final scheme = Theme.of(context).colorScheme;
+    final sortActive = _sortMode != PlaylistSortMode.recent;
     return switch (item) {
       _BodyPresetGrid() => _buildPresetGrid(
         context,
@@ -428,10 +452,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
           if (trailing) ...[
             FxIconButton(
               tooltip: S.of(context).newPlaylist,
-              // IconButton 的 48 命中区里图标只占中间一圈，视觉边缘会内缩
-              // 十几 pt，右侧两个按钮因此对不上卡片的右边线。
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
               icon: Icon(
                 Icons.add_rounded,
                 color: AppColors.secondaryText(context),
@@ -439,14 +461,16 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
               ),
               onPressed: () => _showCreateDialog(context, ref),
             ),
-            const SizedBox(width: 2),
+            const SizedBox(width: 6),
             FxIconButton(
               tooltip: S.of(context).sortPlaylists,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
               icon: Icon(
                 Icons.sort_rounded,
-                color: AppColors.secondaryText(context),
+                color: sortActive
+                    ? AppColors.accentTextOf(context)
+                    : AppColors.secondaryText(context),
                 size: 19,
               ),
               onPressed: () => _showSortMenu(context),
@@ -458,6 +482,21 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
         context,
         ref,
         playlist,
+      ),
+      _BodyPlaylistPair(:final first, :final second) => Row(
+        children: [
+          Expanded(child: _buildPlaylistItem(context, ref, first)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: second == null
+                ? const SizedBox.shrink()
+                : _buildPlaylistItem(context, ref, second),
+          ),
+        ],
+      ),
+      _BodyEmptyCustomPlaylists() => _buildEmptyCustomPlaylistsCard(
+        context,
+        ref,
       ),
       _BodySongHitItem(:final hit) => _buildSongHitItem(
         context,
@@ -498,16 +537,90 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
         padding: EdgeInsets.symmetric(vertical: 24),
         child: Center(child: AppLoadingIndicator()),
       ),
-      _BodyEmptyResult() => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 32),
-        child: Center(
-          child: Text(
-            S.of(context).nothingMatched,
-            style: TextStyle(color: scheme.onSurface.withAlpha(120)),
-          ),
-        ),
+      _BodyEmptyResult() => EmptyWidget(
+        icon: Icons.search_off_rounded,
+        message: S.of(context).nothingMatched,
+        actionText: S.of(context).clearSearch,
+        onAction: () {
+          _searchController.clear();
+          setState(() {});
+        },
       ),
     };
+  }
+
+  Widget _buildEmptyCustomPlaylistsCard(BuildContext context, WidgetRef ref) {
+    final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
+    return OrigoChromeSurface(
+      borderRadius: BorderRadius.circular(18),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      backdrop: false,
+      solidBehind: true,
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(
+              Icons.queue_music_rounded,
+              color: accentText,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  S.of(context).createPlaylist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.onScaffold(context),
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  S.of(context).importPlaylist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.secondaryText(context),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          FilledButton(
+            onPressed: () => _showCreateDialog(context, ref),
+            style: FilledButton.styleFrom(
+              backgroundColor: accent,
+              foregroundColor: AppColors.onAccentOf(context),
+              elevation: 0,
+              minimumSize: const Size(0, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            child: Text(
+              S.of(context).newPlaylist,
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildSongHitItem(
@@ -536,20 +649,20 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
         child: ListTile(
           onTap: () => _openPlaylist(context, playlist, focusSongId: song.id),
           leading: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
             child: SizedBox(
               width: 44,
               height: 44,
               child: song.artwork != null && song.artwork!.isNotEmpty
                   ? ArtworkImage(
                       song.artwork!,
+                      width: 44,
+                      height: 44,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(
-                        Icons.music_note,
-                        color: AppColors.mutedText(context),
-                      ),
+                      errorBuilder: (_, __, ___) =>
+                          const ArtworkPlaceholder(extent: 44),
                     )
-                  : Icon(Icons.music_note, color: AppColors.mutedText(context)),
+                  : const ArtworkPlaceholder(extent: 44),
             ),
           ),
           title: Text(
@@ -559,6 +672,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
             style: TextStyle(
               color: AppColors.onScaffold(context),
               fontSize: 14,
+              fontWeight: FontWeight.w500,
             ),
           ),
           subtitle: Text(
@@ -568,9 +682,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
             style: TextStyle(color: AppColors.mutedText(context), fontSize: 12),
           ),
           trailing: FxIconButton(
+            tooltip: S.of(context).play,
             icon: Icon(
               Icons.play_arrow_rounded,
-              color: AppColors.accentOf(context),
+              color: AppColors.accentTextOf(context),
             ),
             onPressed: () async {
               await _playPlaylist(playerService, playlist, startIndex: index);
@@ -743,7 +858,11 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
         ? S.of(context).nasHosts
         : subsonicConnected && songsAsync.isLoading
         ? S.of(context).loadingHost(config.hostLabel)
-        : 'NAS';
+        : songCount > 0
+        ? S.of(context).songCount(songCount)
+        : (config.hostLabel.isNotEmpty
+              ? config.hostLabel
+              : S.of(context).nasHosts);
     return _PresetCard(
       icon: Icons.cloud_queue_rounded,
       tone: const Color(0xFF38BDF8),
@@ -892,8 +1011,9 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                 ),
               ),
               FxIconButton(
+                tooltip: S.of(context).more,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                 icon: Icon(
                   Icons.more_vert_rounded,
                   color: AppColors.secondaryText(context),
@@ -1951,19 +2071,21 @@ class _PresetCard extends StatelessWidget {
                 // 五颗同色的亮点，视线先落在按钮上而不是歌单名。左侧图标已经
                 // 承担了分类的颜色信息，这里只需要一个安静的播放 affordance。
                 CardPlayButton(
-                  // 38 而不是 34：卡片高 72、内容 52，34 的按钮夹在中间
-                  // 明显偏小，和左边的 52 图标不成比例。
-                  size: 38,
+                  size: 42,
                   color: AppColors.onScaffold(context),
-                  backgroundColor: AppColors.isDark(context)
-                      ? Colors.white.withValues(alpha: 0.07)
-                      : Colors.black.withValues(alpha: 0.05),
+                  backgroundColor: onPlay == null
+                      ? (AppColors.isDark(context)
+                            ? Colors.white.withValues(alpha: 0.03)
+                            : Colors.black.withValues(alpha: 0.03))
+                      : (AppColors.isDark(context)
+                            ? Colors.white.withValues(alpha: 0.08)
+                            : Colors.black.withValues(alpha: 0.06)),
                   onPressed: onPlay,
                   icon: Icon(
                     Icons.play_arrow_rounded,
                     color: onPlay == null
-                        ? AppColors.mutedText(context)
-                        : AppColors.onScaffold(context).withValues(alpha: 0.72),
+                        ? AppColors.mutedText(context).withValues(alpha: 0.45)
+                        : AppColors.onScaffold(context).withValues(alpha: 0.78),
                     size: 24,
                   ),
                 ),
@@ -2002,6 +2124,17 @@ class _BodyPlaylistItem extends _PlaylistBodyItem {
   const _BodyPlaylistItem(this.playlist);
 
   final Playlist playlist;
+}
+
+class _BodyPlaylistPair extends _PlaylistBodyItem {
+  const _BodyPlaylistPair(this.first, this.second);
+
+  final Playlist first;
+  final Playlist? second;
+}
+
+class _BodyEmptyCustomPlaylists extends _PlaylistBodyItem {
+  const _BodyEmptyCustomPlaylists();
 }
 
 class _BodySongHitItem extends _PlaylistBodyItem {

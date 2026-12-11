@@ -2,14 +2,17 @@
 // Licensed under the Apache License, Version 2.0
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_themes.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/ai_agent.dart';
@@ -85,10 +88,16 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
         actions: [
           FxIconButton(
             tooltip: s.aiAssistantNewChat,
-            icon: Icon(Icons.add_comment_outlined, color: onSurface),
+            icon: Icon(
+              Icons.add_comment_outlined,
+              color: onSurface.withValues(alpha: chat.isEmpty ? 0.32 : 1.0),
+            ),
             onPressed: chat.isEmpty
                 ? null
-                : () => ref.read(aiChatProvider.notifier).clear(),
+                : () {
+                    HapticFeedback.selectionClick();
+                    ref.read(aiChatProvider.notifier).clear();
+                  },
           ),
           FxIconButton(
             tooltip: s.aiSettingsTitle,
@@ -103,45 +112,76 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
         children: [
           Expanded(
             child: ShellContentFrame(
-              child: CustomScrollView(
-                controller: _scroll,
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: koyzeAppBarExtent(context)),
-                  ),
-                  if (!config.isConfigured)
-                    SliverToBoxAdapter(child: _configBanner(context, s)),
-                  if (chat.entries.isEmpty && !chat.busy)
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(20, 36, 20, 24),
-                      sliver: SliverList.list(
-                        children: _emptyState(context, s),
-                      ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                      sliver: SliverList.builder(
-                        itemCount: chat.entries.length + (chat.busy ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (index >= chat.entries.length) {
-                            return _busyBubble(context, s, chat.activeTool);
-                          }
-                          final entry = chat.entries[index];
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: entry.isUser
-                                ? _userBubble(context, s, entry)
-                                : _assistantBubble(context, s, entry),
-                          );
-                        },
-                      ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final maxBubbleWidth = (constraints.maxWidth * 0.84)
+                      .clamp(0.0, 560.0);
+                  return SelectionArea(
+                    child: CustomScrollView(
+                      controller: _scroll,
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: SizedBox(height: koyzeAppBarExtent(context)),
+                        ),
+                        if (!config.isConfigured)
+                          SliverToBoxAdapter(child: _configBanner(context, s)),
+                        if (chat.entries.isEmpty && !chat.busy)
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(20, 36, 20, 24),
+                            sliver: SliverList.list(
+                              children: _emptyState(context, s),
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                            sliver: SliverList.builder(
+                              itemCount:
+                                  chat.entries.length + (chat.busy ? 1 : 0),
+                              itemBuilder: (context, index) {
+                                if (index >= chat.entries.length) {
+                                  return _busyBubble(
+                                    context,
+                                    s,
+                                    chat.activeTool,
+                                  );
+                                }
+                                final entry = chat.entries[index];
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: entry.isUser
+                                      ? _userBubble(
+                                          context,
+                                          s,
+                                          entry,
+                                          maxBubbleWidth,
+                                        )
+                                      : _assistantBubble(
+                                          context,
+                                          s,
+                                          entry,
+                                          maxBubbleWidth,
+                                        ),
+                                );
+                              },
+                            ),
+                          ),
+                      ],
                     ),
-                ],
+                  );
+                },
               ),
             ),
           ),
-          ShellContentFrame(child: _composer(context, s, chat)),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.cardSurface(context),
+              border: Border(
+                top: BorderSide(color: AppColors.hairline(context), width: 0.6),
+              ),
+            ),
+            child: ShellContentFrame(child: _composer(context, s, chat)),
+          ),
         ],
       ),
     );
@@ -149,29 +189,38 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
 
   Widget _configBanner(BuildContext context, S s) {
     final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: accent.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accent.withValues(alpha: 0.24), width: 0.8),
       ),
       child: Row(
         children: [
-          Icon(Icons.info_outline_rounded, size: 16, color: accent),
+          Icon(Icons.info_outline_rounded, size: 17, color: accentText),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               s.aiNotConfigured,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 12.5,
                 color: AppColors.onScaffold(context),
               ),
             ),
           ),
           TextButton(
             onPressed: () => context.push('/ai-settings'),
-            child: Text(s.aiSettingsTitle),
+            style: TextButton.styleFrom(
+              foregroundColor: accentText,
+              minimumSize: const Size(0, 38),
+            ),
+            child: Text(
+              s.aiSettingsTitle,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
           ),
         ],
       ),
@@ -293,14 +342,17 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
     ];
   }
 
-  Widget _userBubble(BuildContext context, S s, AiChatEntry entry) {
+  Widget _userBubble(
+    BuildContext context,
+    S s,
+    AiChatEntry entry,
+    double maxWidth,
+  ) {
     final accent = AppColors.accentOf(context);
     return Align(
       alignment: Alignment.centerRight,
       child: Container(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-        ),
+        constraints: BoxConstraints(maxWidth: maxWidth),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: accent.withValues(
@@ -336,7 +388,12 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
   ///
   /// 里面按「来源 → 做了什么 → 说了什么」竖着排：定时任务的来源标签在最上面，
   /// 工具摘要其次，正文最后。整块用一个气泡包住，滚动时不会看成三条独立的消息。
-  Widget _assistantBubble(BuildContext context, S s, AiChatEntry entry) {
+  Widget _assistantBubble(
+    BuildContext context,
+    S s,
+    AiChatEntry entry,
+    double maxWidth,
+  ) {
     final onSurface = AppColors.onScaffold(context);
     final failure = entry.failure;
     final isError = failure != null;
@@ -348,26 +405,24 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.86,
-        ),
-        padding: const EdgeInsets.fromLTRB(13, 10, 13, 11),
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
         decoration: BoxDecoration(
           color: isError
               ? errorColor.withValues(alpha: 0.10)
-              : AppColors.fill(context),
+              : AppColors.cardSurface(context),
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(18),
             topRight: Radius.circular(18),
             bottomLeft: Radius.circular(6),
             bottomRight: Radius.circular(18),
           ),
-          border: Border.all(
-            color: isError
-                ? errorColor.withValues(alpha: 0.34)
-                : AppColors.cardBorder(context),
-            width: 0.8,
-          ),
+          border: isError
+              ? Border.all(
+                  color: errorColor.withValues(alpha: 0.34),
+                  width: 0.8,
+                )
+              : Border.fromBorderSide(AppGlass.hairline(context)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -439,22 +494,27 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
 
   Widget _schedulePill(BuildContext context, S s, String title) {
     final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: accent.withValues(
-          alpha: AppColors.isDark(context) ? 0.20 : 0.13,
+          alpha: AppColors.isDark(context) ? 0.20 : 0.12,
         ),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.alarm_rounded, size: 12, color: accent),
+          Icon(Icons.alarm_rounded, size: 12, color: accentText),
           const SizedBox(width: 4),
           Text(
             s.aiSchedulePill(title),
-            style: TextStyle(fontSize: 11, color: accent),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: accentText,
+            ),
           ),
         ],
       ),
@@ -466,14 +526,15 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
     S s,
     ({AiToolCategory category, int count, bool ok}) item,
   ) {
-    final accent = AppColors.accentOf(context);
-    final color = item.ok ? accent : Theme.of(context).colorScheme.error;
+    final color = item.ok
+        ? AppColors.accentTextOf(context)
+        : Theme.of(context).colorScheme.error;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: AppColors.fill2(context),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: AppColors.cardBorder(context)),
+        border: Border.all(color: AppColors.hairline(context), width: 0.8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -483,7 +544,11 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
           Text(
             '${_categoryLabel(s, item.category)} · '
             '${s.aiAssistantToolCount(item.count)}',
-            style: TextStyle(fontSize: 11, color: AppColors.mutedText(context)),
+            style: TextStyle(
+              fontSize: 11,
+              color: AppColors.secondaryText(context),
+              fontFeatures: AppText.tabular,
+            ),
           ),
         ],
       ),
@@ -497,24 +562,24 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(13, 10, 14, 10),
+        padding: const EdgeInsets.fromLTRB(14, 10, 15, 10),
         decoration: BoxDecoration(
-          color: AppColors.fill(context),
+          color: AppColors.cardSurface(context),
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(18),
             topRight: Radius.circular(18),
             bottomLeft: Radius.circular(6),
             bottomRight: Radius.circular(18),
           ),
-          border: Border.all(color: AppColors.cardBorder(context), width: 0.8),
+          border: Border.fromBorderSide(AppGlass.hairline(context)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              width: 13,
-              height: 13,
-              child: CircularProgressIndicator(
+              width: 14,
+              height: 14,
+              child: AppLoadingIndicator(
                 strokeWidth: 2,
                 color: AppColors.accentOf(context),
               ),
@@ -524,7 +589,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
               label,
               style: TextStyle(
                 fontSize: 12.5,
-                color: AppColors.mutedText(context),
+                color: AppColors.secondaryText(context),
               ),
             ),
           ],
@@ -535,10 +600,14 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
 
   Widget _composer(BuildContext context, S s, AiChatState chat) {
     final accent = AppColors.accentOf(context);
+    final outline = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(22),
+      borderSide: BorderSide(color: AppColors.hairline(context), width: 0.8),
+    );
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -559,9 +628,14 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                     horizontal: 14,
                     vertical: 12,
                   ),
-                  border: OutlineInputBorder(
+                  border: outline,
+                  enabledBorder: outline,
+                  focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(22),
-                    borderSide: BorderSide.none,
+                    borderSide: BorderSide(
+                      color: accent.withValues(alpha: 0.65),
+                      width: 1.2,
+                    ),
                   ),
                 ),
               ),
@@ -575,11 +649,18 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                 return IgnorePointer(
                   ignoring: chat.busy || !ready,
                   child: IconButton.filled(
-                    onPressed: ready ? _send : null,
+                    tooltip: s.en ? 'Send' : '发送',
+                    onPressed: ready
+                        ? () {
+                            HapticFeedback.selectionClick();
+                            _send();
+                          }
+                        : null,
                     style: IconButton.styleFrom(
+                      minimumSize: const Size(44, 44),
                       backgroundColor: ready
                           ? accent
-                          : accent.withValues(alpha: 0.35),
+                          : accent.withValues(alpha: 0.32),
                       foregroundColor: AppThemes.onAccentColor(accent),
                     ),
                     icon: const Icon(Icons.arrow_upward_rounded, size: 20),

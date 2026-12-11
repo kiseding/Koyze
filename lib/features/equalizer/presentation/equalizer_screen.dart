@@ -3,19 +3,23 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:koyze/l10n/app_strings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koyze/core/theme/app_colors.dart';
 import 'package:koyze/core/audio/equalizer_bridge.dart';
 import 'package:koyze/core/theme/app_tokens.dart';
+import 'package:koyze/core/widgets/fx_icon_button.dart';
 import 'package:koyze/core/widgets/fx_switch.dart';
 import 'package:koyze/core/widgets/app_notification.dart';
 import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
 import 'package:koyze/core/widgets/koyze_page_app_bar.dart';
+import 'package:koyze/core/widgets/root_shell_layout.dart';
 import 'package:koyze/features/equalizer/domain/equalizer_preset.dart';
 import 'package:koyze/features/equalizer/presentation/equalizer_provider.dart';
 import 'package:koyze/features/player/presentation/player_provider.dart';
 import 'package:koyze/features/settings/presentation/settings_provider.dart';
+import 'package:koyze/features/settings/presentation/settings_section_card.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/origo_chrome.dart';
 
@@ -89,106 +93,170 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
         appBar: KoyzePageAppBar(
           title: S.of(context).equalizer,
           actions: [
-            IconButton(
+            FxIconButton(
               tooltip: S.of(context).autoEqImport,
               onPressed: state.supported ? () => _importAutoEq() : null,
               icon: Icon(
                 Icons.file_open_outlined,
                 size: 20,
-                color: AppColors.onScaffold(context),
+                color: AppColors.onScaffold(context).withValues(
+                  alpha: state.supported ? 1.0 : 0.36,
+                ),
               ),
             ),
             TextButton.icon(
               onPressed: state.supported
-                  ? () => ref.read(equalizerProvider.notifier).resetToFlat()
+                  ? () {
+                      HapticFeedback.selectionClick();
+                      ref.read(equalizerProvider.notifier).resetToFlat();
+                    }
                   : null,
               icon: const Icon(Icons.restart_alt_rounded, size: 17),
               label: Text(S.of(context).reset),
               style: TextButton.styleFrom(
-                foregroundColor: AppColors.accentOf(context),
-                textStyle: const TextStyle(fontSize: 13),
+                foregroundColor: AppColors.accentTextOf(context),
+                textStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
         ),
         body: state.loading
-            ? const Center(child: AppLoadingIndicator())
-            : ListView(
-                padding: koyzeAppBarContentPadding(
-                  context,
-                  extra: 8,
-                  bottom: 32,
-                ),
-                children: [
-                  _buildSwitchCard(context, state),
-                  if (!state.supported) ...[
-                    const SizedBox(height: 16),
-                    _buildUnsupportedNotice(context, state),
-                  ] else ...[
-                    const SizedBox(height: 20),
-                    _buildPresetSection(context, state),
-                    if (state.settings.usesParametricAutoEq) ...[
+            ? _buildLoadingSkeleton(context)
+            : ShellContentFrame(
+                child: ListView(
+                  padding: koyzeAppBarContentPadding(
+                    context,
+                    extra: 8,
+                    bottom: 32 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  children: [
+                    _buildSwitchCard(context, state),
+                    if (!state.supported) ...[
                       const SizedBox(height: 16),
-                      _buildParametricCard(context, state),
+                      _buildUnsupportedNotice(context, state),
+                    ] else ...[
+                      const SizedBox(height: 18),
+                      _buildPresetSection(context, state),
+                      if (state.settings.usesParametricAutoEq) ...[
+                        const SizedBox(height: 16),
+                        _buildParametricCard(context, state),
+                      ],
+                      const SizedBox(height: 18),
+                      _buildBandSection(context, state),
+                      const SizedBox(height: 12),
+                      _buildFootnote(context, state),
                     ],
-                    const SizedBox(height: 20),
-                    _buildBandSection(context, state),
-                    const SizedBox(height: 14),
-                    _buildFootnote(context, state),
+                    // 以下两段与均衡器是否可用无关：它们各自判断自己的引擎
+                    // 能力。均衡器在 iOS 上没有实现，但交叉馈送 / 响度 / 限幅
+                    // 在 mpv 上照样能用——把整页当成一个开关会把能用的功能
+                    // 一起藏掉。
+                    if (ref.watch(audioEnhancementSupportedProvider)) ...[
+                      const SizedBox(height: 22),
+                      _buildEnhancementSection(context),
+                    ],
                   ],
-                  // 以下两段与均衡器是否可用无关：它们各自判断自己的引擎
-                  // 能力。均衡器在 iOS 上没有实现，但交叉馈送 / 响度 / 限幅
-                  // 在 mpv 上照样能用——把整页当成一个开关会把能用的功能
-                  // 一起藏掉。
-                  if (ref.watch(audioEnhancementSupportedProvider)) ...[
-                    const SizedBox(height: 24),
-                    _buildEnhancementSection(context),
-                  ],
-                ],
+                ),
               ),
       ),
     );
   }
 
-  Widget _buildSwitchCard(BuildContext context, EqualizerState state) {
-    return _Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
+  Widget _buildLoadingSkeleton(BuildContext context) {
+    final fill = AppColors.fill(context);
+    return ShellContentFrame(
+      child: KoyzeShimmer(
+        child: ListView(
+          padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 32),
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    S.of(context).equalizer,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.onScaffold(context),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    state.supported
-                        ? S.of(context).equalizerHint
-                        : S.of(context).unavailableOnPlatform,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: AppColors.secondaryText(context),
-                    ),
-                  ),
-                ],
+            Container(
+              height: 76,
+              decoration: BoxDecoration(
+                color: fill,
+                borderRadius: BorderRadius.circular(18),
               ),
             ),
-            FxSwitch(
-              value: state.settings.enabled,
-              onChanged: state.supported
-                  ? (value) =>
-                        ref.read(equalizerProvider.notifier).setEnabled(value)
-                  : null,
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var i = 0; i < 6; i++)
+                  Container(
+                    width: i.isEven ? 74 : 92,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: fill,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Container(
+              height: 240,
+              decoration: BoxDecoration(
+                color: fill,
+                borderRadius: BorderRadius.circular(18),
+              ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSwitchCard(BuildContext context, EqualizerState state) {
+    final onToggle = state.supported
+        ? (bool value) =>
+              ref.read(equalizerProvider.notifier).setEnabled(value)
+        : null;
+    return _Card(
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onToggle == null
+              ? null
+              : () => onToggle(!state.settings.enabled),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+            child: Row(
+              children: [
+                const SettingsRowIconBadge(icon: Icons.equalizer_rounded),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        S.of(context).equalizer,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.onScaffold(context),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        state.supported
+                            ? S.of(context).equalizerHint
+                            : S.of(context).unavailableOnPlatform,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.secondaryText(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                FxSwitch(value: state.settings.enabled, onChanged: onToggle),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -210,7 +278,9 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                   ? Icons.warning_amber_rounded
                   : Icons.info_outline_rounded,
               size: 20,
-              color: AppColors.secondaryText(context),
+              color: fallback
+                  ? AppColors.warning
+                  : AppColors.secondaryText(context),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -252,8 +322,10 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle(text: S.of(context).presets),
-        const SizedBox(height: 10),
+        KoyzeSectionHeader(
+          title: S.of(context).presets,
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+        ),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -262,7 +334,10 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
               KoyzeChoicePill(
                 label: S.of(context).presetName(preset.id),
                 selected: state.settings.presetId == preset.id,
-                onPressed: () => notifier.selectPreset(preset.id),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  notifier.selectPreset(preset.id);
+                },
                 dense: true,
               ),
             // 「自定义」不是可点的预设，只在手动拖过频段后作为状态提示出现。
@@ -381,28 +456,70 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
     final gains = state.gains;
     final interactive = state.interactive;
     final notifier = ref.read(equalizerProvider.notifier);
+    final span = layout.maxDecibels - layout.minDecibels;
+    final zeroRatio = span > 0
+        ? (layout.maxDecibels / span).clamp(0.0, 1.0)
+        : 0.5;
+    // 顶部数值区高约 20px（字号 12 + 4px 间距），滑轨区高 168px。
+    final zeroLineTop = 20.0 + 168.0 * zeroRatio;
 
     return _Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            Row(
-              children: [
-                for (var i = 0; i < layout.bandCount; i++)
-                  Expanded(
-                    child: _BandSlider(
-                      gain: gains[i],
-                      minDecibels: layout.minDecibels,
-                      maxDecibels: layout.maxDecibels,
-                      centerFrequency: layout.centerFrequencies[i],
-                      enabled: interactive,
-                      onChanged: (value) => notifier.setBandGain(i, value),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final needsScroll =
+                    layout.bandCount > 0 &&
+                    constraints.maxWidth / layout.bandCount < 48;
+                Widget buildRack(double width) {
+                  return SizedBox(
+                    width: width,
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          left: 4,
+                          right: 4,
+                          top: zeroLineTop,
+                          child: IgnorePointer(
+                            child: Container(
+                              height: 1,
+                              color: AppColors.hairline(context),
+                            ),
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            for (var i = 0; i < layout.bandCount; i++)
+                              Expanded(
+                                child: _BandSlider(
+                                  gain: gains[i],
+                                  minDecibels: layout.minDecibels,
+                                  maxDecibels: layout.maxDecibels,
+                                  centerFrequency: layout.centerFrequencies[i],
+                                  enabled: interactive,
+                                  onChanged: (value) =>
+                                      notifier.setBandGain(i, value),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ),
-              ],
+                  );
+                }
+
+                if (!needsScroll) {
+                  return buildRack(constraints.maxWidth);
+                }
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: buildRack(layout.bandCount * 52.0),
+                );
+              },
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Text(
               interactive
                   ? S.of(context).gainDb
@@ -449,12 +566,16 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle(text: s.audioEnhancementSection),
-        const SizedBox(height: 10),
+        KoyzeSectionHeader(
+          title: s.audioEnhancementSection,
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+        ),
         _Card(
           child: _DividedColumn(
             children: [
               _SwitchRow(
+                icon: Icons.spatial_audio_off_rounded,
+                tone: const Color(0xFF3E8BFF),
                 title: s.crossfeed,
                 subtitle: s.crossfeedSubtitle,
                 value: settings.crossfeedEnabled,
@@ -472,12 +593,16 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                   onChanged: notifier.setCrossfeedStrength,
                 ),
               _SwitchRow(
+                icon: Icons.graphic_eq_rounded,
+                tone: const Color(0xFF34C759),
                 title: s.loudnessLeveling,
                 subtitle: s.loudnessLevelingSubtitle,
                 value: settings.loudnessEnabled,
                 onChanged: notifier.setLoudnessEnabled,
               ),
               _SwitchRow(
+                icon: Icons.shield_outlined,
+                tone: const Color(0xFFFF9F2E),
                 title: s.limiterProtection,
                 subtitle: s.limiterProtectionSubtitle,
                 value: settings.limiterEnabled,
@@ -519,8 +644,10 @@ class _DividedColumn extends StatelessWidget {
           if (i < children.length - 1)
             Divider(
               height: 1,
-              thickness: 0.5,
-              color: AppColors.cardBorder(context),
+              thickness: 0.6,
+              indent: 58,
+              endIndent: 16,
+              color: AppColors.hairline(context),
             ),
         ],
       ],
@@ -528,15 +655,19 @@ class _DividedColumn extends StatelessWidget {
   }
 }
 
-/// 卡片里的一行开关：左边标题 + 副标题，右边开关。
+/// 卡片里的一行开关：整行可点，左边图标徽章 + 标题 + 副标题，右边开关。
 class _SwitchRow extends StatelessWidget {
   const _SwitchRow({
+    required this.icon,
+    this.tone,
     required this.title,
     required this.subtitle,
     required this.value,
     required this.onChanged,
   });
 
+  final IconData icon;
+  final Color? tone;
   final String title;
   final String subtitle;
   final bool value;
@@ -544,39 +675,47 @@ class _SwitchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.onScaffold(context),
-                  ),
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: () => onChanged(!value),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+          child: Row(
+            children: [
+              SettingsRowIconBadge(icon: icon, tone: tone),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.onScaffold(context),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.3,
+                        color: AppColors.secondaryText(context),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    height: 1.3,
-                    color: AppColors.secondaryText(context),
-                  ),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 12),
+              FxSwitch(value: value, onChanged: onChanged),
+            ],
           ),
-          const SizedBox(width: 12),
-          FxSwitch(value: value, onChanged: onChanged),
-        ],
+        ),
       ),
     );
   }
@@ -672,27 +811,6 @@ class _Card extends StatelessWidget {
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: AppColors.secondaryText(context),
-        ),
-      ),
-    );
-  }
-}
-
 /// 单个频段的竖直滑块：上大下小，符合均衡器的直觉。
 class _BandSlider extends StatelessWidget {
   const _BandSlider({
@@ -718,7 +836,10 @@ class _BandSlider extends StatelessWidget {
     final span = maxDecibels - minDecibels;
     // 0.5 dB 步进，便于精确复现预设之外的曲线。
     final divisions = span > 0 ? (span * 2).round() : null;
-    final valueColor = enabled
+    final nonZero = enabled && value.abs() >= 0.05;
+    final valueColor = nonZero
+        ? AppColors.accentTextOf(context)
+        : enabled
         ? AppColors.onScaffold(context)
         : AppColors.mutedText(context);
 
@@ -729,9 +850,9 @@ class _BandSlider extends StatelessWidget {
           maxLines: 1,
           style: TextStyle(
             fontSize: 12,
-            fontWeight: FontWeight.w600,
+            fontWeight: nonZero ? FontWeight.w700 : FontWeight.w600,
             color: valueColor,
-            fontFeatures: const [FontFeature.tabularFigures()],
+            fontFeatures: AppText.tabular,
           ),
         ),
         const SizedBox(height: 4),
@@ -773,6 +894,7 @@ class _BandSlider extends StatelessWidget {
             style: TextStyle(
               fontSize: 11,
               color: AppColors.secondaryText(context),
+              fontFeatures: AppText.tabular,
             ),
           ),
         ),

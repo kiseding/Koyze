@@ -28,6 +28,8 @@ import 'package:koyze/features/playlist/presentation/playlist_provider.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/loading_widget.dart';
+import '../../../core/widgets/root_shell_layout.dart';
 import '../../../core/logging/app_log.dart';
 
 /// 本地音乐管理页：选择文件夹 → 扫描 → 刮削 → 写入「本地音乐」歌单。
@@ -80,34 +82,37 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
         extendBodyBehindAppBar: true,
         // 卡片会越加越多（目录、导出、写标签、文件管理），固定 Column 在小屏
         // 上必然溢出。整页可滚，歌数提示跟在卡片后面。
-        body: ListView(
-          padding: koyzeAppBarContentPadding(
-            context,
-            extra: 0,
-            horizontal: 0,
-            bottom: 0,
-          ),
-          children: [
-            _buildRescanEntry(context),
-            _buildScanRulesEntry(context),
-            _buildHeader(context, dirs, downloadDir, mediaStoreEnabled),
-            if (_scanning || _scraping || _tagWriting) _buildProgress(context),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
-              child: Center(
-                child: Text(
-                  songCount == 0
-                      ? S.of(context).noLocalSongs
-                      : S.of(context).localSongCount(songCount),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.mutedText(context),
-                    fontSize: 14,
+        body: ShellContentFrame(
+          child: ListView(
+            padding: koyzeAppBarContentPadding(
+              context,
+              extra: 0,
+              horizontal: 0,
+              bottom: MediaQuery.paddingOf(context).bottom,
+            ),
+            children: [
+              _buildRescanEntry(context),
+              _buildScanRulesEntry(context),
+              _buildHeader(context, dirs, downloadDir, mediaStoreEnabled),
+              if (_scanning || _scraping || _tagWriting) _buildProgress(context),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+                child: Center(
+                  child: Text(
+                    songCount == 0
+                        ? S.of(context).noLocalSongs
+                        : S.of(context).localSongCount(songCount),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppColors.mutedText(context),
+                      fontSize: 13.5,
+                      fontFeatures: AppText.tabular,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -178,7 +183,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
                     SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(
+                      child: AppLoadingIndicator(
                         strokeWidth: 2,
                         color: accent,
                       ),
@@ -203,7 +208,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
   Widget _buildScanRulesEntry(BuildContext context) {
     final accent = AppColors.accentOf(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, AppSpace.cardGap, 16, 0),
       child: GlassSurface(
         style: AppGlassStyle.regular,
         solidBehind: true,
@@ -283,7 +288,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
         directories.isNotEmpty ||
         downloadDirectory != null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, AppSpace.cardGap, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -340,28 +345,34 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
                               style: TextStyle(
                                 color: AppColors.mutedText(context),
                                 fontSize: 12,
+                                fontFeatures: AppText.tabular,
                               ),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 12),
                       FilledButton.icon(
                         onPressed: _scanning || _scraping || _tagWriting
                             ? null
                             : () => _pickDirectory(),
                         style: FilledButton.styleFrom(
                           backgroundColor: accent,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          minimumSize: const Size(0, 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          minimumSize: const Size(0, 42),
                         ),
-                        icon: const Icon(Icons.add, size: 18),
+                        icon: const Icon(Icons.add_rounded, size: 18),
                         label: Text(S.of(context).add),
                       ),
                     ],
                   ),
                 ),
                 if (hasSources) ...[
-                  Container(height: 1, color: AppColors.cardBorder(context)),
+                  Divider(
+                    height: 1,
+                    thickness: 0.6,
+                    color: AppColors.hairline(context),
+                  ),
                   if (mediaStoreEnabled)
                     _buildSourceRow(
                       context,
@@ -401,7 +412,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
             const ExportDownloadsCard(),
           if (hasSources)
             Padding(
-              padding: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.only(top: AppSpace.cardGap),
               child: GlassSurface(
                 style: AppGlassStyle.regular,
                 solidBehind: true,
@@ -447,6 +458,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
                         ],
                       ),
                     ),
+                    const SizedBox(width: 12),
                     FilledButton(
                       onPressed: _scanning || _scraping || _tagWriting
                           ? null
@@ -454,7 +466,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
                       style: FilledButton.styleFrom(
                         backgroundColor: accent,
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        minimumSize: const Size(0, 40),
+                        minimumSize: const Size(0, 42),
                       ),
                       child: Text(S.of(context).start),
                     ),
@@ -484,18 +496,18 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
     VoidCallback? onRemove,
     VoidCallback? onTap,
   }) {
-    final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     final row = Padding(
       // 右侧留白跟着有没有尾部控件走，否则路径文字会和卡片边缘贴太紧。
       padding: EdgeInsets.fromLTRB(
         16,
         8,
-        onRemove == null && onTap == null ? 16 : 4,
+        onRemove != null ? 4 : (onTap != null ? 12 : 16),
         8,
       ),
       child: Row(
         children: [
-          Icon(icon, size: 17, color: accent),
+          Icon(icon, size: 17, color: accentText),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -579,7 +591,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
     if (kIsWeb) return const SizedBox.shrink();
     final accent = AppColors.accentOf(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: AppSpace.cardGap),
       // 和其它设置页同一套转场：先记住这张卡片在屏幕上的矩形，路由据此
       // 做「卡片长成整页 / 收回卡片」的 morph。少了这一步，expandablePage
       // 拿不到源矩形，就退化成上滑淡入——这就是这一页打开/关闭和设置页
@@ -665,21 +677,37 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
 
   Widget _buildProgress(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          LinearProgressIndicator(
-            value: _total > 0 ? _scanned / _total : null,
-            backgroundColor: AppColors.miniBar(context),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            _status,
-            style: TextStyle(color: AppColors.mutedText(context), fontSize: 12),
-          ),
-          const SizedBox(height: 10),
-        ],
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: GlassSurface(
+        style: AppGlassStyle.regular,
+        solidBehind: true,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.fromBorderSide(AppGlass.hairline(context)),
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: _total > 0 ? _scanned / _total : null,
+                minHeight: 5,
+                backgroundColor: AppColors.fill2(context),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _status,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppColors.secondaryText(context),
+                fontSize: 12,
+                fontFeatures: AppText.tabular,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

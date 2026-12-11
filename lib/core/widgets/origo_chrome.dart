@@ -126,11 +126,12 @@ class KoyzeChoicePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     final disabled = onPressed == null;
     final radius = BorderRadius.circular(dense ? 12 : 14);
     final foreground = selected
-        ? accent.withValues(alpha: disabled ? 0.58 : 1)
-        : AppColors.onScaffold(context).withValues(alpha: disabled ? 0.52 : 1);
+        ? accentText.withValues(alpha: disabled ? 0.52 : 1)
+        : AppColors.onScaffold(context).withValues(alpha: disabled ? 0.48 : 1);
 
     return Semantics(
       button: true,
@@ -140,7 +141,7 @@ class KoyzeChoicePill extends StatelessWidget {
       child: AnimatedContainer(
         duration: motionDuration(context, MotionDuration.micro),
         curve: MotionCurve.easeOut,
-        constraints: BoxConstraints(minHeight: dense ? 34 : 40),
+        constraints: BoxConstraints(minHeight: dense ? 38 : 42),
         decoration: BoxDecoration(
           color: selected
               ? accent.withValues(alpha: disabled ? 0.09 : 0.14)

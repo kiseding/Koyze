@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/logging/app_log.dart';
@@ -9,6 +10,8 @@ import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/fx_switch.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/loading_widget.dart';
+import '../../../core/widgets/root_shell_layout.dart';
 import '../../../l10n/app_strings.dart';
 import '../../settings/presentation/settings_provider.dart';
 import '../domain/lyric_font.dart';
@@ -52,137 +55,173 @@ class _LyricDisplayScreenState extends ConsumerState<LyricDisplayScreen> {
       backgroundColor: AppColors.scaffold(context),
       extendBodyBehindAppBar: true,
       appBar: KoyzePageAppBar(title: s.lyricDisplay),
-      body: ListView(
-        padding: koyzeAppBarContentPadding(context, bottom: 40),
-        children: [
-          LyricPreview(
-            scale: scale,
-            blur: blur,
-            showTranslation: translation,
-            entrance: entrance,
-            fontFamily: font.family,
-            textAlign: textAlign,
+      body: ShellContentFrame(
+        child: ListView(
+          padding: koyzeAppBarContentPadding(
+            context,
+            extra: 8,
+            bottom: 40 + MediaQuery.paddingOf(context).bottom,
           ),
-          const SizedBox(height: 6),
-          _GroupTitle(s.lyricDistortion),
-          _LyricSlider(
-            label: s.lyricBlur,
-            valueText: '${(blur * 100).round()}%',
-            value: blur,
-            min: LyricBlurNotifier.minBlur,
-            max: LyricBlurNotifier.maxBlur,
-            divisions: 20,
-            onChanged: (value) =>
-                ref.read(lyricBlurProvider.notifier).setBlur(value),
-            hint: s.lyricBlurHint,
-          ),
-          _LyricSlider(
-            label: s.lyricFontScale,
-            valueText: '${(scale * 100).round()}%',
-            value: scale,
-            min: LyricScaleNotifier.minScale,
-            max: LyricScaleNotifier.maxScale,
-            divisions: 10,
-            onChanged: (value) =>
-                ref.read(lyricScaleProvider.notifier).setScale(value),
-          ),
-          _LyricSlider(
-            label: s.lyricAlign,
-            valueText: '${(align * 100).round()}%',
-            value: align,
-            min: LyricAlignNotifier.minAlign,
-            max: LyricAlignNotifier.maxAlign,
-            divisions: 20,
-              onChanged: (value) =>
-                  ref.read(lyricAlignProvider.notifier).setAlign(value),
-          ),
-          _LyricChoiceRow(
-            label: s.lyricTextAlign,
-            values: [
-              (0, s.lyricTextAlignLeft),
-              (1, s.lyricTextAlignCenter),
-              (2, s.lyricTextAlignRight),
-            ],
-            selected: textAlign,
-            onSelected: (value) =>
-                ref.read(lyricTextAlignProvider.notifier).setAlign(value),
-          ),
-          const SizedBox(height: 4),
-          _GroupTitle(s.lyricTiming),
-          _LyricSlider(
-            label: s.lyricOffset,
-            valueText: _offsetLabel(offset),
-            value: offset.toDouble(),
-            min: LyricOffsetNotifier.minOffsetMs.toDouble(),
-            max: LyricOffsetNotifier.maxOffsetMs.toDouble(),
-            divisions: 40,
-            onChanged: (value) =>
-                ref.read(lyricOffsetProvider.notifier).setOffset(value.round()),
-            hint: s.lyricOffsetHint,
-          ),
-          const SizedBox(height: 4),
-          _GroupTitle(s.lyricFont),
-          _FontTile(
-            fontName: font.displayName,
-            loading: font.loading || _pickingFont,
-            onPick: _pickFont,
-            onClear: font.isCustom
-                ? () => ref.read(lyricFontProvider.notifier).clear()
-                : null,
-          ),
-          const SizedBox(height: 4),
-          _GroupTitle(s.lyricExtras),
-          _LyricSwitch(
-            label: s.lyricTranslation,
-            value: translation,
-            onChanged: (value) =>
-                ref.read(lyricTranslationProvider.notifier).setEnabled(value),
-          ),
-          _LyricChoiceRow(
-            label: s.lyricEntrance,
-            values: [
-              (0, s.lyricEntranceSlide),
-              (1, s.lyricEntranceFade),
-              (2, s.lyricEntranceZoom),
-              (3, s.lyricEntranceBlur),
-            ],
-            selected: entrance.index,
-            onSelected: (value) =>
-                ref.read(lyricEntranceProvider.notifier).setAnimation(value),
-          ),
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () {
-                ref
-                    .read(lyricOffsetProvider.notifier)
-                    .setOffset(LyricOffsetNotifier.defaultOffsetMs);
-                ref.read(lyricScaleProvider.notifier).setScale(1);
-                ref.read(lyricAlignProvider.notifier).setAlign(0.38);
-                ref
-                    .read(lyricTextAlignProvider.notifier)
-                    .setAlign(LyricTextAlignNotifier.left);
-                ref
-                    .read(lyricBlurProvider.notifier)
-                    .setBlur(LyricBlurNotifier.defaultBlur);
-              },
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
+          children: [
+            LyricPreview(
+              scale: scale,
+              blur: blur,
+              showTranslation: translation,
+              entrance: entrance,
+              fontFamily: font.family,
+              textAlign: textAlign,
+            ),
+            KoyzeSectionHeader(
+              title: s.lyricDistortion,
+              padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+            ),
+            _LyricSectionCard(
+              children: [
+                _LyricSlider(
+                  label: s.lyricBlur,
+                  valueText: '${(blur * 100).round()}%',
+                  value: blur,
+                  min: LyricBlurNotifier.minBlur,
+                  max: LyricBlurNotifier.maxBlur,
+                  divisions: 20,
+                  onChanged: (value) =>
+                      ref.read(lyricBlurProvider.notifier).setBlur(value),
+                  hint: s.lyricBlurHint,
                 ),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                foregroundColor: AppColors.mutedText(context),
-              ),
-              child: Text(
-                s.resetToDefault,
-                style: const TextStyle(fontSize: 12.5),
+                _LyricSlider(
+                  label: s.lyricFontScale,
+                  valueText: '${(scale * 100).round()}%',
+                  value: scale,
+                  min: LyricScaleNotifier.minScale,
+                  max: LyricScaleNotifier.maxScale,
+                  divisions: 10,
+                  onChanged: (value) =>
+                      ref.read(lyricScaleProvider.notifier).setScale(value),
+                ),
+                _LyricSlider(
+                  label: s.lyricAlign,
+                  valueText: '${(align * 100).round()}%',
+                  value: align,
+                  min: LyricAlignNotifier.minAlign,
+                  max: LyricAlignNotifier.maxAlign,
+                  divisions: 20,
+                  onChanged: (value) =>
+                      ref.read(lyricAlignProvider.notifier).setAlign(value),
+                ),
+                _LyricChoiceRow(
+                  label: s.lyricTextAlign,
+                  values: [
+                    (0, s.lyricTextAlignLeft),
+                    (1, s.lyricTextAlignCenter),
+                    (2, s.lyricTextAlignRight),
+                  ],
+                  selected: textAlign,
+                  onSelected: (value) =>
+                      ref.read(lyricTextAlignProvider.notifier).setAlign(value),
+                ),
+              ],
+            ),
+            KoyzeSectionHeader(
+              title: s.lyricTiming,
+              padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+            ),
+            _LyricSectionCard(
+              children: [
+                _LyricSlider(
+                  label: s.lyricOffset,
+                  valueText: _offsetLabel(offset),
+                  value: offset.toDouble(),
+                  min: LyricOffsetNotifier.minOffsetMs.toDouble(),
+                  max: LyricOffsetNotifier.maxOffsetMs.toDouble(),
+                  divisions: 40,
+                  onChanged: (value) => ref
+                      .read(lyricOffsetProvider.notifier)
+                      .setOffset(value.round()),
+                  hint: s.lyricOffsetHint,
+                ),
+              ],
+            ),
+            KoyzeSectionHeader(
+              title: s.lyricFont,
+              padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+            ),
+            _FontTile(
+              fontName: font.displayName,
+              loading: font.loading || _pickingFont,
+              onPick: _pickFont,
+              onClear: font.isCustom
+                  ? () => ref.read(lyricFontProvider.notifier).clear()
+                  : null,
+            ),
+            KoyzeSectionHeader(
+              title: s.lyricExtras,
+              padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+            ),
+            _LyricSectionCard(
+              children: [
+                _LyricSwitch(
+                  label: s.lyricTranslation,
+                  value: translation,
+                  onChanged: (value) => ref
+                      .read(lyricTranslationProvider.notifier)
+                      .setEnabled(value),
+                ),
+                _LyricChoiceRow(
+                  label: s.lyricEntrance,
+                  values: [
+                    (0, s.lyricEntranceSlide),
+                    (1, s.lyricEntranceFade),
+                    (2, s.lyricEntranceZoom),
+                    (3, s.lyricEntranceBlur),
+                  ],
+                  selected: entrance.index,
+                  onSelected: (value) => ref
+                      .read(lyricEntranceProvider.notifier)
+                      .setAnimation(value),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  ref
+                      .read(lyricOffsetProvider.notifier)
+                      .setOffset(LyricOffsetNotifier.defaultOffsetMs);
+                  ref.read(lyricScaleProvider.notifier).setScale(1);
+                  ref.read(lyricAlignProvider.notifier).setAlign(0.38);
+                  ref
+                      .read(lyricTextAlignProvider.notifier)
+                      .setAlign(LyricTextAlignNotifier.left);
+                  ref
+                      .read(lyricBlurProvider.notifier)
+                      .setBlur(LyricBlurNotifier.defaultBlur);
+                },
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  minimumSize: const Size(0, 42),
+                  backgroundColor: AppColors.fill(context),
+                  foregroundColor: AppColors.secondaryText(context),
+                  side: BorderSide(color: AppColors.hairline(context)),
+                  shape: const StadiumBorder(),
+                ),
+                icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                label: Text(
+                  s.resetToDefault,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -269,23 +308,36 @@ class _LyricDisplayScreenState extends ConsumerState<LyricDisplayScreen> {
   }
 }
 
-class _GroupTitle extends StatelessWidget {
-  const _GroupTitle(this.text);
+class _LyricSectionCard extends StatelessWidget {
+  const _LyricSectionCard({required this.children});
 
-  final String text;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 18, 4, 6),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.2,
-          color: AppColors.mutedText(context),
-        ),
+    return GlassSurface(
+      style: AppGlassStyle.regular,
+      backdrop: false,
+      solidBehind: true,
+      borderRadius: BorderRadius.circular(AppSpace.cardRadius),
+      border: Border.fromBorderSide(AppGlass.hairline(context)),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                thickness: 0.6,
+                color: AppColors.hairline(context),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: children[i],
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -314,6 +366,7 @@ class _LyricSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -323,7 +376,7 @@ class _LyricSlider extends StatelessWidget {
               child: Text(
                 label,
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: AppColors.onScaffold(context),
                 ),
@@ -333,29 +386,40 @@ class _LyricSlider extends StatelessWidget {
               valueText,
               style: TextStyle(
                 fontSize: 12.5,
-                fontFeatures: const [FontFeature.tabularFigures()],
-                color: AppColors.secondaryText(context),
+                fontWeight: FontWeight.w600,
+                fontFeatures: AppText.tabular,
+                color: AppColors.accentTextOf(context),
               ),
             ),
           ],
         ),
-        Slider(
-          value: value.clamp(min, max).toDouble(),
-          min: min,
-          max: max,
-          divisions: divisions,
-          activeColor: AppColors.accentOf(context),
-          inactiveColor: AppColors.cardBorder(context),
-          onChanged: onChanged,
+        const SizedBox(height: 2),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 4,
+            activeTrackColor: accent,
+            inactiveTrackColor: AppColors.fill2(context),
+            thumbColor: accent,
+            overlayColor: accent.withValues(alpha: 0.14),
+            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+          ),
+          child: Slider(
+            value: value.clamp(min, max).toDouble(),
+            min: min,
+            max: max,
+            divisions: divisions,
+            onChanged: onChanged,
+          ),
         ),
         if (hint != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 2),
+            padding: const EdgeInsets.only(top: 2),
             child: Text(
               hint!,
               style: TextStyle(
                 fontSize: 11.5,
-                height: 1.35,
+                height: 1.4,
                 color: AppColors.mutedText(context),
               ),
             ),
@@ -384,7 +448,7 @@ class _LyricSwitch extends StatelessWidget {
       title: Text(
         label,
         style: TextStyle(
-          fontSize: 13.5,
+          fontSize: 14,
           fontWeight: FontWeight.w600,
           color: AppColors.onScaffold(context),
         ),
@@ -420,12 +484,12 @@ class _LyricChoiceRow extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             fontWeight: FontWeight.w600,
             color: AppColors.onScaffold(context),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         SegmentedButton<int>(
           showSelectedIcon: false,
           segments: [
@@ -434,17 +498,23 @@ class _LyricChoiceRow extends StatelessWidget {
           ],
           selected: {selected},
           onSelectionChanged: (next) {
-            if (next.isNotEmpty) onSelected(next.first);
+            if (next.isNotEmpty) {
+              HapticFeedback.selectionClick();
+              onSelected(next.first);
+            }
           },
           style: SegmentedButton.styleFrom(
+            minimumSize: const Size(0, 42),
             selectedBackgroundColor: AppColors.accentOf(
               context,
             ).withValues(alpha: 0.16),
-            selectedForegroundColor: AppColors.accentOf(context),
+            selectedForegroundColor: AppColors.accentTextOf(context),
             foregroundColor: AppColors.secondaryText(context),
-            side: BorderSide(color: AppColors.cardBorder(context)),
-            textStyle: const TextStyle(fontSize: 12.5),
-            visualDensity: VisualDensity.compact,
+            side: BorderSide(color: AppColors.hairline(context)),
+            textStyle: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],
@@ -470,6 +540,7 @@ class _FontTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = S.of(context);
     final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     return GlassSurface(
       style: AppGlassStyle.regular,
       // 这一行是列表里的普通一项，背后只有页面底色——没有别的内容会从它背后
@@ -477,35 +548,40 @@ class _FontTile extends StatelessWidget {
       // 虚化档开到 100% 也不会为它多付一次全宽采样。
       backdrop: false,
       solidBehind: true,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(AppSpace.cardRadius),
       border: Border.fromBorderSide(AppGlass.hairline(context)),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
         child: Row(
           children: [
-            SizedBox(
-              width: 34,
-              height: 34,
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: (fontName == null ? AppColors.mutedText(context) : accent)
+                    .withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
               child: Center(
                 child: loading
                     ? SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(
+                        child: AppLoadingIndicator(
                           strokeWidth: 2,
                           color: accent,
                         ),
                       )
                     : Icon(
                         Icons.font_download_outlined,
-                        size: 20,
+                        size: 19,
                         color: fontName == null
                             ? AppColors.secondaryText(context)
-                            : accent,
+                            : accentText,
                       ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -516,7 +592,7 @@ class _FontTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       fontWeight: FontWeight.w600,
                       color: AppColors.onScaffold(context),
                     ),
@@ -527,7 +603,7 @@ class _FontTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       color: AppColors.mutedText(context),
                     ),
                   ),
@@ -539,27 +615,29 @@ class _FontTile extends StatelessWidget {
                 key: const Key('lyric-font-reset'),
                 onPressed: loading ? null : onClear,
                 style: TextButton.styleFrom(
-                  foregroundColor: AppColors.mutedText(context),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  foregroundColor: AppColors.secondaryText(context),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(0, 40),
                 ),
                 child: Text(
                   s.lyricFontReset,
-                  style: const TextStyle(fontSize: 12),
+                  style: const TextStyle(fontSize: 12.5),
                 ),
               ),
             const SizedBox(width: 6),
             FilledButton.tonal(
               onPressed: loading ? null : onPick,
               style: FilledButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                minimumSize: const Size(0, 40),
+                shape: const StadiumBorder(),
               ),
               child: Text(
                 s.lyricFontPick,
-                style: const TextStyle(fontSize: 12.5),
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],

@@ -23,7 +23,9 @@ import '../../../core/theme/glass_config.dart';
 import '../../../core/theme/system_bars.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/artwork_image.dart';
+import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/favorite_button.dart';
+import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/page_navigation_bar.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../../core/widgets/play_pulse_button.dart';
@@ -346,27 +348,21 @@ class _PlayerProgress extends ConsumerWidget {
     }
 
     // 10Hz 进度更新只重绘进度条自身，避免波及整页（封面/阴影/遮罩）。
-    // 横屏五个控件的图标外缘在 16：左右各 8 的行距，再加图标自身 8。
-    final timeStyle = TextStyle(
+    // 粗进度条铺满整行宽度，时间胶囊紧贴下方左右两端，大幅提升手机拇指拖动手感。
+    final baseTimeStyle = TextStyle(
       color: AppColors.mutedText(context),
-      fontSize: 14,
+      fontSize: 12,
+      height: 1.2,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    Widget timeLabel(String text, {required bool leading}) {
-      if (pinTimesToEnds) return Text(text, style: timeStyle);
-      return SizedBox(
-        width: 58,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: leading ? Alignment.centerRight : Alignment.centerLeft,
-          child: Text(text, style: timeStyle),
-        ),
-      );
-    }
+    final activeTimeStyle = baseTimeStyle.copyWith(
+      color: AppColors.onScaffold(context),
+      fontWeight: FontWeight.w600,
+    );
 
     return RepaintBoundary(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(horizontalInset, 0, horizontalInset, 13),
+        padding: EdgeInsets.fromLTRB(horizontalInset, 0, horizontalInset, 6),
         child: ValueListenableBuilder<double>(
           valueListenable: seekPreview,
           builder: (context, preview, _) {
@@ -376,110 +372,120 @@ class _PlayerProgress extends ConsumerWidget {
             final ratio = hasDuration
                 ? (effectivePos.inMilliseconds / totalMs).clamp(0.0, 1.0)
                 : 0.0;
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+            return Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                timeLabel(_formatPlayerDuration(effectivePos), leading: true),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final width = constraints.maxWidth;
-                      // 轻点与拖动共用一条路径：按下即开始 scrub、抬起即提交。
-                      //
-                      // 这里必须用「按下就抢赢竞技场」的识别器。进度条嵌在
-                      // 播放器的横向 PageView 里，两边都是
-                      // HorizontalDragGestureRecognizer；用普通 GestureDetector
-                      // 时谁先判定胜利不确定，PageView 常在中途把后续事件抢
-                      // 走，拇指就变成走两下停一下、只能「一段一段」地拖。
-                      double ratioAt(Offset local) =>
-                          (local.dx / width).clamp(0.0, 1.0);
-                      final interactiveTrack = RawGestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        gestures: <Type, GestureRecognizerFactory>{
-                          _ScrubDragRecognizer:
-                              GestureRecognizerFactoryWithHandlers<
-                                _ScrubDragRecognizer
-                              >(
-                                () => _ScrubDragRecognizer(debugOwner: this),
-                                (recognizer) => recognizer
-                                  // 起点取按下那一帧：拇指一落下就落到指尖
-                                  // 下面，而不是等滑过 slop 才跳过去。
-                                  ..dragStartBehavior = DragStartBehavior.down
-                                  ..onStart = ((d) {
-                                    if (!hasDuration) return;
-                                    HapticFeedback.selectionClick();
-                                    onDragStart(ratioAt(d.localPosition));
-                                  })
-                                  ..onUpdate = ((d) {
-                                    if (!hasDuration) return;
-                                    onDragUpdate(ratioAt(d.localPosition));
-                                  })
-                                  ..onEnd = ((_) {
-                                    // 时长未知时没有可跳的目标，直接取消这次
-                                    // scrub（如果已经冻结了进度），别让 0ms
-                                    // 的 seek 把播放器打到开头。
-                                    if (!hasDuration) {
-                                      if (seeking) onSeekCancel();
-                                      return;
-                                    }
-                                    onSeekEnd(
-                                      Duration(milliseconds: totalMs.round()),
-                                    );
-                                  })
-                                  ..onCancel = onSeekCancel,
-                              ),
-                        },
-                        child: SizedBox(
-                          height: 45,
-                          child: Center(
-                            child: PlayerProgressBar(
-                              ratio: ratio,
-                              accentColor: AppColors.accentOf(context),
-                              trackColor: AppColors.onScaffold(context)
-                                  .withValues(
-                                    alpha: AppColors.isDark(context)
-                                        ? 0.18
-                                        : 0.14,
-                                  ),
-                              seeking: seeking,
-                              animationDuration: motionDuration(
-                                context,
-                                MotionDuration.micro,
-                              ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth;
+                    // 轻点与拖动共用一条路径：按下即开始 scrub、抬起即提交。
+                    //
+                    // 这里必须用「按下就抢赢竞技场」的识别器。进度条嵌在
+                    // 播放器的横向 PageView 里，两边都是
+                    // HorizontalDragGestureRecognizer；用普通 GestureDetector
+                    // 时谁先判定胜利不确定，PageView 常在中途把后续事件抢
+                    // 走，拇指就变成走两下停一下、只能「一段一段」地拖。
+                    double ratioAt(Offset local) =>
+                        width <= 0 ? 0.0 : (local.dx / width).clamp(0.0, 1.0);
+                    final interactiveTrack = RawGestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      gestures: <Type, GestureRecognizerFactory>{
+                        _ScrubDragRecognizer:
+                            GestureRecognizerFactoryWithHandlers<
+                              _ScrubDragRecognizer
+                            >(
+                              () => _ScrubDragRecognizer(debugOwner: this),
+                              (recognizer) => recognizer
+                                // 起点取按下那一帧：拇指一落下就落到指尖
+                                // 下面，而不是等滑过 slop 才跳过去。
+                                ..dragStartBehavior = DragStartBehavior.down
+                                ..onStart = ((d) {
+                                  if (!hasDuration) return;
+                                  HapticFeedback.selectionClick();
+                                  onDragStart(ratioAt(d.localPosition));
+                                })
+                                ..onUpdate = ((d) {
+                                  if (!hasDuration) return;
+                                  onDragUpdate(ratioAt(d.localPosition));
+                                })
+                                ..onEnd = ((_) {
+                                  // 时长未知时没有可跳的目标，直接取消这次
+                                  // scrub（如果已经冻结了进度），别让 0ms
+                                  // 的 seek 把播放器打到开头。
+                                  if (!hasDuration) {
+                                    if (seeking) onSeekCancel();
+                                    return;
+                                  }
+                                  onSeekEnd(
+                                    Duration(milliseconds: totalMs.round()),
+                                  );
+                                })
+                                ..onCancel = onSeekCancel,
+                            ),
+                      },
+                      child: SizedBox(
+                        height: 44,
+                        child: Center(
+                          child: PlayerProgressBar(
+                            ratio: ratio,
+                            accentColor: AppColors.accentOf(context),
+                            trackColor: AppColors.onScaffold(context)
+                                .withValues(
+                                  alpha: AppColors.isDark(context)
+                                      ? 0.18
+                                      : 0.14,
+                                ),
+                            seeking: seeking,
+                            animationDuration: motionDuration(
+                              context,
+                              MotionDuration.micro,
                             ),
                           ),
                         ),
-                      );
-                      return Semantics(
-                        label: S.of(context).playbackProgress,
-                        slider: true,
-                        enabled: duration > Duration.zero,
-                        value:
-                            '${_formatPlayerDuration(effectivePos)} / ${_formatPlayerDuration(duration)}',
-                        increasedValue: _formatPlayerDuration(
-                          adjusted(effectivePos, 10),
-                        ),
-                        decreasedValue: _formatPlayerDuration(
-                          adjusted(effectivePos, -10),
-                        ),
-                        onIncrease: duration > Duration.zero
-                            ? () => ref.read(seekProvider)(
-                                adjusted(effectivePos, 10),
-                              )
-                            : null,
-                        onDecrease: duration > Duration.zero
-                            ? () => ref.read(seekProvider)(
-                                adjusted(effectivePos, -10),
-                              )
-                            : null,
-                        child: ExcludeSemantics(child: interactiveTrack),
-                      );
-                    },
+                      ),
+                    );
+                    return Semantics(
+                      label: S.of(context).playbackProgress,
+                      slider: true,
+                      enabled: duration > Duration.zero,
+                      value:
+                          '${_formatPlayerDuration(effectivePos)} / ${_formatPlayerDuration(duration)}',
+                      increasedValue: _formatPlayerDuration(
+                        adjusted(effectivePos, 10),
+                      ),
+                      decreasedValue: _formatPlayerDuration(
+                        adjusted(effectivePos, -10),
+                      ),
+                      onIncrease: duration > Duration.zero
+                          ? () => ref.read(seekProvider)(
+                              adjusted(effectivePos, 10),
+                            )
+                          : null,
+                      onDecrease: duration > Duration.zero
+                          ? () => ref.read(seekProvider)(
+                              adjusted(effectivePos, -10),
+                            )
+                          : null,
+                      child: ExcludeSemantics(child: interactiveTrack),
+                    );
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        _formatPlayerDuration(effectivePos),
+                        style: seeking ? activeTimeStyle : baseTimeStyle,
+                      ),
+                      Text(
+                        _formatPlayerDuration(duration),
+                        style: baseTimeStyle,
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                timeLabel(_formatPlayerDuration(duration), leading: false),
               ],
             );
           },
@@ -2034,22 +2040,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         : (resolving
               ? S.of(context).resolvingQuality
               : S.of(context).unknownQuality);
-    // 纯透明底，整体下移 10px；点击收起全屏播放器
+    // 内边距放进 Pressable 内部，扩大收起播放器的触控热区。
     return Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 4),
+      padding: const EdgeInsets.only(top: 6),
       child: Pressable(
         semanticLabel: S.of(context).collapsePlayer,
         scale: 0.94,
+        borderRadius: BorderRadius.circular(999),
         onTap: () => _dismissPlayer(),
-        child: Text(
-          '${S.of(context).platformText(platform)} · $qualityText',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: AppColors.mutedText(context),
-            fontSize: 12,
-            letterSpacing: 0.5,
-            height: 1.5,
-            fontFeatures: AppText.tabular,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Text(
+            '${S.of(context).platformText(platform)} · $qualityText',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppColors.mutedText(context),
+              fontSize: 12,
+              letterSpacing: 0.5,
+              height: 1.4,
+              fontFeatures: AppText.tabular,
+            ),
           ),
         ),
       ),
@@ -2206,9 +2216,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           final spectrumFits =
               !compact ||
               !constraints.maxHeight.isFinite ||
-              constraints.maxHeight >= 300;
+              constraints.maxHeight >= 350;
+          final tightCompact =
+              compact &&
+              constraints.maxHeight.isFinite &&
+              constraints.maxHeight < 340;
           // 矮屏把歌名行上留白、歌词下间距一起收紧，高屏舒展。
-          final infoTopPad = compact ? 8.0 : _densityLerp(14, 24, density);
+          final infoTopPad = tightCompact
+              ? 4.0
+              : compact
+              ? 8.0
+              : _densityLerp(14, 24, density);
           return Column(
             mainAxisAlignment: compact
                 ? MainAxisAlignment.center
@@ -2273,6 +2291,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   isPlaying,
                   playMode,
                   compact: compact,
+                  tightCompact: tightCompact,
                   density: density,
                 ),
               ),
@@ -2498,6 +2517,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             ),
           ),
           PlayerVolumeButton(horizontal: horizontalVolume),
+          const SizedBox(width: 4),
           Pressable(
             tooltip: S.of(context).download,
             semanticLabel: S.of(context).download,
@@ -2519,14 +2539,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               }
             },
             child: Padding(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(10),
               child: Icon(
-                Icons.download,
+                Icons.download_rounded,
                 color: AppColors.secondaryText(context),
                 size: 24,
               ),
             ),
           ),
+          const SizedBox(width: 2),
           FavoriteButton(
             key: ValueKey<String>('player-fav-${music.identityKey}'),
             song: music,
@@ -2777,12 +2798,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     bool isPlaying,
     PlayMode playMode, {
     bool compact = false,
+    bool tightCompact = false,
     double density = 1,
   }) {
+    final modeActive = playMode != PlayMode.sequential;
+    final modeColor = modeActive
+        ? AppColors.accentTextOf(context)
+        : AppColors.mutedText(context);
     return Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? 8 : 32,
-        vertical: compact ? 4 : _densityLerp(6, 16, density),
+        horizontal: compact ? 8 : 28,
+        vertical: tightCompact
+            ? 2
+            : compact
+            ? 4
+            : _densityLerp(6, 16, density),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2791,27 +2821,49 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             tooltip: S.of(context).playMode,
             scale: 0.9,
             onTap: () {
+              HapticFeedback.selectionClick();
               final nextMode = nextPlayMode(playMode);
               _applyPlayMode(playerService, nextMode);
             },
             child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: AnimatedSwitcher(
-                duration: motionDuration(
-                  context,
-                  const Duration(milliseconds: 300),
-                ),
-                switchInCurve: Curves.easeOutCubic,
-                transitionBuilder: (child, animation) => ScaleTransition(
-                  scale: Tween<double>(begin: 0.82, end: 1).animate(animation),
-                  child: FadeTransition(opacity: animation, child: child),
-                ),
-                child: Icon(
-                  playModeIcon(playMode),
-                  key: ValueKey(playMode),
-                  color: AppColors.mutedText(context),
-                  size: 22,
-                ),
+              padding: const EdgeInsets.all(11),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedSwitcher(
+                    duration: motionDuration(
+                      context,
+                      const Duration(milliseconds: 300),
+                    ),
+                    switchInCurve: Curves.easeOutCubic,
+                    transitionBuilder: (child, animation) => ScaleTransition(
+                      scale: Tween<double>(
+                        begin: 0.82,
+                        end: 1,
+                      ).animate(animation),
+                      child: FadeTransition(opacity: animation, child: child),
+                    ),
+                    child: Icon(
+                      playModeIcon(playMode),
+                      key: ValueKey(playMode),
+                      color: modeColor,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  AnimatedOpacity(
+                    opacity: modeActive ? 1.0 : 0.0,
+                    duration: motionDuration(context, MotionDuration.micro),
+                    child: Container(
+                      width: 4,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: modeColor,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -2823,7 +2875,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               child: Icon(
                 Icons.skip_previous_rounded,
                 color: AppColors.onScaffold(context),
-                size: 34,
+                size: tightCompact ? 30 : 34,
               ),
             ),
           ),
@@ -2831,8 +2883,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             key: _controlsPlayKey,
             isPlaying: isPlaying,
             onPressed: playerService.togglePlay,
-            size: 64,
-            iconSize: 34,
+            size: tightCompact ? 54 : 64,
+            iconSize: tightCompact ? 30 : 34,
           ),
           Pressable(
             semanticLabel: S.of(context).next,
@@ -2842,16 +2894,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               child: Icon(
                 Icons.skip_next_rounded,
                 color: AppColors.onScaffold(context),
-                size: 34,
+                size: tightCompact ? 30 : 34,
               ),
             ),
           ),
           Pressable(
             tooltip: S.of(context).queue,
             scale: 0.9,
-            onTap: () => _showPlaylist(context),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              _showPlaylist(context);
+            },
             child: Padding(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(11),
               child: Icon(
                 Icons.queue_music_rounded,
                 color: AppColors.mutedText(context),
@@ -3532,61 +3587,90 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
                 padding: EdgeInsets.only(
                   bottom: range.pageCount > 1
                       ? PageNavigationBar.listBottomPadding
-                      : 0,
+                      : MediaQuery.paddingOf(context).bottom + 12,
                 ),
                 itemBuilder: (context, index) {
                   final item = queueItems[index];
                   final globalIndex = pageStart + index;
                   final isPlaying = globalIndex == currentIndex;
-                  return ListTile(
-                    dense: true,
-                    minTileHeight: _queueTileHeight,
-                    leading: isPlaying
-                        ? Icon(
-                            Icons.play_arrow,
-                            color: AppColors.accentOf(context),
+                  final isDark = AppColors.isDark(context);
+                  final accentText = AppColors.accentTextOf(context);
+                  return Container(
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 1,
+                    ),
+                    decoration: isPlaying
+                        ? BoxDecoration(
+                            color: AppColors.accentOf(
+                              context,
+                            ).withValues(alpha: isDark ? 0.14 : 0.09),
+                            borderRadius: BorderRadius.circular(12),
                           )
-                        : Text(
-                            '${globalIndex + 1}',
-                            style: TextStyle(
-                              color: AppColors.mutedText(context),
-                              fontSize: 14,
-                            ),
-                          ),
-                    title: Text(
-                      item.name,
-                      style: TextStyle(
-                        color: isPlaying
-                            ? AppColors.accentOf(context)
-                            : AppColors.onScaffold(context),
-                        fontSize: 14,
-                        fontWeight: isPlaying
-                            ? FontWeight.w600
-                            : FontWeight.normal,
+                        : null,
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      item.singer,
-                      style: TextStyle(
-                        color: AppColors.mutedText(context),
-                        fontSize: 12,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      minTileHeight: _queueTileHeight - 2,
+                      leading: SizedBox(
+                        width: 28,
+                        child: Center(
+                          child: isPlaying
+                              ? Icon(
+                                  Icons.play_arrow_rounded,
+                                  color: accentText,
+                                  size: 20,
+                                )
+                              : Text(
+                                  '${globalIndex + 1}',
+                                  style: TextStyle(
+                                    color: AppColors.mutedText(context),
+                                    fontSize: 13,
+                                    fontFeatures: AppText.tabular,
+                                  ),
+                                ),
+                        ),
+                      ),
+                      title: Text(
+                        item.name,
+                        style: TextStyle(
+                          color: isPlaying
+                              ? accentText
+                              : AppColors.onScaffold(context),
+                          fontSize: 14,
+                          fontWeight: isPlaying
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        item.singer,
+                        style: TextStyle(
+                          color: AppColors.mutedText(context),
+                          fontSize: 12,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: FavoriteButton(
+                        song: item,
+                        isFavorite: isFavoriteMusic(item, favoriteSongs),
+                      ),
+                      onLongPress: _startEditing,
+                      onTap: loading
+                          ? null
+                          : () async {
+                              await _playAt(globalIndex);
+                              if (context.mounted) Navigator.pop(context);
+                            },
                     ),
-                    trailing: FavoriteButton(
-                      song: item,
-                      isFavorite: isFavoriteMusic(item, favoriteSongs),
-                    ),
-                    onLongPress: _startEditing,
-                    onTap: loading
-                        ? null
-                        : () async {
-                            await _playAt(globalIndex);
-                            if (context.mounted) Navigator.pop(context);
-                          },
                   );
                 },
               ),
@@ -3707,12 +3791,24 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
     return _buildShortQueue(context, currentIndex);
   }
 
-  /// 列表态标题：和其它选项面板同一套 [KoyzeSheetTitle]，心动模式贴着标题。
+  /// 列表态标题：和其它选项面板同一套 [KoyzeSheetTitle]，心动模式贴着标题，
+  /// 右侧补充显式编辑入口（不再只靠隐式长按触发）。
   Widget _buildQueueHeader(BuildContext context, int count) {
     final s = S.of(context);
     return KoyzeSheetTitle(
       title: s.queueTitle(count),
       titleAction: _heartModeButton(context),
+      action: count > 0
+          ? FxIconButton(
+              tooltip: s.queueEditTitle,
+              onPressed: _startEditing,
+              icon: Icon(
+                Icons.edit_rounded,
+                size: 19,
+                color: AppColors.secondaryText(context),
+              ),
+            )
+          : null,
       onClose: () => Navigator.pop(context),
       closeTooltip: s.close,
     );
@@ -3725,11 +3821,14 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
       action: TextButton(
         onPressed: _finishEditing,
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.accentOf(context),
-          minimumSize: Size.zero,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          foregroundColor: AppColors.accentTextOf(context),
+          minimumSize: const Size(0, 36),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          shape: const StadiumBorder(),
+          backgroundColor: AppColors.accentOf(context).withValues(
+            alpha: AppColors.isDark(context) ? 0.16 : 0.11,
+          ),
+          textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
         ),
         child: Text(s.editDone),
       ),
@@ -3741,6 +3840,8 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
   Widget _buildEditMode(BuildContext context) {
     final s = S.of(context);
     final muted = AppColors.mutedText(context);
+    final accentText = AppColors.accentTextOf(context);
+    final bottomPad = MediaQuery.paddingOf(context).bottom + 12;
     return SafeArea(
       bottom: false,
       child: Column(
@@ -3748,18 +3849,17 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
           _buildEditHeader(context),
           if (_editItems.isEmpty)
             Expanded(
-              child: Center(
-                child: Text(
-                  s.queueEmpty,
-                  style: TextStyle(color: muted, fontSize: 14),
-                ),
+              child: EmptyWidget(
+                icon: Icons.queue_music_rounded,
+                message: s.queueEmpty,
               ),
             )
           else
             Expanded(
               child: ReorderableListView.builder(
+                scrollController: _queueScrollController,
                 buildDefaultDragHandles: false,
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: EdgeInsets.only(bottom: bottomPad),
                 itemCount: _editItems.length,
                 onReorderItem: _moveEditItem,
                 itemBuilder: (context, index) {
@@ -3768,25 +3868,32 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
                   return ListTile(
                     key: ObjectKey(item),
                     dense: true,
+                    contentPadding: const EdgeInsets.only(left: 6, right: 10),
                     minTileHeight: _queueTileHeight,
                     leading: ReorderableDragStartListener(
                       index: index,
-                      child: Icon(
-                        Icons.drag_handle_rounded,
-                        color: muted,
-                        size: 20,
+                      child: SizedBox(
+                        width: 44,
+                        height: 48,
+                        child: Center(
+                          child: Icon(
+                            Icons.drag_handle_rounded,
+                            color: muted,
+                            size: 22,
+                          ),
+                        ),
                       ),
                     ),
                     title: Text(
                       item.title,
                       style: TextStyle(
                         color: isPlaying
-                            ? AppColors.accentOf(context)
+                            ? accentText
                             : AppColors.onScaffold(context),
                         fontSize: 14,
                         fontWeight: isPlaying
                             ? FontWeight.w600
-                            : FontWeight.normal,
+                            : FontWeight.w500,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -3797,22 +3904,33 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    trailing: PopupMenuButton<String>(
-                      icon: Icon(
-                        Icons.more_horiz_rounded,
-                        color: muted,
-                        size: 20,
-                      ),
-                      onSelected: (value) {
-                        if (value == 'next') _playNextFromEdit(index);
-                        if (value == 'remove') _removeEditItem(index);
-                      },
-                      itemBuilder: (context) => [
-                        PopupMenuItem(value: 'next', child: Text(s.playNext)),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FxIconButton(
+                          tooltip: s.playNext,
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            _playNextFromEdit(index);
+                          },
+                          icon: Icon(
+                            Icons.playlist_play_rounded,
+                            color: muted,
+                            size: 22,
+                          ),
+                        ),
                         if (!isPlaying)
-                          PopupMenuItem(
-                            value: 'remove',
-                            child: Text(s.removeFromQueue),
+                          FxIconButton(
+                            tooltip: s.removeFromQueue,
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              _removeEditItem(index);
+                            },
+                            icon: Icon(
+                              Icons.remove_circle_outline_rounded,
+                              color: AppColors.error.withValues(alpha: 0.85),
+                              size: 20,
+                            ),
                           ),
                       ],
                     ),
@@ -3826,24 +3944,28 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
   }
 
   Widget _heartModeButton(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     return Tooltip(
       message: S.of(context).heartMode,
       child: TextButton.icon(
         onPressed: _heartModeBusy ? null : _startHeartMode,
         icon: _heartModeBusy
-            ? const SizedBox(
-                width: 16,
-                height: 16,
-                child: AppLoadingIndicator(strokeWidth: 2),
+            ? SizedBox(
+                width: 15,
+                height: 15,
+                child: AppLoadingIndicator(strokeWidth: 2, color: accentText),
               )
-            : const Icon(Icons.favorite_border, size: 18),
+            : Icon(Icons.favorite_border_rounded, size: 16, color: accentText),
         label: Text(S.of(context).heartMode),
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.accentOf(context),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          minimumSize: Size.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          textStyle: const TextStyle(fontSize: 12.5),
+          foregroundColor: accentText,
+          backgroundColor: accent.withValues(alpha: isDark ? 0.16 : 0.11),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          minimumSize: const Size(0, 34),
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
         ),
       ),
     );
@@ -3856,7 +3978,6 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
   Future<void> _startHeartMode() async {
     final music = ref.read(currentMusicProvider);
     if (music == null) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
     final s = S.of(context);
     final player = ref.read(playerServiceProvider);
     final existing = {
@@ -3870,12 +3991,13 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
           .buildRadio(music, exclude: existing);
       if (!mounted) return;
       if (songs.isEmpty) {
-        messenger?.showSnackBar(SnackBar(content: Text(s.heartModeEmpty)));
+        showAppNotification(s.heartModeEmpty);
         return;
       }
       await player.enqueueSongs(songs);
-      messenger?.showSnackBar(
-        SnackBar(content: Text(s.heartModeAdded(songs.length))),
+      showAppNotification(
+        s.heartModeAdded(songs.length),
+        type: AppNotificationType.success,
       );
     } finally {
       if (mounted) setState(() => _heartModeBusy = false);
@@ -3902,16 +4024,15 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
         children: [
           _buildQueueHeader(context, items.length),
           if (items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(32),
-              child: Text(
-                fallbackReason == null
+            Expanded(
+              child: EmptyWidget(
+                icon: fallbackReason == null
+                    ? Icons.queue_music_rounded
+                    : Icons.error_outline_rounded,
+                iconColor: fallbackReason == null ? null : AppColors.error,
+                message: fallbackReason == null
                     ? S.of(context).queueEmpty
                     : S.of(context).queueLoadFailed,
-                style: TextStyle(
-                  color: AppColors.mutedText(context),
-                  fontSize: 14,
-                ),
               ),
             )
           else
@@ -3927,62 +4048,94 @@ class _PlaybackQueueSheetState extends ConsumerState<_PlaybackQueueSheet> {
                         padding: EdgeInsets.only(
                           bottom: range.pageCount > 1
                               ? PageNavigationBar.listBottomPadding
-                              : 0,
+                              : MediaQuery.paddingOf(context).bottom + 12,
                         ),
                         itemBuilder: (context, index) {
                           final item = queue[index];
                           final queueIndex = range.start + index;
                           final isPlaying = queueIndex == currentIndex;
+                          final isDark = AppColors.isDark(context);
+                          final accentText = AppColors.accentTextOf(context);
                           final song = MusicItem.fromJson(
                             item.extras ?? const {},
                           );
-                          return ListTile(
-                            dense: true,
-                            minTileHeight: _queueTileHeight,
-                            leading: isPlaying
-                                ? Icon(
-                                    Icons.play_arrow,
-                                    color: AppColors.accentOf(context),
+                          return Container(
+                            margin: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 1,
+                            ),
+                            decoration: isPlaying
+                                ? BoxDecoration(
+                                    color: AppColors.accentOf(
+                                      context,
+                                    ).withValues(alpha: isDark ? 0.14 : 0.09),
+                                    borderRadius: BorderRadius.circular(12),
                                   )
-                                : Text(
-                                    '${queueIndex + 1}',
-                                    style: TextStyle(
-                                      color: AppColors.mutedText(context),
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                            title: Text(
-                              item.title,
-                              style: TextStyle(
-                                color: isPlaying
-                                    ? AppColors.accentOf(context)
-                                    : AppColors.onScaffold(context),
-                                fontSize: 14,
-                                fontWeight: isPlaying
-                                    ? FontWeight.w600
-                                    : FontWeight.normal,
+                                : null,
+                            child: ListTile(
+                              dense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              item.artist ?? '',
-                              style: TextStyle(
-                                color: AppColors.mutedText(context),
-                                fontSize: 12,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              minTileHeight: _queueTileHeight - 2,
+                              leading: SizedBox(
+                                width: 28,
+                                child: Center(
+                                  child: isPlaying
+                                      ? Icon(
+                                          Icons.play_arrow_rounded,
+                                          color: accentText,
+                                          size: 20,
+                                        )
+                                      : Text(
+                                          '${queueIndex + 1}',
+                                          style: TextStyle(
+                                            color: AppColors.mutedText(context),
+                                            fontSize: 13,
+                                            fontFeatures: AppText.tabular,
+                                          ),
+                                        ),
+                                ),
+                              ),
+                              title: Text(
+                                item.title,
+                                style: TextStyle(
+                                  color: isPlaying
+                                      ? accentText
+                                      : AppColors.onScaffold(context),
+                                  fontSize: 14,
+                                  fontWeight: isPlaying
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                item.artist ?? '',
+                                style: TextStyle(
+                                  color: AppColors.mutedText(context),
+                                  fontSize: 12,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: FavoriteButton(
+                                song: song,
+                                isFavorite: isFavoriteMusic(
+                                  song,
+                                  favoriteSongs,
+                                ),
+                              ),
+                              onLongPress: _startEditing,
+                              onTap: () async {
+                                await _playAt(queueIndex);
+                                if (context.mounted) Navigator.pop(context);
+                              },
                             ),
-                            trailing: FavoriteButton(
-                              song: song,
-                              isFavorite: isFavoriteMusic(song, favoriteSongs),
-                            ),
-                            onLongPress: _startEditing,
-                            onTap: () async {
-                              await _playAt(queueIndex);
-                              if (context.mounted) Navigator.pop(context);
-                            },
                           );
                         },
                       ),

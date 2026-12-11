@@ -11,9 +11,13 @@ import '../../../core/platform/save_file_target.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_notification.dart';
+import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
+import '../../../core/widgets/koyze_menu.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/auto_text_input.dart';
+import '../../../core/widgets/root_shell_layout.dart';
+import '../../settings/presentation/settings_section_card.dart';
 import '../domain/custom_source.dart';
 import '../domain/custom_source_export.dart';
 import '../domain/custom_source_service.dart';
@@ -49,69 +53,105 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
         centerTitle: false,
         actions: [
           FxIconButton(
-            icon: Icon(Icons.file_open, color: AppColors.onScaffold(context)),
-            tooltip: S.of(context).importLocalScript,
-            onPressed: () => _pickAndImportFile(context, ref),
-          ),
-          FxIconButton(
             icon: Icon(
-              Icons.cloud_download,
+              Icons.cloud_download_rounded,
               color: AppColors.onScaffold(context),
             ),
             tooltip: S.of(context).importFromLink,
             onPressed: () => _showUrlImportDialog(context, ref),
           ),
-          FxIconButton(
-            icon: Icon(Icons.add, color: AppColors.onScaffold(context)),
-            tooltip: S.of(context).addManually,
-            onPressed: () => _showAddDialog(context, ref),
-          ),
-          FxIconButton(
-            icon: Icon(Icons.link, color: AppColors.onScaffold(context)),
-            tooltip: S.of(context).pasteScript,
-            onPressed: () => _showImportDialog(context, ref),
+          KoyzePopupMenuButton<String>(
+            tooltip: S.of(context).addCustomSource,
+            icon: Icon(
+              Icons.add_rounded,
+              color: AppColors.onScaffold(context),
+            ),
+            color: AppColors.card(context),
+            onSelected: (value) {
+              if (value == 'file') _pickAndImportFile(context, ref);
+              if (value == 'paste') _showImportDialog(context, ref);
+              if (value == 'manual') _showAddDialog(context, ref);
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'file',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.file_open_rounded,
+                      size: 18,
+                      color: AppColors.secondaryText(context),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      S.of(context).importLocalScript,
+                      style: TextStyle(color: AppColors.onScaffold(context)),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'paste',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.content_paste_rounded,
+                      size: 18,
+                      color: AppColors.secondaryText(context),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      S.of(context).pasteScript,
+                      style: TextStyle(color: AppColors.onScaffold(context)),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'manual',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.edit_note_rounded,
+                      size: 18,
+                      color: AppColors.secondaryText(context),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      S.of(context).addManually,
+                      style: TextStyle(color: AppColors.onScaffold(context)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
       extendBodyBehindAppBar: true,
       body: sources.isEmpty
-          ? Center(
-              child: KoyzeAppBarBody(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.code,
-                      size: 64,
-                      color: AppColors.mutedText(context),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      S.of(context).noCustomSources,
-                      style: TextStyle(
-                        color: AppColors.mutedText(context),
-                        fontSize: 16,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      S.of(context).addCustomSourceHint,
-                      style: TextStyle(
-                        color: AppColors.mutedText(context),
-                        fontSize: 14,
-                      ),
-                    ),
-                  ],
-                ),
+          ? KoyzeAppBarBody(
+              child: EmptyWidget(
+                icon: Icons.code_rounded,
+                message: S.of(context).noCustomSources,
+                subtitle: S.of(context).addCustomSourceHint,
+                actionText: S.of(context).importFromLink,
+                onAction: () => _showUrlImportDialog(context, ref),
               ),
             )
-          : ListView.builder(
-              padding: koyzeAppBarContentPadding(context),
-              itemCount: sources.length,
-              itemBuilder: (context, index) {
-                final source = sources[index];
-                return _buildSourceItem(context, ref, source);
-              },
+          : ShellContentFrame(
+              child: ListView.builder(
+                padding: koyzeAppBarContentPadding(
+                  context,
+                  extra: 8,
+                  bottom: 24 + MediaQuery.paddingOf(context).bottom,
+                ),
+                itemCount: sources.length,
+                itemBuilder: (context, index) {
+                  final source = sources[index];
+                  return _buildSourceItem(context, ref, source);
+                },
+              ),
             ),
     );
   }
@@ -121,44 +161,60 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
     WidgetRef ref,
     CustomSource source,
   ) {
+    final metaParts = <String>[
+      if (source.version.isNotEmpty) 'v${source.version}',
+      if (source.author.trim().isNotEmpty) source.author.trim(),
+    ];
+    final accentText = AppColors.accentTextOf(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: GlassSurface(
         style: AppGlassStyle.regular,
         solidBehind: true,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppSpace.cardRadius),
         border: Border.fromBorderSide(
-          AppGlass.hairline(context, emphasized: false),
+          AppGlass.hairline(context, emphasized: source.isEnabled),
         ),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
+                SettingsRowIconBadge(
+                  icon: Icons.extension_rounded,
+                  tone: source.isEnabled
+                      ? AppColors.accentOf(context)
+                      : AppColors.mutedText(context),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         source.name,
-                        style: TextStyle(
-                          color: AppColors.onScaffold(context),
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.cardTitle(AppColors.onScaffold(context)),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'v${source.version} · ${source.author}',
-                        style: TextStyle(
-                          color: AppColors.mutedText(context),
-                          fontSize: 12,
+                      if (metaParts.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          metaParts.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.mutedText(context),
+                            fontSize: 12,
+                            fontFeatures: AppText.tabular,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 if (_initializingSources.contains(source.id))
                   const SizedBox(
                     width: 59,
@@ -201,12 +257,13 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
               ],
             ),
             if (source.description.isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Text(
                 source.description,
                 style: TextStyle(
                   color: AppColors.secondaryText(context),
-                  fontSize: 14,
+                  fontSize: 13.5,
+                  height: 1.4,
                 ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -214,50 +271,79 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
             ],
             const SizedBox(height: 12),
             SourceCheckStrip(source: source),
+            const SizedBox(height: 10),
+            Divider(
+              height: 1,
+              thickness: 0.6,
+              color: AppColors.hairline(context),
+            ),
             const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                // 只有链接导入的源才记着原链接，也只有它能「更新」。
-                if (source.sourceUrl != null && source.sourceUrl!.isNotEmpty)
-                  TextButton.icon(
-                    icon: _updatingSources.contains(source.id)
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: AppLoadingIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.system_update_alt, size: 16),
-                    label: Text(S.of(context).update),
-                    onPressed: _updatingSources.contains(source.id)
-                        ? null
-                        : () => _updateFromLink(context, ref, source),
-                  ),
-                TextButton.icon(
-                  icon: const Icon(Icons.edit, size: 16),
-                  label: Text(S.of(context).edit),
-                  onPressed: () => _showEditDialog(context, ref, source),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.share, size: 16),
-                  label: Text(S.of(context).export),
-                  onPressed: () => _exportSource(context, source),
-                ),
-                TextButton.icon(
-                  icon: Icon(
-                    Icons.delete,
-                    size: 16,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                  label: Text(
-                    S.of(context).delete,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+            Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  // 只有链接导入的源才记着原链接，也只有它能「更新」。
+                  if (source.sourceUrl != null && source.sourceUrl!.isNotEmpty)
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: accentText,
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      icon: _updatingSources.contains(source.id)
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: AppLoadingIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.system_update_alt_rounded, size: 16),
+                      label: Text(S.of(context).update),
+                      onPressed: _updatingSources.contains(source.id)
+                          ? null
+                          : () => _updateFromLink(context, ref, source),
                     ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.secondaryText(context),
+                      minimumSize: const Size(0, 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: Text(S.of(context).edit),
+                    onPressed: () => _showEditDialog(context, ref, source),
                   ),
-                  onPressed: () => _showDeleteDialog(context, ref, source),
-                ),
-              ],
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.secondaryText(context),
+                      minimumSize: const Size(0, 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    icon: const Icon(Icons.ios_share_rounded, size: 16),
+                    label: Text(S.of(context).export),
+                    onPressed: () => _exportSource(context, source),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.error,
+                      minimumSize: const Size(0, 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 16,
+                      color: AppColors.error,
+                    ),
+                    label: Text(
+                      S.of(context).delete,
+                      style: const TextStyle(color: AppColors.error),
+                    ),
+                    onPressed: () => _showDeleteDialog(context, ref, source),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

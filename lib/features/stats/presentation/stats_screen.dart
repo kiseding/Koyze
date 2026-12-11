@@ -2,11 +2,14 @@ import 'dart:async';
 import 'package:koyze/l10n/app_strings.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/animations/micro_animations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/empty_widget.dart';
+import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/origo_chrome.dart';
@@ -67,10 +70,12 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         showGlassBackground: false,
         actions: [
           if (store.entries.isNotEmpty)
-            IconButton(
+            FxIconButton(
               tooltip: S.of(context).statsPosterGenerate,
-              icon: const Icon(Icons.image_outlined),
-              color: AppColors.secondaryText(context),
+              icon: Icon(
+                Icons.image_outlined,
+                color: AppColors.secondaryText(context),
+              ),
               onPressed: () => showListeningReportSheet(
                 context,
                 buildListeningReportData(store, _range),
@@ -95,13 +100,13 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                       ),
                       children: [
                         _buildRangeSelector(),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
                         _buildSummaryCards(summary),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         _buildHeatmap(heatmap),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         _buildHourChart(hourlySeconds, favoriteHour),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         _buildTopSection(
                           context,
                           topSongs,
@@ -130,23 +135,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   }
 
   Widget _buildEmpty(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.bar_chart, size: 56, color: AppColors.mutedText(context)),
-          const SizedBox(height: 12),
-          Text(
-            S.of(context).listeningStatsEmpty,
-            style: TextStyle(color: AppColors.mutedText(context), fontSize: 14),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            S.of(context).listeningStatsEmptyHint,
-            style: TextStyle(color: AppColors.mutedText(context), fontSize: 12),
-          ),
-        ],
-      ),
+    return EmptyWidget(
+      icon: Icons.bar_chart,
+      message: S.of(context).listeningStatsEmpty,
+      subtitle: S.of(context).listeningStatsEmptyHint,
     );
   }
 
@@ -159,7 +151,11 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             child: KoyzeChoicePill(
               label: range.label,
               selected: _range == range,
-              onPressed: () => setState(() => _range = range),
+              onPressed: () {
+                if (_range == range) return;
+                HapticFeedback.selectionClick();
+                setState(() => _range = range);
+              },
               dense: true,
               centerLabel: true,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -175,6 +171,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     summary,
   ) {
     final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     return Column(
       children: [
         GlassSurface(
@@ -184,17 +181,21 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           border: Border.fromBorderSide(
             AppGlass.hairline(context, emphasized: false),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
           child: Row(
             children: [
               Container(
-                width: 40,
-                height: 40,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(Icons.headphones_rounded, color: accent, size: 20),
+                child: Icon(
+                  Icons.headphones_rounded,
+                  color: accentText,
+                  size: 21,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -205,6 +206,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                       S.of(context).listenTime,
                       style: TextStyle(
                         fontSize: 12,
+                        fontWeight: FontWeight.w500,
                         color: AppColors.secondaryText(context),
                       ),
                     ),
@@ -212,10 +214,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                     Text(
                       _fmtDuration(summary.totalSec),
                       style: TextStyle(
-                        fontSize: 22,
+                        fontSize: 26,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: -0.4,
-                        height: 1.15,
+                        letterSpacing: -0.5,
+                        height: 1.1,
                         color: AppColors.onScaffold(context),
                         fontFeatures: AppText.tabular,
                       ),
@@ -254,8 +256,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
 
   Widget _summaryCard(String label, String value, [int? countValue]) {
     final valueStyle = TextStyle(
-      fontSize: 18,
-      fontWeight: FontWeight.w700,
+      fontSize: 19,
+      fontWeight: FontWeight.w800,
       color: AppColors.onScaffold(context),
       height: 1.15,
       fontFeatures: AppText.tabular,
@@ -268,7 +270,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         border: Border.fromBorderSide(
           AppGlass.hairline(context, emphasized: false),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
         child: Column(
           children: [
             countValue != null
@@ -333,17 +335,38 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            S.of(context).dailyPlays,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: AppColors.onScaffold(context),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  S.of(context).dailyPlays,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.onScaffold(context),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  S.of(context).dailyPeak(days.length, maxCount),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.mutedText(context),
+                    fontFeatures: AppText.tabular,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 56,
+            height: 50,
             child: LayoutBuilder(
               builder: (context, constraints) {
                 // 全范围（all）的热力图最长 740 天；一排 Expanded 每格
@@ -375,14 +398,27 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               },
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            S.of(context).dailyPeak(days.length, maxCount),
-            style: TextStyle(
-              fontSize: 11.5,
-              color: AppColors.mutedText(context),
-              fontFeatures: AppText.tabular,
-            ),
+          const SizedBox(height: 5),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                _fmtAxisDate(days.first.$1, longRange: days.length > 180),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: AppColors.mutedText(context),
+                  fontFeatures: AppText.tabular,
+                ),
+              ),
+              Text(
+                _fmtAxisDate(days.last.$1, longRange: days.length > 180),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: AppColors.mutedText(context),
+                  fontFeatures: AppText.tabular,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -392,6 +428,11 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   Widget _buildHourChart(List<double> hours, int? favorite) {
     if (hours.every((value) => value <= 0)) return const SizedBox.shrink();
     final peak = hours.fold<double>(0, (a, b) => a > b ? a : b);
+    final axisStyle = TextStyle(
+      fontSize: 10.5,
+      color: AppColors.mutedText(context),
+      fontFeatures: AppText.tabular,
+    );
     return GlassSurface(
       style: AppGlassStyle.regular,
       solidBehind: true,
@@ -403,13 +444,36 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            S.of(context).statsPosterHourChart,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: AppColors.onScaffold(context),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  S.of(context).statsPosterHourChart,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.onScaffold(context),
+                  ),
+                ),
+              ),
+              if (favorite != null) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    S.of(context).statsPosterFavoriteHour(favorite),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.mutedText(context),
+                      fontFeatures: AppText.tabular,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 10),
           SizedBox(
@@ -427,10 +491,12 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                           color: hours[i] <= 0
                               ? AppColors.fill(context)
                               : AppColors.accentOf(context).withValues(
-                                  alpha: 0.45 + 0.55 * (hours[i] / peak),
+                                  alpha: i == favorite
+                                      ? 1.0
+                                      : 0.40 + 0.50 * (hours[i] / peak),
                                 ),
                           borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(2),
+                            top: Radius.circular(2.5),
                           ),
                         ),
                       ),
@@ -439,17 +505,17 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               ],
             ),
           ),
-          if (favorite != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              S.of(context).statsPosterFavoriteHour(favorite),
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AppColors.mutedText(context),
-                fontFeatures: AppText.tabular,
-              ),
-            ),
-          ],
+          const SizedBox(height: 5),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('00', style: axisStyle),
+              Text('06', style: axisStyle),
+              Text('12', style: axisStyle),
+              Text('18', style: axisStyle),
+              Text('24', style: axisStyle),
+            ],
+          ),
         ],
       ),
     );
@@ -471,6 +537,13 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       1 => S.of(context).statsPosterTopArtist,
       _ => S.of(context).albums,
     };
+    final maxPlays = items.isEmpty
+        ? 1
+        : items.first.playCount.clamp(1, 1 << 30);
+    final isDark = AppColors.isDark(context);
+    final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
+
     return GlassSurface(
       style: AppGlassStyle.regular,
       solidBehind: true,
@@ -482,102 +555,200 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Text(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final tabs = [
+                  (0, S.of(context).songs),
+                  (1, S.of(context).artists),
+                  (2, S.of(context).albums),
+                ];
+                final titleWidget = Text(
                   topTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: AppColors.onScaffold(context),
                   ),
-                ),
-                const Spacer(),
-                for (final (index, label) in [
-                  (0, S.of(context).songs),
-                  (1, S.of(context).artists),
-                  (2, S.of(context).albums),
-                ]) ...[
-                  if (index != 0) const SizedBox(width: 6),
-                  KoyzeChoicePill(
-                    label: label,
-                    selected: _tab == index,
-                    onPressed: () => setState(() => _tab = index),
-                    dense: true,
-                  ),
-                ],
-              ],
+                );
+                if (constraints.maxWidth < 380) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      titleWidget,
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          for (final (index, label) in tabs) ...[
+                            if (index != 0) const SizedBox(width: 8),
+                            Expanded(
+                              child: KoyzeChoicePill(
+                                label: label,
+                                selected: _tab == index,
+                                onPressed: () {
+                                  if (_tab == index) return;
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _tab = index);
+                                },
+                                dense: true,
+                                centerLabel: true,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 7,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: titleWidget),
+                    const SizedBox(width: 10),
+                    for (final (index, label) in tabs) ...[
+                      if (index != 0) const SizedBox(width: 6),
+                      KoyzeChoicePill(
+                        label: label,
+                        selected: _tab == index,
+                        onPressed: () {
+                          if (_tab == index) return;
+                          HapticFeedback.selectionClick();
+                          setState(() => _tab = index);
+                        },
+                        dense: true,
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
           if (items.isEmpty)
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
               child: Text(
                 S.of(context).noData,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 12.5,
                   color: AppColors.mutedText(context),
                 ),
               ),
             )
           else
-            for (final (index, item) in items.indexed)
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                dense: true,
-                leading: SizedBox(
-                  width: 24,
-                  child: Text(
-                    '${index + 1}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: index < 3
-                          ? AppColors.accentOf(context)
-                          : AppColors.mutedText(context),
-                      fontFeatures: AppText.tabular,
-                    ),
-                  ),
-                ),
-                title: Text(
-                  item.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.onScaffold(context),
-                  ),
-                ),
-                subtitle: Text(
-                  _tab == 0
-                      ? item.subtitle
-                      : S
-                            .of(context)
-                            .statSubtitle(item.subtitle, item.playCount),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: AppColors.mutedText(context),
-                  ),
-                ),
-                trailing: _tab == 0
-                    ? Text(
-                        S.of(context).statPlayCount(item.playCount),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.secondaryText(context),
-                          fontFeatures: AppText.tabular,
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Column(
+                children: [
+                  for (final (index, item) in items.indexed) ...[
+                    if (index > 0)
+                      Divider(
+                        height: 1,
+                        thickness: 0.6,
+                        indent: 48,
+                        endIndent: 14,
+                        color: AppColors.hairline(context),
+                      ),
+                    Stack(
+                      children: [
+                        Positioned.fill(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: (item.playCount / maxPlays)
+                                  .clamp(0.06, 1.0),
+                              heightFactor: 1.0,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: accent.withValues(
+                                    alpha: index < 3
+                                        ? (isDark ? 0.09 : 0.07)
+                                        : (isDark ? 0.045 : 0.035),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                      )
-                    : null,
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                          ),
+                          dense: true,
+                          leading: SizedBox(
+                            width: 26,
+                            child: Text(
+                              '${index + 1}',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: index < 3
+                                    ? accentText
+                                    : AppColors.mutedText(context),
+                                fontFeatures: AppText.tabular,
+                              ),
+                            ),
+                          ),
+                          title: Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.onScaffold(context),
+                            ),
+                          ),
+                          subtitle: Text(
+                            _tab == 0
+                                ? item.subtitle
+                                : S
+                                      .of(context)
+                                      .statSubtitle(
+                                        item.subtitle,
+                                        item.playCount,
+                                      ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.mutedText(context),
+                              fontFeatures: AppText.tabular,
+                            ),
+                          ),
+                          trailing: _tab == 0
+                              ? Text(
+                                  S.of(context).statPlayCount(item.playCount),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.secondaryText(context),
+                                    fontFeatures: AppText.tabular,
+                                  ),
+                                )
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
+            ),
         ],
       ),
     );
+  }
+
+  String _fmtAxisDate(DateTime date, {required bool longRange}) {
+    final mm = date.month.toString().padLeft(2, '0');
+    if (longRange) return '${date.year}-$mm';
+    final dd = date.day.toString().padLeft(2, '0');
+    return '$mm-$dd';
   }
 
   String _fmtDuration(double seconds) {
@@ -585,10 +756,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     if (totalMinutes < 60) return '${totalMinutes}m';
     final hours = totalMinutes ~/ 60;
     final minutes = totalMinutes % 60;
-    if (hours < 100 && minutes == 0) return '${hours}h';
-    if (hours < 100) return '${hours}h${minutes}m';
-    // 超长时长压缩显示，避免四卡片被撑成两行。
     if (minutes == 0) return '${hours}h';
-    return '${hours}h${minutes}m';
+    return '${hours}h ${minutes}m';
   }
 }

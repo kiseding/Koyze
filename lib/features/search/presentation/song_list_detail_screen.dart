@@ -4,9 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/adaptive_song_list.dart';
-import '../../../core/widgets/artwork_image.dart';
+import '../../../core/widgets/empty_widget.dart';
+import '../../../core/widgets/favorite_button.dart';
+import '../../../core/widgets/root_shell_layout.dart';
+import '../../../core/widgets/song_artwork.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
+import '../../playlist/presentation/playlist_provider.dart';
 import '../../search/presentation/search_provider.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
@@ -65,6 +69,10 @@ class _SongListDetailScreenState extends ConsumerState<SongListDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final favoriteSongs =
+        ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final accentText = AppColors.accentTextOf(context);
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Scaffold(
@@ -85,96 +93,72 @@ class _SongListDetailScreenState extends ConsumerState<SongListDetailScreen> {
                   );
                 },
                 icon: Icon(
-                  Icons.play_arrow,
-                  color: AppColors.accentOf(context),
+                  Icons.play_arrow_rounded,
+                  color: accentText,
                   size: 20,
                 ),
                 label: Text(
                   S.of(context).playAll,
                   style: TextStyle(
-                    color: AppColors.accentOf(context),
-                    fontSize: 13,
+                    color: accentText,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
           ],
         ),
-        body: _isLoading
-            ? Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: AppLoadingIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.accentOf(context),
+        body: ShellContentFrame(
+          child: _isLoading
+              ? SingleChildScrollView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: koyzeAppBarContentPadding(
+                    context,
+                    extra: 12,
+                    bottom: 16 + bottomInset,
                   ),
+                  child: const KoyzeSongListSkeleton(showIndex: true),
+                )
+              : _error != null
+              ? EmptyWidget(
+                  icon: Icons.error_outline_rounded,
+                  iconColor: AppColors.error,
+                  message: S.of(context).loadFailed,
+                  subtitle: _error,
+                  actionText: S.of(context).retry,
+                  onAction: _loadDetail,
+                )
+              : _songs.isEmpty
+              ? EmptyWidget(
+                  icon: Icons.queue_music_rounded,
+                  message: S.of(context).playlistEmpty,
+                )
+              : AdaptiveSongList.builder(
+                  padding: koyzeAppBarContentPadding(
+                    context,
+                    extra: 12,
+                    bottom: 16 + bottomInset,
+                  ),
+                  landscapeItemExtent: 88,
+                  itemCount: _songs.length,
+                  itemBuilder: (context, index) {
+                    final song = _songs[index];
+                    return _SongListRow(
+                      song: song,
+                      index: index,
+                      isFavorite: isFavoriteMusic(song, favoriteSongs),
+                      onTap: () {
+                        final playerService = ref.read(playerServiceProvider);
+                        playerService.setQueue(
+                          _songs,
+                          startIndex: index,
+                          manualPlayName: song.name,
+                        );
+                      },
+                    );
+                  },
                 ),
-              )
-            : _error != null
-            ? Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '${S.of(context).loadFailed}: $_error',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.tonal(
-                      onPressed: _loadDetail,
-                      child: Text(S.of(context).retry),
-                    ),
-                  ],
-                ),
-              )
-            : _songs.isEmpty
-            ? Center(
-                child: Text(
-                  S.of(context).playlistEmpty,
-                  style: TextStyle(color: AppColors.mutedText(context)),
-                ),
-              )
-            : AdaptiveSongList.builder(
-                padding: koyzeAppBarContentPadding(
-                  context,
-                  extra: 0,
-                  bottom: 16,
-                ),
-                landscapeItemExtent: 88,
-                itemCount: _songs.length,
-                itemBuilder: (context, index) {
-                  final song = _songs[index];
-                  return _SongListRow(
-                    song: song,
-                    index: index,
-                    onTap: () {
-                      final playerService = ref.read(playerServiceProvider);
-                      playerService.setQueue(
-                        _songs,
-                        startIndex: index,
-                        manualPlayName: song.name,
-                      );
-                    },
-                    placeholder: _placeholder,
-                  );
-                },
-              ),
-      ),
-    );
-  }
-
-  Widget _placeholder() {
-    return Container(
-      width: 40,
-      height: 40,
-      color: AppColors.cardAlt(context),
-      child: Icon(
-        Icons.music_note,
-        color: AppColors.secondaryText(context),
-        size: 20,
+        ),
       ),
     );
   }
@@ -184,14 +168,14 @@ class _SongListRow extends ConsumerWidget {
   const _SongListRow({
     required this.song,
     required this.index,
+    required this.isFavorite,
     required this.onTap,
-    required this.placeholder,
   });
 
   final MusicItem song;
   final int index;
+  final bool isFavorite;
   final VoidCallback onTap;
-  final Widget Function() placeholder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -200,7 +184,11 @@ class _SongListRow extends ConsumerWidget {
         (current) => current?.identityKey == song.identityKey,
       ),
     );
-    final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
+    final subtitleParts = <String>[
+      if (song.singer.trim().isNotEmpty) song.singer.trim(),
+      if (song.album.trim().isNotEmpty) song.album.trim(),
+    ];
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -221,35 +209,41 @@ class _SongListRow extends ConsumerWidget {
           borderRadius: BorderRadius.circular(16),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
             child: Row(
               children: [
                 SizedBox(
                   width: 28,
                   child: isPlaying
-                      ? Icon(Icons.play_arrow, size: 22, color: accent)
+                      ? Icon(
+                          Icons.play_arrow_rounded,
+                          size: 22,
+                          color: accentText,
+                        )
                       : Text(
                           '${index + 1}',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: AppColors.secondaryText(context),
                             fontSize: 13,
-                            fontWeight: FontWeight.normal,
+                            fontFeatures: AppText.tabular,
                           ),
                         ),
                 ),
                 const SizedBox(width: 10),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: song.artwork != null && song.artwork!.isNotEmpty
-                      ? ArtworkImage(
-                          song.artwork!,
-                          width: 40,
-                          height: 40,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => placeholder(),
-                        )
-                      : placeholder(),
+                  borderRadius: BorderRadius.circular(AppSong.coverRadius),
+                  child: SizedBox(
+                    width: AppSong.coverExtent,
+                    height: AppSong.coverExtent,
+                    child: SongArtwork(
+                      song,
+                      width: AppSong.coverExtent,
+                      height: AppSong.coverExtent,
+                      cacheWidth: 132,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -258,28 +252,33 @@ class _SongListRow extends ConsumerWidget {
                     children: [
                       Text(
                         song.name,
-                        style: TextStyle(
-                          color: isPlaying
-                              ? accent
+                        style: AppText.body(
+                          isPlaying
+                              ? accentText
                               : AppColors.onScaffold(context),
-                          fontSize: 14,
+                        ).copyWith(
+                          fontWeight: isPlaying
+                              ? FontWeight.w600
+                              : FontWeight.w500,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${song.singer} · ${song.album}',
-                        style: TextStyle(
-                          color: AppColors.secondaryText(context),
-                          fontSize: 12,
+                      if (subtitleParts.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          subtitleParts.join(' · '),
+                          style: AppText.caption(
+                            AppColors.secondaryText(context),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      ],
                     ],
                   ),
                 ),
+                FavoriteButton(song: song, isFavorite: isFavorite),
               ],
             ),
           ),

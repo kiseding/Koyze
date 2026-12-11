@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:flutter/services.dart';
 import 'package:koyze/l10n/app_strings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/animations/micro_animations.dart';
 import '../../../core/audio/playback_cache_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/root_shell_layout.dart';
 import '../../player/presentation/player_provider.dart';
 import '../domain/download_task.dart';
 import 'download_provider.dart';
@@ -109,73 +112,56 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
         ),
         extendBodyBehindAppBar: true,
         body: tasks.isEmpty
-            ? Center(
-                child: KoyzeAppBarBody(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.download_done,
-                        size: 64,
-                        color: AppColors.mutedText(context),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        S.of(context).noDownloadTasks,
-                        style: TextStyle(
-                          color: AppColors.mutedText(context),
-                          fontSize: 16,
-                        ),
-                      ),
-                    ],
-                  ),
+            ? KoyzeAppBarBody(
+                child: EmptyWidget(
+                  icon: Icons.download_done_rounded,
+                  message: S.of(context).noDownloadTasks,
                 ),
               )
             : RouteEntranceGate(
-                builder: (context, settled) => CustomScrollView(
-                  scrollCacheExtent: settled
-                      ? null
-                      : const ScrollCacheExtent.pixels(0),
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: Column(
-                        children: [
-                          SizedBox(height: koyzeAppBarExtent(context)),
-                          _buildProgressCard(
-                            completedCount,
-                            totalCount,
-                            overallProgress,
-                            totalSpeed,
-                            totalDownloaded,
-                          ),
-                          const SizedBox(height: 12),
-                          _buildTabs(completedCount, totalCount),
-                          const SizedBox(height: 4),
-                        ],
-                      ),
-                    ),
-                    if (filtered.isEmpty)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(
-                          child: Text(
-                            S.of(context).noTasks,
-                            style: TextStyle(
-                              color: AppColors.mutedText(context),
-                              fontSize: 14,
+                builder: (context, settled) => ShellContentFrame(
+                  child: CustomScrollView(
+                    scrollCacheExtent: settled
+                        ? null
+                        : const ScrollCacheExtent.pixels(0),
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          children: [
+                            SizedBox(height: koyzeAppBarExtent(context) + 8),
+                            _buildProgressCard(
+                              completedCount,
+                              totalCount,
+                              overallProgress,
+                              totalSpeed,
+                              totalDownloaded,
                             ),
-                          ),
+                            const SizedBox(height: 12),
+                            _buildTabs(completedCount, totalCount),
+                            const SizedBox(height: 8),
+                          ],
                         ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        sliver: _buildTaskSliver(context, filtered),
                       ),
-                  ],
+                      if (filtered.isEmpty)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: EmptyWidget(
+                            icon: Icons.inbox_outlined,
+                            message: S.of(context).noTasks,
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            AppSpace.pageHorizontal,
+                            4,
+                            AppSpace.pageHorizontal,
+                            24 + MediaQuery.paddingOf(context).bottom,
+                          ),
+                          sliver: _buildTaskSliver(context, filtered),
+                        ),
+                    ],
+                  ),
                 ),
               ),
       ),
@@ -199,9 +185,9 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
     return SliverGrid.builder(
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        mainAxisExtent: 156,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 4,
+        mainAxisExtent: 96,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 8,
       ),
       itemCount: tasks.length,
       itemBuilder: buildItem,
@@ -215,12 +201,15 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
     int speed,
     int downloaded,
   ) {
+    final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
+    final isDark = AppColors.isDark(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.pageHorizontal),
       child: GlassSurface(
         style: AppGlassStyle.regular,
         solidBehind: true,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppSpace.cardRadius),
         border: Border.fromBorderSide(
           AppGlass.hairline(context, emphasized: false),
         ),
@@ -232,163 +221,215 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text.rich(
-                  TextSpan(
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.onScaffold(context),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.onScaffold(context),
+                        fontFeatures: AppText.tabular,
+                      ),
+                      children: [
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.baseline,
+                          baseline: TextBaseline.alphabetic,
+                          child: AnimatedCount(
+                            value: completed,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.onScaffold(context),
+                              fontFeatures: AppText.tabular,
+                            ),
+                          ),
+                        ),
+                        const TextSpan(text: ' / '),
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.baseline,
+                          baseline: TextBaseline.alphabetic,
+                          child: AnimatedCount(
+                            value: total,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.onScaffold(context),
+                              fontFeatures: AppText.tabular,
+                            ),
+                          ),
+                        ),
+                        TextSpan(text: ' ${S.of(context).done}'),
+                      ],
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: isDark ? 0.16 : 0.11),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      WidgetSpan(
-                        alignment: PlaceholderAlignment.baseline,
-                        baseline: TextBaseline.alphabetic,
-                        child: AnimatedCount(
-                          value: completed,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.onScaffold(context),
-                          ),
+                      AnimatedCount(
+                        value: (progress * 100).round(),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: accentText,
+                          fontFeatures: AppText.tabular,
                         ),
                       ),
-                      const TextSpan(text: ' / '),
-                      WidgetSpan(
-                        alignment: PlaceholderAlignment.baseline,
-                        baseline: TextBaseline.alphabetic,
-                        child: AnimatedCount(
-                          value: total,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.onScaffold(context),
-                          ),
+                      Text(
+                        '%',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: accentText,
+                          fontFeatures: AppText.tabular,
                         ),
                       ),
-                      TextSpan(text: ' ${S.of(context).done}'),
                     ],
                   ),
                 ),
-                AnimatedCount(
-                  value: (progress * 100).round(),
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AppColors.mutedText(context),
-                  ),
-                ),
-                Text(
-                  '%',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AppColors.mutedText(context),
-                  ),
-                ),
               ],
             ),
-            const SizedBox(height: 12),
-            // 速度/时间/大小
+            const SizedBox(height: 14),
+            // 速度/大小/完成数：三列等宽对齐
             Row(
               children: [
-                _buildStatItem(
-                  Text(
-                    _formatSpeed(speed),
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.onScaffold(context),
+                Expanded(
+                  child: _buildStatItem(
+                    Text(
+                      _formatSpeed(speed),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.onScaffold(context),
+                        fontFeatures: AppText.tabular,
+                      ),
                     ),
+                    S.of(context).downloadSpeed,
                   ),
-                  S.of(context).downloadSpeed,
                 ),
-                const SizedBox(width: 24),
-                _buildStatItem(
-                  Text(
-                    _formatSize(downloaded),
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.onScaffold(context),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildStatItem(
+                    Text(
+                      _formatSize(downloaded),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.onScaffold(context),
+                        fontFeatures: AppText.tabular,
+                      ),
                     ),
+                    S.of(context).downloaded,
                   ),
-                  S.of(context).downloaded,
                 ),
-                const SizedBox(width: 24),
-                _buildStatItem(
-                  AnimatedCount(
-                    value: completed,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.onScaffold(context),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildStatItem(
+                    AnimatedCount(
+                      value: completed,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.onScaffold(context),
+                        fontFeatures: AppText.tabular,
+                      ),
                     ),
+                    S.of(context).done,
                   ),
-                  S.of(context).done,
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             // 进度条
             ClipRRect(
-              borderRadius: BorderRadius.circular(3),
+              borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
                 value: progress,
                 backgroundColor: AppColors.fill2(context),
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  AppColors.accentOf(context),
-                ),
+                valueColor: AlwaysStoppedAnimation<Color>(accent),
                 minHeight: 6,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             // 操作按钮
             Row(
               children: [
                 Expanded(
                   child: SizedBox(
-                    height: 34,
+                    height: 42,
                     child: TextButton.icon(
-                      onPressed: () => _pauseAll(ref),
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        _pauseAll(ref);
+                      },
                       style: TextButton.styleFrom(
-                        backgroundColor: AppColors.fill2(context),
-                        foregroundColor: AppColors.secondaryText(context),
-                        side: BorderSide(color: AppColors.cardBorder(context)),
+                        backgroundColor: AppColors.fill(context),
+                        foregroundColor: AppColors.onScaffold(context),
+                        side: BorderSide(color: AppColors.hairline(context)),
                         shape: const StadiumBorder(),
-                        padding: EdgeInsets.zero,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                       ),
                       icon: Icon(
-                        Icons.pause,
-                        size: 14,
+                        Icons.pause_rounded,
+                        size: 16,
                         color: AppColors.secondaryText(context),
                       ),
                       label: Text(
                         S.of(context).pauseAll,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.secondaryText(context),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.onScaffold(context),
                         ),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: SizedBox(
-                    height: 34,
+                    height: 42,
                     child: TextButton(
-                      onPressed: () => _clearCompleted(context, ref),
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        _clearCompleted(context, ref);
+                      },
                       style: TextButton.styleFrom(
-                        backgroundColor: AppColors.error.withAlpha(13),
+                        backgroundColor: AppColors.error.withValues(
+                          alpha: isDark ? 0.14 : 0.08,
+                        ),
                         foregroundColor: AppColors.error,
-                        side: BorderSide(color: AppColors.error.withAlpha(51)),
+                        side: BorderSide(
+                          color: AppColors.error.withValues(alpha: 0.28),
+                        ),
                         shape: const StadiumBorder(),
-                        padding: EdgeInsets.zero,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                       ),
                       child: Text(
                         S.of(context).deleteFinishedDownloads,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
                           color: AppColors.error,
                         ),
                       ),
@@ -411,6 +452,8 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
         const SizedBox(height: 2),
         Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 11.5,
             color: AppColors.mutedText(context),
@@ -428,52 +471,75 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
       S.of(context).finishedHeader(completedCount),
       S.of(context).all,
     ];
+    final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.pageHorizontal,
+        0,
+        AppSpace.pageHorizontal,
+        10,
+      ),
       decoration: BoxDecoration(
         border: Border(
-          bottom: BorderSide(color: AppColors.cardBorder(context)),
+          bottom: BorderSide(color: AppColors.hairline(context), width: 0.6),
         ),
       ),
       child: Row(
-        children: List.generate(tabs.length, (i) {
-          final isActive = _tabIndex == i;
-          return Expanded(
-            child: Semantics(
-              button: true,
-              selected: isActive,
-              child: InkWell(
-                onTap: () => setState(() => _tabIndex = i),
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: isActive
-                        ? AppColors.accentOf(context).withAlpha(51)
-                        : Colors.transparent,
-                    border: isActive
-                        ? Border.all(
-                            color: AppColors.accentOf(context).withAlpha(77),
-                          )
-                        : null,
+        children: [
+          for (var i = 0; i < tabs.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: _tabIndex == i,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: () {
+                      if (_tabIndex == i) return;
+                      HapticFeedback.selectionClick();
+                      setState(() => _tabIndex = i);
+                    },
                     borderRadius: BorderRadius.circular(999),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    tabs[i],
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
-                      color: isActive
-                          ? AppColors.accentOf(context)
-                          : AppColors.secondaryText(context),
+                    child: Container(
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: _tabIndex == i
+                            ? accent.withValues(alpha: 0.14)
+                            : AppColors.fill(context),
+                        border: Border.fromBorderSide(
+                          AppGlass.hairline(
+                            context,
+                            emphasized: _tabIndex == i,
+                          ),
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        tabs[i],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: _tabIndex == i
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: _tabIndex == i
+                              ? accentText
+                              : AppColors.secondaryText(context),
+                          fontFeatures: AppText.tabular,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          );
-        }),
+          ],
+        ],
       ),
     );
   }
@@ -485,89 +551,101 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
   ) {
     final isDownloading = task.status == DownloadStatus.downloading;
     final isFailed = task.status == DownloadStatus.failed;
+    final accent = AppColors.accentOf(context);
 
-    return InkWell(
-      onTap: task.status == DownloadStatus.completed
-          ? () => _playDownloaded(ref, task)
-          : null,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: isDownloading ? AppColors.fill(context) : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: GlassSurface(
+        style: AppGlassStyle.regular,
+        backdrop: false,
+        solidBehind: true,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.fromBorderSide(
+          AppGlass.hairline(context, emphasized: isDownloading),
         ),
-        child: Row(
-          children: [
-            // 缩略图
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: _getThumbColor(task),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.cardBorder(context)),
-              ),
-              child: Icon(
-                Icons.music_note,
-                color: Colors.white.withAlpha(150),
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
-            // 信息
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: task.status == DownloadStatus.completed
+                ? () => _playDownloaded(ref, task)
+                : null,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
                 children: [
-                  Text(
-                    task.name,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: isFailed
-                          ? AppColors.error
-                          : AppColors.onScaffold(context),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    _buildMetaText(task),
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: isFailed
-                          ? AppColors.error
-                          : AppColors.mutedText(context),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  // 下载进度条
-                  if (isDownloading ||
-                      task.status == DownloadStatus.paused) ...[
-                    const SizedBox(height: 5),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(1),
-                      child: LinearProgressIndicator(
-                        value: task.progress,
-                        backgroundColor: AppColors.border,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          AppColors.accentOf(context),
-                        ),
-                        minHeight: 2,
+                  // 缩略图
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: _getThumbColor(task),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: AppColors.hairline(context),
+                        width: 0.6,
                       ),
                     ),
-                  ],
+                    child: Icon(
+                      Icons.music_note_rounded,
+                      color: Colors.white.withValues(alpha: 0.85),
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  // 信息
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          task.name,
+                          style: AppText.body(
+                            isFailed
+                                ? AppColors.error
+                                : AppColors.onScaffold(context),
+                          ).copyWith(fontWeight: FontWeight.w600),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          _buildMetaText(task),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isFailed
+                                ? AppColors.error
+                                : AppColors.mutedText(context),
+                            fontFeatures: AppText.tabular,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        // 下载进度条
+                        if (isDownloading ||
+                            task.status == DownloadStatus.paused) ...[
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(2),
+                            child: LinearProgressIndicator(
+                              value: task.progress,
+                              backgroundColor: AppColors.fill2(context),
+                              valueColor: AlwaysStoppedAnimation<Color>(accent),
+                              minHeight: 3,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // 右侧状态
+                  _buildStatusWidget(context, ref, task),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            // 右侧状态
-            _buildStatusWidget(context, ref, task),
-          ],
+          ),
         ),
       ),
     );
@@ -628,14 +706,15 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
         );
       case DownloadStatus.paused:
         return FxIconButton(
+          tooltip: S.of(context).play,
           icon: const Icon(
-            Icons.play_circle_filled,
+            Icons.play_circle_filled_rounded,
             color: AppColors.success,
-            size: 20,
+            size: 24,
           ),
           onPressed: () => action('resume', task.id),
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
         );
       case DownloadStatus.pending:
         return Icon(
@@ -644,24 +723,26 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
           size: 18,
         );
       case DownloadStatus.failed:
+        final accentText = AppColors.accentTextOf(context);
         return TextButton(
           onPressed: () => action('retry', task.id),
           style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            minimumSize: Size.zero,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            minimumSize: const Size(0, 36),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            side: BorderSide(color: AppColors.accentOf(context).withAlpha(77)),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(3),
+            backgroundColor: AppColors.accentOf(context).withValues(alpha: 0.12),
+            side: BorderSide(
+              color: AppColors.accentOf(context).withValues(alpha: 0.30),
             ),
-            foregroundColor: AppColors.accentOf(context),
+            shape: const StadiumBorder(),
+            foregroundColor: accentText,
           ),
           child: Text(
             S.of(context).retry,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: AppColors.accentOf(context),
+              color: accentText,
             ),
           ),
         );

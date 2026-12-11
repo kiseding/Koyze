@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/artwork_image.dart';
+import '../../../core/widgets/card_play_button.dart';
+import '../../../core/widgets/empty_widget.dart';
+import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/loading_widget.dart';
@@ -11,6 +14,7 @@ import '../../../core/widgets/root_shell_layout.dart';
 import '../../../l10n/app_strings.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
+import '../../playlist/presentation/playlist_provider.dart';
 import 'album_tracks_provider.dart';
 import 'search_provider.dart';
 
@@ -57,8 +61,10 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final tracks = ref.watch(albumTracksProvider(_query));
+    final favoriteSongs =
+        ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       backgroundColor: AppColors.scaffold(context),
       extendBodyBehindAppBar: true,
@@ -71,6 +77,9 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
             data: (list) => list.playable && list.songs.isNotEmpty
                 ? TextButton.icon(
                     onPressed: () => _playFrom(list.songs, 0),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.accentTextOf(context),
+                    ),
                     icon: const Icon(Icons.play_arrow_rounded),
                     label: Text(S.of(context).playAll),
                   )
@@ -89,39 +98,25 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                   child: SizedBox(height: koyzeAppBarExtent(context)),
                 ),
                 ...tracks.when<List<Widget>>(
-                  loading: () => [
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Center(
-                        child: AppLoadingIndicator(
-                          color: AppColors.accentOf(context),
-                        ),
+                  loading: () => const [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(0, 12, 0, 16),
+                        child: KoyzeSongListSkeleton(showIndex: true),
                       ),
                     ),
                   ],
                   error: (error, _) => [
                     SliverFillRemaining(
                       hasScrollBody: false,
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '${S.of(context).loadFailed}: $error',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: colors.error),
-                              ),
-                              const SizedBox(height: 12),
-                              FilledButton.tonal(
-                                onPressed: () =>
-                                    ref.invalidate(albumTracksProvider(_query)),
-                                child: Text(S.of(context).retry),
-                              ),
-                            ],
-                          ),
-                        ),
+                      child: EmptyWidget(
+                        icon: Icons.error_outline_rounded,
+                        iconColor: AppColors.error,
+                        message: S.of(context).loadFailed,
+                        subtitle: '$error',
+                        actionText: S.of(context).retry,
+                        onAction: () =>
+                            ref.invalidate(albumTracksProvider(_query)),
                       ),
                     ),
                   ],
@@ -146,20 +141,61 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
                       ];
                     }
                     return [
-                      SliverToBoxAdapter(child: _AlbumSummary(list: list)),
+                      SliverToBoxAdapter(
+                        child: _AlbumSummary(
+                          list: list,
+                          onPlayAll: list.playable && list.songs.isNotEmpty
+                              ? () => _playFrom(list.songs, 0)
+                              : null,
+                        ),
+                      ),
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                        sliver: SliverList.builder(
-                          itemCount: list.songs.length,
-                          itemBuilder: (context, index) {
-                            final song = list.songs[index];
-                            return _AlbumTrackRow(
-                              song: song,
-                              index: index,
-                              busy: _matching == index,
-                              onTap: () => _onTrackTap(list, index),
-                            );
-                          },
+                        padding: EdgeInsets.fromLTRB(
+                          AppSpace.pageHorizontal,
+                          4,
+                          AppSpace.pageHorizontal,
+                          16 + bottomInset,
+                        ),
+                        sliver: SliverToBoxAdapter(
+                          child: GlassSurface(
+                            style: AppGlassStyle.regular,
+                            backdrop: false,
+                            solidBehind: true,
+                            borderRadius: BorderRadius.circular(
+                              AppSpace.cardRadius,
+                            ),
+                            border: Border.fromBorderSide(
+                              AppGlass.hairline(context, emphasized: false),
+                            ),
+                            child: Column(
+                              children: [
+                                for (
+                                  var index = 0;
+                                  index < list.songs.length;
+                                  index++
+                                ) ...[
+                                  if (index > 0)
+                                    Divider(
+                                      height: 1,
+                                      thickness: 0.5,
+                                      indent: 46,
+                                      endIndent: 14,
+                                      color: AppColors.hairline(context),
+                                    ),
+                                  _AlbumTrackRow(
+                                    song: list.songs[index],
+                                    index: index,
+                                    busy: _matching == index,
+                                    isFavorite: isFavoriteMusic(
+                                      list.songs[index],
+                                      favoriteSongs,
+                                    ),
+                                    onTap: () => _onTrackTap(list, index),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ];
@@ -222,9 +258,21 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
 }
 
 class _AlbumSummary extends StatelessWidget {
-  const _AlbumSummary({required this.list});
+  const _AlbumSummary({required this.list, this.onPlayAll});
 
   final AlbumTrackList list;
+  final VoidCallback? onPlayAll;
+
+  Widget _coverFallback(BuildContext context) => Container(
+    width: 88,
+    height: 88,
+    color: AppColors.cardAlt(context),
+    child: Icon(
+      Icons.album_rounded,
+      color: AppColors.secondaryText(context),
+      size: 32,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -233,32 +281,32 @@ class _AlbumSummary extends StatelessWidget {
         .map((song) => song.artwork)
         .firstWhere((url) => url != null && url.isNotEmpty, orElse: () => null);
     final year = list.year;
+    final meta = [
+      if (year != null) '$year',
+      S.of(context).songCount(list.songs.length),
+    ].join(' · ');
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: GlassSurface(
         borderRadius: BorderRadius.circular(AppSpace.cardRadius),
         padding: const EdgeInsets.all(14),
         solidBehind: true,
+        border: Border.fromBorderSide(
+          AppGlass.hairline(context, emphasized: false),
+        ),
         child: Row(
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
               child: artwork == null
-                  ? Container(
-                      width: 88,
-                      height: 88,
-                      color: AppColors.cardAlt(context),
-                      child: Icon(
-                        Icons.album_rounded,
-                        color: AppColors.secondaryText(context),
-                        size: 32,
-                      ),
-                    )
+                  ? _coverFallback(context)
                   : ArtworkImage(
                       artwork,
                       width: 88,
                       height: 88,
+                      cacheWidth: 264,
                       fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => _coverFallback(context),
                     ),
             ),
             const SizedBox(width: 16),
@@ -279,26 +327,48 @@ class _AlbumSummary extends StatelessWidget {
                       height: 1.25,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  if (list.artistName.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      list.artistName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.secondaryText(context),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 4),
                   Text(
-                    [
-                      if (list.artistName.isNotEmpty) list.artistName,
-                      if (year != null) '$year',
-                      '${list.songs.length} ${S.of(context).songs}',
-                    ].join(' · '),
-                    maxLines: 2,
+                    meta,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: AppColors.secondaryText(context),
-                      fontSize: 12.5,
-                      height: 1.4,
+                      color: AppColors.mutedText(context),
+                      fontSize: 12,
+                      height: 1.35,
                       fontFeatures: AppText.tabular,
                     ),
                   ),
                 ],
               ),
             ),
-            if (list.playable) Icon(Icons.album_rounded, size: 18, color: accent),
+            if (onPlayAll != null) ...[
+              const SizedBox(width: 10),
+              CardPlayButton(
+                size: 42,
+                color: AppColors.onAccentOf(context),
+                backgroundColor: accent,
+                onPressed: onPlayAll,
+                icon: Icon(
+                  Icons.play_arrow_rounded,
+                  color: AppColors.onAccentOf(context),
+                  size: 24,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -311,12 +381,14 @@ class _AlbumTrackRow extends ConsumerWidget {
     required this.song,
     required this.index,
     required this.busy,
+    required this.isFavorite,
     required this.onTap,
   });
 
   final MusicItem song;
   final int index;
   final bool busy;
+  final bool isFavorite;
   final VoidCallback onTap;
 
   @override
@@ -326,84 +398,88 @@ class _AlbumTrackRow extends ConsumerWidget {
         (current) => current?.identityKey == song.identityKey,
       ),
     );
-    final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     final subtitle = song.singer.trim();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Material(
-        color: AppColors.cardAlt(context).withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          onTap: busy ? null : onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 26,
-                  child: busy
-                      ? SizedBox(
+    return InkWell(
+      onTap: busy ? null : onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 28,
+                child: busy
+                    ? Center(
+                        child: SizedBox(
                           width: 14,
                           height: 14,
-                          child: CircularProgressIndicator(
+                          child: AppLoadingIndicator(
                             strokeWidth: 2,
-                            color: accent,
-                          ),
-                        )
-                      : playing
-                      ? Icon(Icons.play_arrow_rounded, color: accent, size: 20)
-                      : Text(
-                          '${index + 1}',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppColors.secondaryText(context),
-                            fontSize: 12,
+                            color: accentText,
                           ),
                         ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        song.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      )
+                    : playing
+                    ? Icon(
+                        Icons.play_arrow_rounded,
+                        color: accentText,
+                        size: 20,
+                      )
+                    : Text(
+                        '${index + 1}',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: playing
-                              ? accent
-                              : AppColors.onScaffold(context),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
+                          color: AppColors.mutedText(context),
+                          fontSize: 12.5,
+                          fontFeatures: AppText.tabular,
                         ),
                       ),
-                      if (subtitle.isNotEmpty && subtitle != '未知歌手') ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.secondaryText(context),
-                            fontSize: 12,
-                          ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      song.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.body(
+                        playing ? accentText : AppColors.onScaffold(context),
+                      ).copyWith(
+                        fontWeight: playing ? FontWeight.w600 : FontWeight.w500,
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty && subtitle != '未知歌手') ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption(
+                          AppColors.secondaryText(context),
                         ),
-                      ],
+                      ),
                     ],
+                  ],
+                ),
+              ),
+              if (song.duration > Duration.zero) ...[
+                const SizedBox(width: 10),
+                Text(
+                  _formatDuration(song.duration),
+                  style: TextStyle(
+                    color: AppColors.mutedText(context),
+                    fontSize: 12,
+                    fontFeatures: AppText.tabular,
                   ),
                 ),
-                if (song.duration > Duration.zero)
-                  Text(
-                    _formatDuration(song.duration),
-                    style: TextStyle(
-                      color: AppColors.mutedText(context),
-                      fontSize: 11,
-                    ),
-                  ),
               ],
-            ),
+              FavoriteButton(song: song, isFavorite: isFavorite),
+            ],
           ),
         ),
       ),

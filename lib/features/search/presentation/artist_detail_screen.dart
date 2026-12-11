@@ -4,10 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/artwork_image.dart';
+import '../../../core/widgets/empty_widget.dart';
+import '../../../core/widgets/favorite_button.dart';
+import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/root_shell_layout.dart';
+import '../../../core/widgets/song_artwork.dart';
 import '../../../l10n/app_strings.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
@@ -66,7 +70,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final songs = ref.watch(artistSongsProvider(_query));
-    final colors = Theme.of(context).colorScheme;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: KoyzePageAppBar(
@@ -77,6 +81,9 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                 ? const SizedBox.shrink()
                 : TextButton.icon(
                     onPressed: () => _playAll(ref, items),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.accentTextOf(context),
+                    ),
                     icon: const Icon(Icons.play_arrow_rounded),
                     label: Text(S.of(context).playAll),
                   ),
@@ -85,42 +92,40 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
         ],
       ),
       body: songs.when(
-        loading: () => Center(
-          child: AppLoadingIndicator(color: AppColors.accentOf(context)),
-        ),
-        error: (error, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${S.of(context).loadFailed}: $error',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: colors.error),
-                ),
-                const SizedBox(height: 12),
-                FilledButton.tonal(
-                  onPressed: () => ref.invalidate(artistSongsProvider(_query)),
-                  child: Text(S.of(context).retry),
-                ),
-              ],
+        loading: () => ShellContentFrame(
+          child: SingleChildScrollView(
+            physics: const NeverScrollableScrollPhysics(),
+            padding: koyzeAppBarContentPadding(
+              context,
+              extra: 8,
+              bottom: 16 + bottomInset,
             ),
+            child: const KoyzeSongListSkeleton(showIndex: true),
           ),
+        ),
+        error: (error, _) => EmptyWidget(
+          icon: Icons.error_outline_rounded,
+          iconColor: AppColors.error,
+          message: S.of(context).loadFailed,
+          subtitle: '$error',
+          actionText: S.of(context).retry,
+          onAction: () => ref.invalidate(artistSongsProvider(_query)),
         ),
         data: (items) {
           if (items.isEmpty) {
-            return Center(
-              child: Text(
-                S.of(context).playlistEmpty,
-                style: TextStyle(color: AppColors.mutedText(context)),
-              ),
+            return EmptyWidget(
+              icon: Icons.person_outline_rounded,
+              message: S.of(context).playlistEmpty,
             );
           }
           final groups = _groupsFor(items);
           return ShellContentFrame(
             child: ListView.builder(
-              padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 16),
+              padding: koyzeAppBarContentPadding(
+                context,
+                extra: 8,
+                bottom: 16 + bottomInset,
+              ),
               itemCount: groups.length,
               itemBuilder: (context, index) {
                 final group = groups[index];
@@ -264,12 +269,18 @@ class _ArtistAlbumSectionState extends ConsumerState<_ArtistAlbumSection> {
           .toList(growable: false);
     }
     final songs = _filteredSongs;
+    final favoriteSongs =
+        ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: AppColors.card(context).withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.only(bottom: AppSpace.cardGap),
+      child: GlassSurface(
+        style: AppGlassStyle.regular,
+        backdrop: false,
+        solidBehind: true,
+        borderRadius: BorderRadius.circular(AppSpace.cardRadius),
+        border: Border.fromBorderSide(
+          AppGlass.hairline(context, emphasized: false),
+        ),
         child: Column(
           children: [
             _AlbumHeader(
@@ -279,6 +290,7 @@ class _ArtistAlbumSectionState extends ConsumerState<_ArtistAlbumSection> {
               songCount: songs.length,
               loading: async.isLoading,
               expanded: _expanded,
+              favorites: favoriteSongs,
               onTap: () {
                 final next = !_expanded;
                 setState(() => _expanded = next);
@@ -288,24 +300,26 @@ class _ArtistAlbumSectionState extends ConsumerState<_ArtistAlbumSection> {
             ),
             AnimatedSize(
               duration: const Duration(milliseconds: 220),
-              curve: Curves.easeInOut,
+              curve: Curves.easeOutCubic,
               alignment: Alignment.topCenter,
               child: _expanded
                   ? Column(
                       children: [
                         Divider(
                           height: 1,
-                          thickness: 1,
+                          thickness: 0.6,
                           indent: 14,
                           endIndent: 14,
-                          color: AppColors.secondaryText(
-                            context,
-                          ).withValues(alpha: 0.14),
+                          color: AppColors.hairline(context),
                         ),
                         for (var index = 0; index < songs.length; index++)
                           _ArtistSongRow(
                             song: songs[index],
                             index: index,
+                            isFavorite: isFavoriteMusic(
+                              songs[index],
+                              favoriteSongs,
+                            ),
                             onTap: () => _playTrack(context, songs, index),
                           ),
                       ],
@@ -344,13 +358,14 @@ String? _firstArtwork(List<MusicItem> songs) {
   return null;
 }
 
-class _AlbumHeader extends ConsumerWidget {
+class _AlbumHeader extends StatelessWidget {
   const _AlbumHeader({
     required this.group,
     required this.coverUrl,
     required this.songCount,
     required this.loading,
     required this.expanded,
+    required this.favorites,
     required this.onTap,
     required this.onFavorite,
   });
@@ -360,14 +375,12 @@ class _AlbumHeader extends ConsumerWidget {
   final int songCount;
   final bool loading;
   final bool expanded;
+  final List<MusicItem> favorites;
   final VoidCallback onTap;
   final VoidCallback onFavorite;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final accent = AppColors.accentOf(context);
-    final favorites =
-        ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
+  Widget build(BuildContext context) {
     final albumSongs = group.songs.where((song) => song.isPlayable).toList();
     final albumFavorited =
         albumSongs.isNotEmpty &&
@@ -375,31 +388,33 @@ class _AlbumHeader extends ConsumerWidget {
     final time = group.time;
     final releaseDate = time == null
         ? null
-        : '${time.year} 年 ${time.month.toString().padLeft(2, '0')} 月';
+        : '${time.year}-${time.month.toString().padLeft(2, '0')}';
     final name = group.name.trim().isEmpty
         ? S.of(context).unknownAlbum
         : group.name;
     final cover = coverUrl;
     final subtitle = [
       if (releaseDate != null) releaseDate,
-      '${S.of(context).songs} $songCount',
+      S.of(context).songCount(songCount),
     ].join(' · ');
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+        padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
         child: Row(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(12),
               child: cover == null || cover.isEmpty
-                  ? const _ArtworkPlaceholder()
+                  ? const ArtworkPlaceholder(extent: 56)
                   : ArtworkImage(
                       cover,
-                      width: 44,
-                      height: 44,
+                      width: 56,
+                      height: 56,
+                      cacheWidth: 168,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const _ArtworkPlaceholder(),
+                      errorBuilder: (_, _, _) =>
+                          const ArtworkPlaceholder(extent: 56),
                     ),
             ),
             const SizedBox(width: 12),
@@ -412,11 +427,9 @@ class _AlbumHeader extends ConsumerWidget {
                     name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppColors.onScaffold(context),
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: AppText.cardTitle(
+                      AppColors.onScaffold(context),
+                    ).copyWith(fontSize: 15.5, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 4),
                   Row(
@@ -426,18 +439,17 @@ class _AlbumHeader extends ConsumerWidget {
                           subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.secondaryText(context),
-                            fontSize: 11,
-                          ),
+                          style: AppText.caption(
+                            AppColors.secondaryText(context),
+                          ).copyWith(fontFeatures: AppText.tabular),
                         ),
                       ),
                       if (loading) ...[
                         const SizedBox(width: 6),
                         SizedBox(
-                          width: 10,
-                          height: 10,
-                          child: CircularProgressIndicator(
+                          width: 11,
+                          height: 11,
+                          child: AppLoadingIndicator(
                             strokeWidth: 1.6,
                             color: AppColors.mutedText(context),
                           ),
@@ -449,35 +461,30 @@ class _AlbumHeader extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 4),
-            SizedBox(
-              width: 44,
-              height: 48,
-              child: IconButton(
-                tooltip: albumFavorited
-                    ? S.of(context).unfavorite
-                    : S.of(context).favorite,
-                onPressed: albumSongs.isEmpty ? null : onFavorite,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 44,
-                  height: 48,
-                ),
-                icon: Icon(
-                  albumFavorited
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  size: 23,
-                  color: albumFavorited
-                      ? accent
-                      : AppColors.secondaryText(context),
-                ),
+            FxIconButton(
+              tooltip: albumFavorited
+                  ? S.of(context).unfavorite
+                  : S.of(context).favorite,
+              onPressed: albumSongs.isEmpty ? null : onFavorite,
+              icon: Icon(
+                albumFavorited
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                size: 22,
+                color: albumFavorited
+                    ? AppColors.error
+                    : AppColors.secondaryText(context),
               ),
             ),
-            const SizedBox(width: 2),
-            Icon(
-              expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-              size: 20,
-              color: AppColors.secondaryText(context),
+            AnimatedRotation(
+              turns: expanded ? 0.5 : 0,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              child: Icon(
+                Icons.expand_more_rounded,
+                size: 20,
+                color: AppColors.secondaryText(context),
+              ),
             ),
           ],
         ),
@@ -490,24 +497,23 @@ class _ArtistSongRow extends ConsumerWidget {
   const _ArtistSongRow({
     required this.song,
     required this.index,
+    required this.isFavorite,
     required this.onTap,
   });
 
   final MusicItem song;
   final int index;
+  final bool isFavorite;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final favoriteSongs =
-        ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
-    final isFavorite = isFavoriteMusic(song, favoriteSongs);
     final playing = ref.watch(
       currentMusicProvider.select(
         (current) => current?.identityKey == song.identityKey,
       ),
     );
-    final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     final durationLabel = song.duration > Duration.zero
         ? '${song.duration.inMinutes}:${(song.duration.inSeconds % 60).toString().padLeft(2, '0')}'
         : null;
@@ -520,7 +526,7 @@ class _ArtistSongRow extends ConsumerWidget {
             SizedBox(
               width: 28,
               child: playing
-                  ? Icon(Icons.play_arrow_rounded, color: accent, size: 21)
+                  ? Icon(Icons.play_arrow_rounded, color: accentText, size: 21)
                   : Text(
                       '${index + 1}',
                       textAlign: TextAlign.center,
@@ -531,26 +537,19 @@ class _ArtistSongRow extends ConsumerWidget {
                       ),
                     ),
             ),
-            const SizedBox(width: 12),
-            // 歌手页的歌曲行原来只有「序号 + 歌名 + 收藏」，没有封面也没有
-            // 副标题——同一首歌在歌单页有封面、在这里却是一行裸文字，切页面
-            // 时像换了个 App。补齐 44 封面与「歌手 · 专辑」副标题，落到和
-            // 平铺行同一套度量（AppSong）。
+            const SizedBox(width: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(AppSong.coverRadius),
               child: SizedBox(
                 width: AppSong.coverExtent,
                 height: AppSong.coverExtent,
-                child: song.artwork == null || song.artwork!.isEmpty
-                    ? const _ArtworkPlaceholder()
-                    : ArtworkImage(
-                        song.artwork!,
-                        width: AppSong.coverExtent,
-                        height: AppSong.coverExtent,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) =>
-                            const _ArtworkPlaceholder(),
-                      ),
+                child: SongArtwork(
+                  song,
+                  width: AppSong.coverExtent,
+                  height: AppSong.coverExtent,
+                  cacheWidth: 132,
+                  fit: BoxFit.cover,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -563,24 +562,19 @@ class _ArtistSongRow extends ConsumerWidget {
                     song.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: playing ? accent : AppColors.onScaffold(context),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
+                    style: AppText.body(
+                      playing ? accentText : AppColors.onScaffold(context),
+                    ).copyWith(fontWeight: playing ? FontWeight.w600 : FontWeight.w500),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    song.album.trim().isEmpty
-                        ? song.singer
-                        : '${song.singer} · ${song.album}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppColors.mutedText(context),
-                      fontSize: 11.5,
+                  if (song.singer.trim().isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      song.singer,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.caption(AppColors.mutedText(context)),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -595,50 +589,10 @@ class _ArtistSongRow extends ConsumerWidget {
                 ),
               ),
             ],
-            SizedBox(
-              width: 44,
-              height: 40,
-              child: IconButton(
-                tooltip: isFavorite
-                    ? S.of(context).unfavorite
-                    : S.of(context).favorite,
-                onPressed: () async {
-                  await ref.read(toggleFavoriteProvider)(song);
-                  ref.invalidate(favoriteSongsProvider);
-                },
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 44,
-                  height: 40,
-                ),
-                icon: Icon(
-                  isFavorite
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  size: 21,
-                  color: isFavorite ? accent : AppColors.secondaryText(context),
-                ),
-              ),
-            ),
+            FavoriteButton(song: song, isFavorite: isFavorite),
           ],
         ),
       ),
     );
   }
-}
-
-class _ArtworkPlaceholder extends StatelessWidget {
-  const _ArtworkPlaceholder();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 42,
-    height: 42,
-    color: AppColors.cardAlt(context),
-    child: Icon(
-      Icons.music_note_rounded,
-      color: AppColors.secondaryText(context),
-      size: 20,
-    ),
-  );
 }

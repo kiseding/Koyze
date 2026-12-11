@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/loading_widget.dart';
+import '../../../core/widgets/root_shell_layout.dart';
 import '../../../l10n/app_strings.dart';
 import '../../local_music/presentation/local_music_provider.dart';
 import '../../player/domain/music_item.dart';
@@ -44,11 +48,14 @@ class SmartPlaylistsScreen extends ConsumerWidget {
         extendBodyBehindAppBar: true,
         appBar: KoyzePageAppBar(title: s.smartPlaylists),
         body: songsAsync.when(
-          loading: () => const Center(child: AppLoadingIndicator()),
-          error: (error, _) => Center(
-            child: Text(
-              '$error',
-              style: TextStyle(color: AppColors.mutedText(context)),
+          loading: () => _buildLoadingSkeleton(context),
+          error: (error, _) => KoyzeAppBarBody(
+            child: EmptyWidget(
+              icon: Icons.error_outline_rounded,
+              message: s.loadFailed,
+              subtitle: '$error',
+              actionText: s.retry,
+              onAction: () => ref.invalidate(_librarySongsProvider),
             ),
           ),
           data: (songs) {
@@ -74,42 +81,75 @@ class SmartPlaylistsScreen extends ConsumerWidget {
             final rules = <_SmartRule>[
               _SmartRule(
                 icon: Icons.fiber_new_rounded,
+                tone: const Color(0xFF3E8BFF),
                 title: s.smartRecentlyAdded,
                 subtitle: s.smartRecentlyAddedHint,
                 songs: songs,
               ),
               _SmartRule(
                 icon: Icons.whatshot_rounded,
+                tone: const Color(0xFFFF9F2E),
                 title: s.smartMostPlayed,
                 subtitle: s.smartMostPlayedHint,
                 songs: played,
               ),
               _SmartRule(
                 icon: Icons.music_off_rounded,
+                tone: const Color(0xFFAF6BFF),
                 title: s.smartNeverPlayed,
                 subtitle: s.smartNeverPlayedHint,
                 songs: neverPlayed,
               ),
               _SmartRule(
                 icon: Icons.favorite_rounded,
+                tone: const Color(0xFFFF453A),
                 title: s.favorites,
                 subtitle: s.smartFavoritesHint,
                 songs: favorites,
               ),
             ];
-            return ListView(
-              // 这里必须走统一换算：body 内的 MediaQuery.padding.top 已经把
-              // 60 点工具栏算进去了，再手动加一次 koyzeToolbarHeight，标题栏
-              // 下面就会凭空多出一条空带。
-              padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 32),
-              children: [
-                for (final rule in rules) ...[
-                  _SmartRuleCard(rule: rule),
-                  const SizedBox(height: 12),
+            return ShellContentFrame(
+              child: ListView(
+                // 这里必须走统一换算：body 内的 MediaQuery.padding.top 已经把
+                // 60 点工具栏算进去了，再手动加一次 koyzeToolbarHeight，标题栏
+                // 下面就会凭空多出一条空带。
+                padding: koyzeAppBarContentPadding(
+                  context,
+                  extra: 8,
+                  bottom: 32 + MediaQuery.paddingOf(context).bottom,
+                ),
+                children: [
+                  for (final rule in rules) ...[
+                    _SmartRuleCard(rule: rule),
+                    const SizedBox(height: AppSpace.cardGap),
+                  ],
                 ],
-              ],
+              ),
             );
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoadingSkeleton(BuildContext context) {
+    final fill = AppColors.fill(context);
+    return ShellContentFrame(
+      child: KoyzeShimmer(
+        child: ListView(
+          padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 32),
+          children: [
+            for (var i = 0; i < 4; i++) ...[
+              Container(
+                height: 82,
+                decoration: BoxDecoration(
+                  color: fill,
+                  borderRadius: BorderRadius.circular(AppSpace.cardRadius),
+                ),
+              ),
+              const SizedBox(height: AppSpace.cardGap),
+            ],
+          ],
         ),
       ),
     );
@@ -119,12 +159,14 @@ class SmartPlaylistsScreen extends ConsumerWidget {
 class _SmartRule {
   const _SmartRule({
     required this.icon,
+    required this.tone,
     required this.title,
     required this.subtitle,
     required this.songs,
   });
 
   final IconData icon;
+  final Color tone;
   final String title;
   final String subtitle;
   final List<MusicItem> songs;
@@ -139,72 +181,113 @@ class _SmartRuleCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = S.of(context);
     final enabled = rule.songs.isNotEmpty;
-    return Material(
-      color: AppColors.card(context),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: enabled
-            ? () => ref
-                  .read(playerServiceProvider)
-                  .setQueue(
-                    rule.songs,
-                    startIndex: 0,
-                    manualPlayName: rule.songs.first.name,
-                  )
-            : null,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.accentOf(context).withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  rule.icon,
-                  color: AppColors.accentOf(context),
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      rule.title,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.onScaffold(context),
-                      ),
+    final isDark = AppColors.isDark(context);
+    final iconFg = isDark
+        ? rule.tone
+        : Color.lerp(rule.tone, Colors.black, 0.14)!;
+    return Opacity(
+      opacity: enabled ? 1.0 : 0.62,
+      child: GlassSurface(
+        style: AppGlassStyle.regular,
+        backdrop: false,
+        solidBehind: true,
+        borderRadius: BorderRadius.circular(AppSpace.cardRadius),
+        border: Border.fromBorderSide(AppGlass.hairline(context)),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppSpace.cardRadius),
+            onTap: enabled
+                ? () {
+                    HapticFeedback.selectionClick();
+                    ref
+                        .read(playerServiceProvider)
+                        .setQueue(
+                          rule.songs,
+                          startIndex: 0,
+                          manualPlayName: rule.songs.first.name,
+                        );
+                  }
+                : null,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: rule.tone.withValues(alpha: isDark ? 0.18 : 0.12),
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      enabled
-                          ? '${s.smartSongCount(rule.songs.length)} · ${rule.subtitle}'
-                          : s.smartEmpty,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.mutedText(context),
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                    child: Icon(rule.icon, color: iconFg, size: 23),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                rule.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppText.cardTitle(
+                                  AppColors.onScaffold(context),
+                                ),
+                              ),
+                            ),
+                            if (enabled) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.fill(context),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  s.smartSongCount(rule.songs.length),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.secondaryText(context),
+                                    fontFeatures: AppText.tabular,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          enabled ? rule.subtitle : s.smartEmpty,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.35,
+                            color: AppColors.mutedText(context),
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 10),
+                  Icon(
+                    Icons.play_circle_fill_rounded,
+                    color: enabled
+                        ? AppColors.accentOf(context)
+                        : AppColors.mutedText(context).withValues(alpha: 0.45),
+                    size: 32,
+                  ),
+                ],
               ),
-              if (enabled)
-                Icon(
-                  Icons.play_circle_fill_rounded,
-                  color: AppColors.accentOf(context),
-                  size: 30,
-                ),
-            ],
+            ),
           ),
         ),
       ),
