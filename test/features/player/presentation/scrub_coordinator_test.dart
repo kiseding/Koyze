@@ -764,7 +764,11 @@ void main() {
   test('pause 超过 pauseBudget 后迟到返回仍能释放 PreservingPauseOwner 不死锁',
       () async {
     final pauseGate = _Gate();
-    final player = _CoordinatorAudioPlayer(pauseGate)..setPlayingState(true);
+    // 不能先 setPlayingState(true)：setPlaylist 会为静音旧曲立刻 pause 一次
+    // （pausePreservingIntentImmediately），那会提前吃掉pauseGate，让用例
+    // 卡在 setPlaylist 而不是要验证的「begin 的暂停超时」。引擎由 setPlaylist
+    // 自己带起来即可。
+    final player = _CoordinatorAudioPlayer(pauseGate);
     final handler = LxAudioHandler(player: player);
     addTearDown(player.dispose);
     await handler.setPlaylist([

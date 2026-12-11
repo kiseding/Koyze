@@ -45,11 +45,19 @@ export async function handlePlaylistImport(request: Request, env: Env): Promise<
   }
 
   const limiter = new RateLimiter(env.RATE_LIMITER);
+  // B1: the per-account import bucket lives in its own shard keyed by the user
+  // id, so switching IP does not reset the account budget (and a shared NAT
+  // does not merge many users' budgets into one IP bucket).
   try {
-    const rateCheck = await limiter.check(getClientIP(request), [
-      { key: 'ip', max: IMPORT_IP_MAX, windowSeconds: IMPORT_WINDOW_SECONDS },
-      { key: `account:${userId}`, max: IMPORT_IP_MAX, windowSeconds: IMPORT_WINDOW_SECONDS },
+    const [ipCheck, accountCheck] = await Promise.all([
+      limiter.check(getClientIP(request), [
+        { key: 'ip', max: IMPORT_IP_MAX, windowSeconds: IMPORT_WINDOW_SECONDS },
+      ]),
+      limiter.check(getClientIP(request), [
+        { key: `account:${userId}`, max: IMPORT_IP_MAX, windowSeconds: IMPORT_WINDOW_SECONDS },
+      ], `auth-acct:import:${userId}`),
     ]);
+    const rateCheck = ipCheck.allowed ? accountCheck : ipCheck;
     if (!rateCheck.allowed) {
       return jsonResponse({ error: '导入过于频繁，请稍后再试', retryAfter: Math.ceil((rateCheck.resetAt - Date.now()) / 1000) }, 429);
     }

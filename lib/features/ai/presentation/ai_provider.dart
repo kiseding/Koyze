@@ -33,6 +33,7 @@ final aiToolboxProvider = Provider<AiToolbox>((ref) {
   final config = ref.watch(aiConfigProvider);
   return AiToolbox(
     allowActions: config.allowActions,
+    allowDestructiveActions: config.allowDestructiveActions,
     playback: ProviderAiPlaybackPort(ref),
     playlists: ProviderAiPlaylistPort(ref),
     downloads: ProviderAiDownloadPort(ref),

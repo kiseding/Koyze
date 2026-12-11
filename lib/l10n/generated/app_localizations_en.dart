@@ -2502,9 +2502,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiTestOk => 'Connection works';
 
   @override
-  String get aiTestingVoice => 'Testing voice…';
-
-  @override
   String get aiConfigSaved => 'AI settings saved';
 
   @override
@@ -2572,6 +2569,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiActionsSubtitle => 'Turn off to keep lookup tools only';
+
+  @override
+  String get aiDestructiveTitle => 'Allow irreversible actions';
+
+  @override
+  String get aiDestructiveSubtitle =>
+      'Deleting playlists, download files, cache, editing local file tags, and managing scheduled tasks. Off by default; turn it on only if you need it';
 
   @override
   String aiToolRunning(String tool) {

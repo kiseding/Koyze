@@ -1501,7 +1501,6 @@
   "aiTestConnection": "Test connection",
   "aiTesting": "Testing…",
   "aiTestOk": "Connection works",
-  "aiTestingVoice": "Testing voice…",
   "aiConfigSaved": "AI settings saved",
   "aiConfigInvalid": "Fill a valid http(s) URL, a model and a key first",
   "aiErrorNotConfigured": "AI is not configured yet",
@@ -1523,6 +1522,8 @@
   "aiToolsSubtitle": "Allow the assistant to query your library, playlists, sources, and downloads",
   "aiActionsTitle": "Let the AI operate the app",
   "aiActionsSubtitle": "Turn off to keep lookup tools only",
+  "aiDestructiveTitle": "Allow irreversible actions",
+  "aiDestructiveSubtitle": "Deleting playlists, download files, cache, editing local file tags, and managing scheduled tasks. Off by default; turn it on only if you need it",
   "aiToolRunning": "Calling {tool}…",
   "@aiToolRunning": {
     "placeholders": {

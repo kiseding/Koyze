@@ -212,7 +212,8 @@ final class PlaylistSnapshotCodec {
   Map<String, dynamic> _encodeSong(MusicItem song, String path) {
     _nonEmpty(song.id, '$path.id');
     _nonEmpty(song.name, '$path.name');
-    _nonEmpty(song.singer, '$path.singer');
+    // 本地文件常常没有歌手 tag（singer 为空串）；这里不再强制非空，
+    // 否则一首无标签的歌就会让整份快照保存失败（C12）。
     _nonEmpty(song.source, '$path.source');
     if (song.duration.isNegative) {
       throw FormatException('$path.duration must be a non-negative integer');
@@ -248,10 +249,8 @@ final class PlaylistSnapshotCodec {
     _onlyKeys(json, _songKeys, path);
     final id = _nonEmpty(_string(json['id'], '$path.id'), '$path.id');
     final name = _nonEmpty(_string(json['name'], '$path.name'), '$path.name');
-    final singer = _nonEmpty(
-      _string(json['singer'], '$path.singer'),
-      '$path.singer',
-    );
+    // 与 _encodeSong 对称：允许空歌手（本地无标签文件）。
+    final singer = _string(json['singer'], '$path.singer');
     final source = _nonEmpty(
       _string(json['source'], '$path.source'),
       '$path.source',

@@ -9,14 +9,26 @@ interface CheckBody {
   limits: Array<{ key: string; max: number; windowSeconds: number }>;
 }
 
+// The window is part of the storage key: two endpoints that share a rule key
+// ('ip' for both login and register) must not share a bucket, or whichever
+// endpoint creates the bucket first imposes its window (and count) on the
+// other. `reset` deletes every window variant of a key.
+const bucketKey = (key: string, windowSeconds: number) => `bucket:${key}@${windowSeconds}`;
+const KEY_PATTERN = /^(ip|account|account:[\w\-一-鿿]{1,32})$/u;
+
 export class RateLimiterDO implements DurableObject {
   constructor(private readonly state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
     if (request.method === 'DELETE') {
       const body = await request.json<{ keys?: string[] }>();
-      const keys = (body.keys ?? []).map((key) => `bucket:${key}`);
-      if (keys.length > 0) await this.state.storage.delete(keys);
+      const keys = (body.keys ?? []).filter((key) => KEY_PATTERN.test(key));
+      const expiredKeys: string[] = [];
+      for (const key of keys) {
+        const entries = await this.state.storage.list<Bucket>({ prefix: `bucket:${key}@` });
+        expiredKeys.push(...entries.keys());
+      }
+      if (expiredKeys.length > 0) await this.state.storage.delete(expiredKeys);
       await this.scheduleNextAlarm();
       return Response.json({ ok: true });
     }
@@ -27,21 +39,25 @@ export class RateLimiterDO implements DurableObject {
       return Response.json({ error: 'Invalid limits' }, { status: 400 });
     }
     const now = Date.now();
-    const active = new Map<string, Bucket>();
+    const active = new Map<string, { bucket: Bucket; windowSeconds: number }>();
     for (const rule of body.limits) {
-      if (!/^(ip|account|account:[\w\-一-鿿]{1,32})$/u.test(rule.key)
+      if (!KEY_PATTERN.test(rule.key)
           || !Number.isInteger(rule.max) || rule.max < 1
           || !Number.isInteger(rule.windowSeconds) || rule.windowSeconds < 1) {
         return Response.json({ error: 'Invalid limit rule' }, { status: 400 });
       }
-      const stored = await this.state.storage.get<Bucket>(`bucket:${rule.key}`);
-      active.set(rule.key, stored && stored.resetAt > now
-        ? stored
-        : { count: 0, resetAt: now + rule.windowSeconds * 1000 });
+      const key = bucketKey(rule.key, rule.windowSeconds);
+      const stored = await this.state.storage.get<Bucket>(key);
+      active.set(rule.key, {
+        bucket: stored && stored.resetAt > now
+          ? stored
+          : { count: 0, resetAt: now + rule.windowSeconds * 1000 },
+        windowSeconds: rule.windowSeconds,
+      });
     }
 
     const accountRule = body.limits.find((rule) => rule.key === 'account' || rule.key.startsWith('account:'));
-    if (accountRule && !(await this.state.storage.get(`bucket:${accountRule.key}`))) {
+    if (accountRule && !(await this.state.storage.get(bucketKey(accountRule.key, accountRule.windowSeconds)))) {
       // storage.list is paginated; walk pages so capacity counts every account bucket.
       let activeAccountCount = 0;
       const expiredAccountKeys: string[] = [];
@@ -72,19 +88,19 @@ export class RateLimiterDO implements DurableObject {
     }
 
     for (const rule of body.limits) {
-      const bucket = active.get(rule.key)!;
-      if (bucket.count >= rule.max) {
-        return Response.json({ allowed: false, remaining: 0, resetAt: bucket.resetAt, limitedBy: rule.key });
+      const entry = active.get(rule.key)!;
+      if (entry.bucket.count >= rule.max) {
+        return Response.json({ allowed: false, remaining: 0, resetAt: entry.bucket.resetAt, limitedBy: rule.key });
       }
     }
 
-    for (const rule of body.limits) active.get(rule.key)!.count += 1;
+    for (const rule of body.limits) active.get(rule.key)!.bucket.count += 1;
     await this.state.storage.put(Object.fromEntries(
-      [...active].map(([key, bucket]) => [`bucket:${key}`, bucket]),
+      [...active].map(([key, entry]) => [bucketKey(key, entry.windowSeconds), entry.bucket]),
     ));
     await this.scheduleNextAlarm();
-    const remaining = Math.min(...body.limits.map((rule) => rule.max - active.get(rule.key)!.count));
-    const resetAt = Math.max(...[...active.values()].map((bucket) => bucket.resetAt));
+    const remaining = Math.min(...body.limits.map((rule) => rule.max - active.get(rule.key)!.bucket.count));
+    const resetAt = Math.max(...[...active.values()].map((entry) => entry.bucket.resetAt));
     return Response.json({ allowed: true, remaining, resetAt });
   }
 

@@ -809,6 +809,17 @@ class DownloadService {
         candidate.startsWith('$root${Platform.pathSeparator}');
   }
 
+  /// 目录 URI 以路径分隔符结尾时，`pathSegments.last` 是空串；这里取最后
+  /// 一个非空段，缺失祖先的回退解析才不会拼出双分隔符路径。
+  static String _lastSegmentOf(String path) {
+    final segments = Uri.file(path).pathSegments
+        .where((segment) => segment.isNotEmpty)
+        .toList(growable: false);
+    if (segments.isNotEmpty) return segments.last;
+    final index = path.lastIndexOf(Platform.pathSeparator);
+    return index < 0 ? path : path.substring(index + 1);
+  }
+
   String? _resolveOwnershipCandidate(String path) {
     try {
       final absolute = File(path).absolute.path;
@@ -818,7 +829,7 @@ class DownloadService {
       }
 
       var current = Directory(absolute).parent;
-      final missing = <String>[File(absolute).uri.pathSegments.last];
+      final missing = <String>[_lastSegmentOf(absolute)];
       while (true) {
         if (current.existsSync()) {
           final resolvedAncestor = current.resolveSymbolicLinksSync();
@@ -829,11 +840,7 @@ class DownloadService {
         if (parent.path == current.path) {
           return absolute;
         }
-        missing.add(
-          current.uri.pathSegments.isEmpty
-              ? current.path
-              : current.uri.pathSegments.last,
-        );
+        missing.add(_lastSegmentOf(current.path));
         current = parent;
       }
     } catch (_) {
@@ -1732,12 +1739,22 @@ class DownloadService {
   }
 
   bool _isAttemptOwnedPath(String path, _DownloadAttempt attempt) {
-    final prefix =
-        '${safeDownloadBaseName(attempt.taskId)}-${attempt.revision}';
     final name = File(path).uri.pathSegments.last;
-    return name == '$prefix.part' ||
-        (name.startsWith('$prefix.') && !name.endsWith('.part'));
+    if (name.isEmpty) return false;
+    final dot = name.lastIndexOf('.');
+    if (dot < 0) return false;
+    final stem = name.substring(0, dot);
+    final ext = name.substring(dot);
+    // 完成名/临时名都以「-<taskId 短标识>-<版本号>」收尾（见
+    // [completedPathName]），前面是清洗过的歌名。用后缀匹配而不是全
+    // taskId 前缀：文件里存的从来不是完整 taskId。
+    final suffix = '-${_taskShortId(attempt.taskId)}-${attempt.revision}';
+    if (!stem.endsWith(suffix) || stem.length == suffix.length) return false;
+    return ext == '.part' || !name.endsWith('.part');
   }
+
+  static String _taskShortId(String taskId) =>
+      taskId.length > 8 ? taskId.substring(taskId.length - 8) : taskId;
 
   /// Promotes only while the owning attempt remains current.
   Future<bool> _promotePartFile(
@@ -1783,9 +1800,7 @@ class DownloadService {
   }) {
     // 文件名以歌曲名为基础（可读），尾部保留 taskId 短标识与版本号，
     // 既保证下载目录里一眼可辨，又让 reconcile 能按短标识恢复任务归属。
-    final shortId = taskId.length > 8
-        ? taskId.substring(taskId.length - 8)
-        : taskId;
+    final shortId = _taskShortId(taskId);
     final base = safeDownloadBaseName(
       songName?.trim().isNotEmpty == true ? songName! : 'track',
     );

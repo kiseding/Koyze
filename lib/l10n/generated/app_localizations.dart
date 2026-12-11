@@ -4520,12 +4520,6 @@ abstract class AppLocalizations {
   /// **'Connection works'**
   String get aiTestOk;
 
-  /// No description provided for @aiTestingVoice.
-  ///
-  /// In en, this message translates to:
-  /// **'Testing voice…'**
-  String get aiTestingVoice;
-
   /// No description provided for @aiConfigSaved.
   ///
   /// In en, this message translates to:
@@ -4651,6 +4645,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Turn off to keep lookup tools only'**
   String get aiActionsSubtitle;
+
+  /// No description provided for @aiDestructiveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow irreversible actions'**
+  String get aiDestructiveTitle;
+
+  /// No description provided for @aiDestructiveSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting playlists, download files, cache, editing local file tags, and managing scheduled tasks. Off by default; turn it on only if you need it'**
+  String get aiDestructiveSubtitle;
 
   /// No description provided for @aiToolRunning.
   ///

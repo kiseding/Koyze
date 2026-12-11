@@ -30,6 +30,10 @@ enum AiToolCategory {
 ///
 /// [mutating] 为真表示它会改变用户数据或播放状态，只有 [AiToolbox.allowActions]
 /// 打开时才下发给模型。所有 [run] 都直接打到服务层，不经过界面。
+///
+/// [destructive] 为真的操作不可撤销或影响持久（删歌单、清缓存、改本地
+/// 文件标签、增删定时任务）：即便执行权限打开，也默认不下发——用户在
+/// 设置里单独打开 [AiToolbox.allowDestructiveActions] 才交给模型。
 class AiTool {
   const AiTool({
     required this.name,
@@ -38,6 +42,7 @@ class AiTool {
     required this.parameters,
     required this.run,
     this.mutating = false,
+    this.destructive = false,
   });
 
   final String name;
@@ -46,6 +51,7 @@ class AiTool {
   final Map<String, dynamic> parameters;
   final Future<Object?> Function(Map<String, dynamic> args) run;
   final bool mutating;
+  final bool destructive;
 
   Map<String, dynamic> get spec => {
     'type': 'function',
@@ -78,6 +84,7 @@ class AiToolbox {
     required this.schedules,
     required this.local,
     this.allowActions = true,
+    this.allowDestructiveActions = false,
   });
 
   final AiPlaybackPort playback;
@@ -98,6 +105,10 @@ class AiToolbox {
 
   /// 是否允许改变状态的操作。关掉后只保留只读工具。
   final bool allowActions;
+
+  /// 是否允许不可撤销 / 持久影响的操作（删歌单、清缓存、改本地标签、
+  /// 增删定时任务）。独立于 [allowActions]，默认关闭。
+  final bool allowDestructiveActions;
 
   static const String searchLibrary = 'search_library';
   static const String listPlaylists = 'list_playlists';
@@ -175,8 +186,13 @@ class AiToolbox {
   /// 交给接口的 `tools[]`：无权限时写操作整个不下发。
   List<Map<String, dynamic>> get specs => [
     for (final tool in _tools)
-      if (allowActions || !tool.mutating) tool.spec,
+      if (_toolAllowed(tool)) tool.spec,
   ];
+
+  bool _toolAllowed(AiTool tool) {
+    if (tool.destructive) return allowActions && allowDestructiveActions;
+    return allowActions || !tool.mutating;
+  }
 
   AiTool? toolNamed(String name) {
     for (final tool in _tools) {
@@ -186,10 +202,16 @@ class AiToolbox {
   }
 
   /// 当前播放状态的一句话摘要，随系统提示一起发出去，省掉一次查询。
+  ///
+  /// 歌名/歌手来自网络音源，是不可信输入：去掉控制字符并截断，避免
+  /// 超长内容或换行伪造把系统提示的结构撑坏。
   String get stateLine {
     final song = playback.currentSong;
     return [
-      song == null ? '当前没有播放中的歌曲' : '正在播放《${song.name}》- ${song.singer}',
+      song == null
+          ? '当前没有播放中的歌曲'
+          : '正在播放《${_sanitizeForPrompt(song.name)}》'
+                '- ${_sanitizeForPrompt(song.singer)}',
       playback.isPlaying ? '播放中' : '已暂停',
       '音量 ${(playback.volume * 100).round()}%',
       '随机${playback.shuffleEnabled ? '开' : '关'}',
@@ -199,6 +221,14 @@ class AiToolbox {
         '睡眠定时 ${(remaining.inSeconds / 60).ceil()} 分钟后',
       _sourceLine,
     ].join('，');
+  }
+
+  static String _sanitizeForPrompt(String value) {
+    final cleaned = value
+        .replaceAll(RegExp(r'[\p{Cc}\p{Cf}]', unicode: true), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return cleaned.length > 80 ? '${cleaned.substring(0, 80)}…' : cleaned;
   }
 
   /// 音源概况。写进系统提示，模型不必为「能不能播」每次都调一次工具。
@@ -218,6 +248,12 @@ class AiToolbox {
     if (tool == null) return jsonEncode({'error': '未知工具：${call.name}'});
     if (tool.mutating && !allowActions) {
       return jsonEncode({'error': '执行权限已关闭，只能用文字告诉用户该怎么做'});
+    }
+    if (tool.destructive && !allowDestructiveActions) {
+      return jsonEncode({
+        'error': '这个操作不可撤销，用户没有开启对应的 AI 权限；'
+            '如需执行，让用户在 AI 设置里打开「允许不可撤销操作」，或由用户自己来做',
+      });
     }
     try {
       return _limitedJson(await tool.run(call.arguments));
@@ -476,6 +512,7 @@ class AiToolbox {
       },
       _runDeletePlaylist,
       required: ['playlist'],
+      destructive: true,
     ),
     _write(
       addSongsTool,
@@ -546,6 +583,7 @@ class AiToolbox {
         'title': {'type': 'string', 'description': '歌名，task_id 未知时用'},
       },
       _runDeleteDownload,
+      destructive: true,
     ),
     _write(
       clearDownloadCacheTool,
@@ -553,6 +591,7 @@ class AiToolbox {
       '清空下载缓存目录里已经下载的文件。不可撤销。',
       <String, dynamic>{},
       _runClearDownloadCache,
+      destructive: true,
     ),
 
     // ---------------------------------------------------------------- 音源
@@ -769,6 +808,8 @@ class AiToolbox {
       },
       _runManageSchedule,
       required: ['action'],
+      // 定时任务会在没人看的时候跑 prompt，属持久影响面，归入破坏性档。
+      destructive: true,
     ),
 
     _write(
@@ -798,6 +839,8 @@ class AiToolbox {
       },
       _runWriteLocalTags,
       required: ['song_id'],
+      // 直接改写本地文件，误写只能靠用户重新编辑 tag 找回。
+      destructive: true,
     ),
   ];
 
@@ -808,6 +851,7 @@ class AiToolbox {
     Map<String, dynamic> properties,
     Future<Object?> Function(Map<String, dynamic> args) run, {
     List<String> required = const [],
+    bool destructive = false,
   }) => AiTool(
     name: name,
     category: category,
@@ -819,6 +863,7 @@ class AiToolbox {
     },
     run: run,
     mutating: true,
+    destructive: destructive,
   );
 
   // ------------------------------------------------------------------ 只读

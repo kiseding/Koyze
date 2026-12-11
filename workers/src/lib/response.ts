@@ -94,12 +94,21 @@ export async function readJsonBody(
     return jsonResponse({ error: '请求体过大' }, 413);
   }
 
+  // Read the body as a stream and abort as soon as the cap is exceeded.
+  // request.arrayBuffer() would buffer the whole body in memory first, so a
+  // chunked request with no Content-Length could force a full (potentially
+  // huge) allocation before the 413 is ever produced.
+  let bytes: Uint8Array;
+  try {
+    const capped = await readBodyCapped(request, maxBytes);
+    if (capped instanceof Response) return capped;
+    bytes = capped;
+  } catch {
+    return jsonResponse({ error: '无效请求' }, 400);
+  }
+
   let parsed: unknown;
   try {
-    const bytes = await request.arrayBuffer();
-    if (bytes.byteLength > maxBytes) {
-      return jsonResponse({ error: '请求体过大' }, 413);
-    }
     parsed = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return jsonResponse({ error: '无效请求' }, 400);
@@ -108,6 +117,33 @@ export async function readJsonBody(
     return jsonResponse({ error: '无效请求' }, 400);
   }
   return { body: parsed as Record<string, unknown> };
+}
+
+/** Stream up to maxBytes from the request body, or a 413 once it overflows. */
+async function readBodyCapped(request: Request, maxBytes: number): Promise<Uint8Array | Response> {
+  const reader = request.body?.getReader();
+  if (!reader) return new Uint8Array(0);
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      // Stop consuming: the runtime tears the connection down once we cancel.
+      await reader.cancel().catch(() => {});
+      return jsonResponse({ error: '请求体过大' }, 413);
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }
 
 export async function readJsonRequest(

@@ -80,8 +80,13 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     }
 
     final s = S.of(context);
+    // 侧栏壳层与独立宽屏路由都走双栏版式；后者虽没有侧栏，页面本身
+    // 已经拿到了完整宽度（shellContentWidth 上限 900），仍按竖屏单列
+    // 渲染会把主卡区撑得过大。
+    final wideViewport = MediaQuery.sizeOf(context).width >= 720;
     final isLandscapeShell =
-        !widget.standalone && RootShellLayout.usesSideNavigationOf(context);
+        RootShellLayout.usesSideNavigationOf(context) ||
+        (widget.standalone && wideViewport);
     void openSettings() => showLeaderboardSettingsSheet(context);
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,

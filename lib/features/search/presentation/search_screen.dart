@@ -1835,7 +1835,12 @@ class _HighlightedText extends StatelessWidget {
   Widget build(BuildContext context) {
     final needle = query.trim().toLowerCase();
     final haystack = text.toLowerCase();
-    if (needle.isEmpty || !haystack.contains(needle)) {
+    // toLowerCase 对个别字符（如 U+0130 'İ'）会改变字符串长度， lowered
+    // 的命中下标就不再对应原文，substring 会越界或高亮错位。长度不一致
+    // 时放弃高亮，按纯文本渲染。
+    if (needle.isEmpty ||
+        haystack.length != text.length ||
+        !haystack.contains(needle)) {
       return Text(
         text,
         maxLines: 1,

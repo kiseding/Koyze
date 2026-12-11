@@ -297,6 +297,25 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     );
   }
 
+  Widget _heatmapCell(int count, int maxCount) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 1.5),
+      child: Container(
+        decoration: BoxDecoration(
+          color: count == 0
+              ? AppColors.fill(context)
+              : AppColors.accentOf(context).withValues(
+                  alpha: 0.35 + 0.65 * (count / maxCount),
+                ),
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(3),
+          ),
+        ),
+        height: count == 0 ? 4 : 8 + 44 * (count / maxCount),
+      ),
+    );
+  }
+
   Widget _buildHeatmap(List<(DateTime, int)> days) {
     if (days.isEmpty) return const SizedBox.shrink();
     final maxCount = days
@@ -325,29 +344,35 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           const SizedBox(height: 10),
           SizedBox(
             height: 56,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final (_, count) in days)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 1.5),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: count == 0
-                              ? AppColors.fill(context)
-                              : AppColors.accentOf(context).withValues(
-                                  alpha: 0.35 + 0.65 * (count / maxCount),
-                                ),
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(3),
-                          ),
-                        ),
-                        height: count == 0 ? 4 : 8 + 44 * (count / maxCount),
-                      ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // 全范围（all）的热力图最长 740 天；一排 Expanded 每格
+                // 被压到 3px 以下必然 RenderFlex 溢出。格子太挤时改成
+                // 横向滚动：每格固定 7px，内容不变。
+                final perDay = days.isEmpty
+                    ? double.infinity
+                    : constraints.maxWidth / days.length;
+                final cells = [
+                  for (final (_, count) in days)
+                    Expanded(child: _heatmapCell(count, maxCount)),
+                ];
+                if (perDay >= 7) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: cells,
+                  );
+                }
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: days.length * 7.0,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: cells,
                     ),
                   ),
-              ],
+                );
+              },
             ),
           ),
           const SizedBox(height: 6),

@@ -420,6 +420,8 @@ void main() {
     test('补到的封面也套用平台封面规则', () async {
       // 有的 CDN 只在自家域名下给图，接口回的是明文 http，规范化升到 https
       // 后证书对不上。差异交给 `artwork.upgrades` 改写，运行时不认识域名。
+      // 改写落到的域名要声明进 `artwork.hosts`：跨域改写不声明会被安全闸
+      // 拒掉（见 platform_artwork_test 的 non-https / undeclared hosts 用例）。
       final adapter = _QueueAdapter([
         const _FakeResponse('http://img.cdn.example.net/cover/9.jpg'),
       ]);
@@ -428,6 +430,7 @@ void main() {
         'name': '示例平台',
         'baseUrl': 'https://api.example.com',
         'artwork': {
+          'hosts': ['img.example.com'],
           'upgrades': [
             {
               'pattern': r'^https?://img\.cdn\.example\.net/',

@@ -134,14 +134,14 @@ export async function handleSyncSnapshot(request: Request, env: Env): Promise<Re
   if (!userId) return jsonResponse({ error: '未登录' }, 401);
   const playlists = await env.DB.prepare(
     `SELECT id, name, position FROM playlists
-     WHERE user_id = ? AND id NOT LIKE '__stage__:%'
+     WHERE user_id = ? AND substr(id, 1, 9) != '__stage__'
      ORDER BY position`,
   ).bind(userId).all<{ id: string; name: string; position: number }>();
   const songs = await env.DB.prepare(
     `SELECT playlist_id, playlist_item_id, id, name, singer, source, songmid,
             album_name, img, interval, hash, metadata, position
      FROM playlist_songs
-     WHERE user_id = ? AND playlist_id NOT LIKE '__stage__:%'
+     WHERE user_id = ? AND substr(playlist_id, 1, 9) != '__stage__'
      ORDER BY playlist_id, position`,
   ).bind(userId).all<Record<string, unknown>>();
   const grouped = new Map<string, Record<string, unknown>[]>();

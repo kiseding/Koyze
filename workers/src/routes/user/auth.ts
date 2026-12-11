@@ -171,11 +171,20 @@ export async function handleUserRegister(request: Request, env: Env): Promise<Re
   const normalized = normalizeUsername(username);
   const ip = getClientIP(request);
   const regLimiter = new RateLimiter(env.RATE_LIMITER);
+  // B1: the account bucket must live in its own shard keyed by the account
+  // name (same pattern as login). Keeping it in the per-IP shard would let an
+  // attacker rotate IPs to get unlimited register attempts against one name.
+  const accountShard = `auth-acct:${normalized}`;
   try {
-    const rateCheck = await regLimiter.check(ip, [
-      { key: 'ip', max: REGISTER_IP_MAX, windowSeconds: REGISTER_WINDOW_SECONDS },
-      { key: `account:${normalized}`, max: REGISTER_ACCOUNT_MAX, windowSeconds: REGISTER_WINDOW_SECONDS },
+    const [ipCheck, accountCheck] = await Promise.all([
+      regLimiter.check(ip, [
+        { key: 'ip', max: REGISTER_IP_MAX, windowSeconds: REGISTER_WINDOW_SECONDS },
+      ]),
+      regLimiter.check(ip, [
+        { key: `account:${normalized}`, max: REGISTER_ACCOUNT_MAX, windowSeconds: REGISTER_WINDOW_SECONDS },
+      ], accountShard),
     ]);
+    const rateCheck = ipCheck.allowed ? accountCheck : ipCheck;
     if (!rateCheck.allowed) {
       return jsonResponse({ error: '注册过于频繁，请稍后再试' }, 429);
     }

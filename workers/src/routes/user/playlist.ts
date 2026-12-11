@@ -102,21 +102,21 @@ export async function handleUserPlaylist(request: Request, env: Env): Promise<Re
 
   // P2-2: cap rows to keep the response bounded for power users.
   const playlists = await env.DB.prepare(
-    "SELECT * FROM playlists WHERE user_id = ? AND id != 'love' AND id NOT LIKE '__stage__:%' ORDER BY position LIMIT 200"
+    "SELECT * FROM playlists WHERE user_id = ? AND id != 'love' AND substr(id, 1, 9) != '__stage__' ORDER BY position LIMIT 200"
   ).bind(userId).all<any>();
   const playlistTotal = await env.DB.prepare(
-    "SELECT COUNT(*) AS count FROM playlists WHERE user_id = ? AND id != 'love' AND id NOT LIKE '__stage__:%'"
+    "SELECT COUNT(*) AS count FROM playlists WHERE user_id = ? AND id != 'love' AND substr(id, 1, 9) != '__stage__'"
   ).bind(userId).first<{ count: number }>();
 
   let allSongs: any[] = [];
   if (playlists.results?.length) {
     const songsResult = await env.DB.prepare(
-      "SELECT * FROM playlist_songs WHERE user_id = ? AND playlist_id != ? AND playlist_id NOT LIKE '__stage__:%' ORDER BY playlist_id, position LIMIT 20000"
+      "SELECT * FROM playlist_songs WHERE user_id = ? AND playlist_id != ? AND substr(playlist_id, 1, 9) != '__stage__' ORDER BY playlist_id, position LIMIT 20000"
     ).bind(userId, 'love').all<any>();
     allSongs = songsResult.results || [];
   }
   const songTotal = await env.DB.prepare(
-    "SELECT COUNT(*) AS count FROM playlist_songs WHERE user_id = ? AND playlist_id != 'love' AND playlist_id NOT LIKE '__stage__:%'"
+    "SELECT COUNT(*) AS count FROM playlist_songs WHERE user_id = ? AND playlist_id != 'love' AND substr(playlist_id, 1, 9) != '__stage__'"
   ).bind(userId).first<{ count: number }>();
 
   const songsByPlaylist = new Map<string, any[]>();

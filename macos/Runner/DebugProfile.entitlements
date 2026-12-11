@@ -12,8 +12,7 @@
 	<true/>
 	<key>com.apple.security.cs.allow-jit</key>
 	<true/>
-	<key>com.apple.security.device.audio-input</key>
-	<true/>
+	<!-- 语音输入（43bafd4a）整个移除后不再录音，audio-input 沙盒声明一并撤下。 -->
 	<key>com.apple.security.network.client</key>
 	<true/>
 	<key>com.apple.security.network.server</key>

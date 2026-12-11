@@ -82,7 +82,12 @@ class PlayerService {
     if (manualPlayName != null) {
       _notifyManualPlay(manualPlayName);
     }
-    final playableSongs = await _withoutDisliked(songs);
+    // C7: 过滤掉不喜欢的歌后列表会变短，点歌的原索引也会跟着前移。
+    // 这里记下每个可播曲目在原列表里的位置，再按「目标位置」重定位，
+    // 不再把原索引直接 clamp 进新列表——那会错播后面的歌。
+    final (playableSongs, playableOrigins) = await _withoutDislikedIndexed(
+      songs,
+    );
     if (!ownsQueueReplacement(generation)) return;
     if (playableSongs.isEmpty) {
       currentLazyPlaylistId = null;
@@ -95,7 +100,13 @@ class PlayerService {
       }
       return;
     }
-    final safeIndex = index.clamp(0, playableSongs.length - 1);
+    var safeIndex = 0;
+    if (songs.isNotEmpty) {
+      final wanted = index.clamp(0, songs.length - 1);
+      // 目标本身被过滤掉时，退到它之后第一首可播的；后面没有了就从头。
+      safeIndex = playableOrigins.indexWhere((origin) => origin >= wanted);
+      if (safeIndex < 0) safeIndex = 0;
+    }
     currentLazyPlaylistId = null;
     currentLazyPlaylistSongCount = 0;
     nowPlayingLeaderboardId = leaderboardId;
@@ -319,13 +330,25 @@ class PlayerService {
     }
   }
 
-  Future<List<MusicItem>> _withoutDisliked(List<MusicItem> songs) async {
-    if (_isDisliked == null || songs.isEmpty) return songs;
-    final result = <MusicItem>[];
-    for (final song in songs) {
-      if (!await _isSongDisliked(song)) result.add(song);
+  /// 过滤掉不喜欢的歌，并返回每首可播曲目在原列表里的索引，
+  /// 供 [playPlaylist] 把点歌位置映射到过滤后的新位置（C7）。
+  Future<(List<MusicItem>, List<int>)> _withoutDislikedIndexed(
+    List<MusicItem> songs,
+  ) async {
+    if (_isDisliked == null || songs.isEmpty) {
+      return (List<MusicItem>.of(songs), [
+        for (var i = 0; i < songs.length; i++) i,
+      ]);
     }
-    return result;
+    final result = <MusicItem>[];
+    final origins = <int>[];
+    for (var i = 0; i < songs.length; i++) {
+      if (!await _isSongDisliked(songs[i])) {
+        result.add(songs[i]);
+        origins.add(i);
+      }
+    }
+    return (result, origins);
   }
 
   Future<void> dislikeAndSkipCurrent(

@@ -52,7 +52,10 @@ vec4 sampleBg(vec2 uv) {
 
 float superellipseCornerSDF(vec2 p, float r, float n) {
   p = abs(p);
-  float v = pow(pow(p.x, n) + pow(p.y, n), 1.0 / n);
+  // pow(0, n) 在 GLSL 规范中未定义（n < 1 时结果可能 NaN），不少驱动
+  // 会把整个角上的折射场带成 NaN 黑块。把底数抬到 >= 一个极小值。
+  float e = 1e-6;
+  float v = pow(pow(max(p.x, e), n) + pow(max(p.y, e), n), 1.0 / n);
   return v - r;
 }
 

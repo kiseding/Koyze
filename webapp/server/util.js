@@ -178,6 +178,25 @@ function pinnedRequest(parsed, addresses, { method, headers, body, remainingMs }
       }
       settled = true
       clearTimeout(timer)
+      // 头到达后不再有整体限时：上游可以无限期挂住响应体（慢速拖流），
+      // 占着 socket 与内存。加一个空闲看门狗：数据流只要还在推进就
+      // 续期，彻底停住才掐断。
+      const idleTimeout = Math.max(5000, Math.min(remainingMs, 30000))
+      let watchdog = setTimeout(destroyStream, idleTimeout)
+      watchdog.unref?.()
+      function destroyStream() {
+        if (!res.destroyed && !res.readableEnded) {
+          res.destroy(new Error('upstream response body stalled'))
+        }
+      }
+      res.on('data', () => {
+        clearTimeout(watchdog)
+        watchdog = setTimeout(destroyStream, idleTimeout)
+        watchdog.unref?.()
+      })
+      res.on('end', () => clearTimeout(watchdog))
+      res.on('error', () => clearTimeout(watchdog))
+      res.on('close', () => clearTimeout(watchdog))
       const responseHeaders = new Headers()
       for (const [key, val] of Object.entries(res.headers)) {
         if (Array.isArray(val)) {

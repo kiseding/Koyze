@@ -675,6 +675,19 @@ final class SyncPhase1Service {
         );
       }
     }
+    if (preserveLocalFavoritesIfCloudEmpty) {
+      // Same guard for the other device-local system playlists: a snapshot
+      // never carries them, and replaceAll would rebuild them empty, wiping
+      // the local play history and the on-device library.
+      for (final systemId in const ['recent', 'local']) {
+        if (playlists.any((playlist) => playlist.id == systemId)) continue;
+        final local = service.getPlaylist(systemId);
+        if (local == null) continue;
+        playlists.add(
+          local.copyWith(songs: await service.getAllSongs(systemId)),
+        );
+      }
+    }
     await service.withoutSyncRecording(
       () => service.replaceAll(playlists, syncable: false),
     );

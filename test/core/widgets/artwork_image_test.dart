@@ -440,9 +440,9 @@ class _FakeHttpClientResponse extends Stream<List<int>>
   _FakeHttpClientResponse({
     required this.statusCode,
     required this.contentLength,
-    required List<List<int>> chunks,
+    required this._chunks,
     Map<String, String> responseHeaders = const {},
-  }) : _chunks = chunks {
+  }) {
     responseHeaders.forEach((key, value) {
       _headers.set(key, value);
     });

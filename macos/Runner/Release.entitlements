@@ -10,8 +10,8 @@
 	     声明这一项，否则创建目录就会失败，下载全部报错。 -->
 	<key>com.apple.security.files.downloads.read-write</key>
 	<true/>
-	<key>com.apple.security.device.audio-input</key>
-	<true/>
+	<!-- 语音输入（43bafd4a）整个移除后不再录音，audio-input 沙盒声明
+	     一并撤下：App Review 会按声明追问用途，保留即需回答麦克风。 -->
 	<key>com.apple.security.network.client</key>
 	<true/>
 </dict>

@@ -56,6 +56,31 @@ class ArtworkDiskCache {
     final dir = Directory(base);
     await dir.create(recursive: true);
     _root = dir.path;
+    // 启动时清扫上次会话崩溃/断电留下的 .part 临时文件——put() 只在
+    // 正常路径的 finally 里删它们，异常退出后没人回收（C6）。
+    unawaited(_sweepPartFiles(dir));
+  }
+
+  Future<void> _sweepPartFiles(Directory dir) async {
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments.last;
+        // 只回收自己命名的 <sha1>.<generation>.part；目录里理论上没有
+        // 别的东西，但按前缀+后缀收敛，避免误删。
+        final dotPart = name.lastIndexOf('.part');
+        if (dotPart < 0 || dotPart + '.part'.length != name.length) continue;
+        final stem = name.substring(0, dotPart);
+        if (stem.length != 41 || !stem.contains('.')) continue;
+        await entity.delete();
+      }
+    } catch (error) {
+      AppLog.instance.record(
+        'cache.artwork',
+        'sweeping part files failed: $error',
+        level: AppLogLevel.info,
+      );
+    }
   }
 
   String _keyFor(String url) =>

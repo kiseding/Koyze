@@ -86,7 +86,7 @@ jobs:
       HAP_BUILD_MODE: ${{ inputs.mode || 'release' }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       # 工具链放哪都行，凭据从仓库配置来：
       #   同仓库 Release（默认）：什么都不用配，但公开仓库的 Release 附件也是公开的，
@@ -126,7 +126,7 @@ jobs:
             [ -d "/d/fo/command-line-tools/$d" ] && echo "D:/fo/command-line-tools/$d" >> "$GITHUB_PATH"
           done
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
           java-version: '21'
@@ -503,7 +503,7 @@ jobs:
           bash .github/scripts/write_platform_checksums.sh "$out" harmonyos
           ls -lh "$out"/*
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Koyze-HarmonyOS-HAPs-${{ github.sha }}
           path: build/harmonyos-${{ env.HAP_BUILD_MODE }}/*
@@ -512,7 +512,7 @@ jobs:
 
       - name: 上传 HAP 到 GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ github.ref_name }}
           files: build/harmonyos-${{ env.HAP_BUILD_MODE }}/*

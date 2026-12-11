@@ -101,6 +101,7 @@ class _AiSettingsScreenState extends ConsumerState<AiSettingsScreen> {
     AiConfig current, {
     bool? toolsEnabled,
     bool? allowActions,
+    bool? allowDestructiveActions,
   }) async {
     await ref
         .read(aiConfigProvider.notifier)
@@ -108,6 +109,7 @@ class _AiSettingsScreenState extends ConsumerState<AiSettingsScreen> {
           current.copyWith(
             toolsEnabled: toolsEnabled,
             allowActions: allowActions,
+            allowDestructiveActions: allowDestructiveActions,
           ),
         );
   }
@@ -297,6 +299,18 @@ class _AiSettingsScreenState extends ConsumerState<AiSettingsScreen> {
             onChanged: _busy
                 ? null
                 : (value) => _applyFlags(config, allowActions: value),
+          ),
+          const SizedBox(height: 10),
+          _buildToggle(
+            context,
+            title: s.aiDestructiveTitle,
+            subtitle: s.aiDestructiveSubtitle,
+            value: config.allowDestructiveActions,
+            enabled: config.toolsEnabled && config.allowActions,
+            onChanged: _busy
+                ? null
+                : (value) =>
+                      _applyFlags(config, allowDestructiveActions: value),
           ),
           const SizedBox(height: 24),
           Row(

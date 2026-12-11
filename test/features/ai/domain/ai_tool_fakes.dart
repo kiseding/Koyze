@@ -699,8 +699,12 @@ class ToolFakes {
   final FakeLocal local;
   final List<String> queries = [];
 
-  AiToolbox toolbox({bool allowActions = true}) => AiToolbox(
+  AiToolbox toolbox({
+    bool allowActions = true,
+    bool allowDestructiveActions = true,
+  }) => AiToolbox(
     allowActions: allowActions,
+    allowDestructiveActions: allowDestructiveActions,
     playback: playback,
     playlists: playlists,
     downloads: downloads,

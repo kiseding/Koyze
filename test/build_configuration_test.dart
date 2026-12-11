@@ -135,9 +135,11 @@ void main() {
       final workflow = File(
         '.github/workflows/build-$platform.yml',
       ).readAsStringSync();
+      // 供应链护栏：flutter-action 必须钉在完整 commit SHA 上（可变 tag
+      // 会被上游重指）。这里同时要求注释里带版本号，方便人工核对。
       expect(
         RegExp(
-          r'uses: subosito/flutter-action@v2\s*$',
+          r'uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2\.23\.0\s*$',
           multiLine: true,
         ).allMatches(workflow),
         hasLength(1),
@@ -1024,7 +1026,9 @@ void main() {
       final verify = workflow.indexOf(
         'name: Verify release tag matches pubspec version',
       );
-      final flutter = workflow.indexOf('uses: subosito/flutter-action@v2');
+      final flutter = workflow.indexOf(
+        'uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2',
+      );
 
       expect(checkout, greaterThanOrEqualTo(0), reason: platform);
       expect(verify, greaterThan(checkout), reason: platform);

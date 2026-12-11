@@ -35,8 +35,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Koyze 使用系统语音识别，把语音转成文字发给 AI 助手</string>
+	<!-- 语音输入（43bafd4a）整个移除后不再调用系统语音识别；
+	     声明一并撤下，避免 App Review 按声明追问麦克风用途。 -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Koyze 需要访问局域网中的 NAS 音乐服务器（Navidrome / Subsonic / Emby / Jellyfin / Plex）</string>
 </dict>

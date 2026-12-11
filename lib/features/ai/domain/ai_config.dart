@@ -16,6 +16,7 @@ class AiConfig {
     this.model = '',
     this.toolsEnabled = true,
     this.allowActions = true,
+    this.allowDestructiveActions = false,
   });
 
   /// 用户填的地址，允许是 `https://api.deepseek.com`、
@@ -29,6 +30,10 @@ class AiConfig {
   /// 是否允许工具执行会改变状态的操作：播放、建歌单、收藏、下载、删除等。
   /// 默认打开——助手的意义就是替你把事做完；只想让它查资料时再关掉。
   final bool allowActions;
+
+  /// 是否允许不可撤销 / 持久影响的操作：删歌单、删下载文件、清缓存、
+  /// 改本地文件标签、增删定时任务。默认关闭，与 [allowActions] 分开。
+  final bool allowDestructiveActions;
 
   static const AiConfig empty = AiConfig();
 
@@ -47,11 +52,14 @@ class AiConfig {
     String? model,
     bool? toolsEnabled,
     bool? allowActions,
+    bool? allowDestructiveActions,
   }) => AiConfig(
     baseUrl: baseUrl ?? this.baseUrl,
     model: model ?? this.model,
     toolsEnabled: toolsEnabled ?? this.toolsEnabled,
     allowActions: allowActions ?? this.allowActions,
+    allowDestructiveActions:
+        allowDestructiveActions ?? this.allowDestructiveActions,
   );
 
   static String normalizeBaseUrl(String raw) {
@@ -112,6 +120,7 @@ class AiConfig {
     'model': model.trim(),
     if (!toolsEnabled) 'toolsEnabled': false,
     if (!allowActions) 'allowActions': false,
+    if (allowDestructiveActions) 'allowDestructiveActions': true,
   };
 
   factory AiConfig.fromJson(Map<String, dynamic> json) => AiConfig(
@@ -120,6 +129,7 @@ class AiConfig {
     toolsEnabled: json['toolsEnabled'] != false,
     // 旧版本存的是 allowWrites（默认关），读回来一并当成执行权限。
     allowActions: json['allowActions'] ?? json['allowWrites'] ?? true,
+    allowDestructiveActions: json['allowDestructiveActions'] == true,
   );
 
   @override
@@ -128,10 +138,17 @@ class AiConfig {
       other.baseUrl == baseUrl &&
       other.model == model &&
       other.toolsEnabled == toolsEnabled &&
-      other.allowActions == allowActions;
+      other.allowActions == allowActions &&
+      other.allowDestructiveActions == allowDestructiveActions;
 
   @override
-  int get hashCode => Object.hash(baseUrl, model, toolsEnabled, allowActions);
+  int get hashCode => Object.hash(
+    baseUrl,
+    model,
+    toolsEnabled,
+    allowActions,
+    allowDestructiveActions,
+  );
 }
 
 enum AiConfigProblem { missingBaseUrl, invalidBaseUrl, missingModel }

@@ -1058,7 +1058,6 @@ class S {
   String get aiTestConnection => _l10n.aiTestConnection;
   String get aiTesting => _l10n.aiTesting;
   String get aiTestOk => _l10n.aiTestOk;
-  String get aiTestingVoice => _l10n.aiTestingVoice;
   String get aiConfigSaved => _l10n.aiConfigSaved;
   String get aiConfigInvalid => _l10n.aiConfigInvalid;
   String get aiErrorNotConfigured => _l10n.aiErrorNotConfigured;
@@ -1080,6 +1079,8 @@ class S {
   String get aiToolsSubtitle => _l10n.aiToolsSubtitle;
   String get aiActionsTitle => _l10n.aiActionsTitle;
   String get aiActionsSubtitle => _l10n.aiActionsSubtitle;
+  String get aiDestructiveTitle => _l10n.aiDestructiveTitle;
+  String get aiDestructiveSubtitle => _l10n.aiDestructiveSubtitle;
   String get aiAssistantTitle => _l10n.aiAssistantTitle;
   String get aiAssistantSubtitle => _l10n.aiAssistantSubtitle;
   String get aiAssistantPlaceholder => _l10n.aiAssistantPlaceholder;

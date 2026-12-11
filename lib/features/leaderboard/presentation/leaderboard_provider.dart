@@ -125,8 +125,16 @@ class LeaderboardCategoriesNotifier
       for (var i = 0; i < categories.length; i++)
         (categories[i], rank[categories[i].platform] ?? ids.length + i),
     ];
-    indexed.sort((a, b) => a.$2.compareTo(b.$2));
-    return [for (final entry in indexed) entry.$1];
+    // List.sort 不稳定：rank 相同（含全部未知平台）时相对顺序会抖动。
+    // 把原下标当次序键，保证排序是稳定的。
+    final withIndex = [
+      for (var i = 0; i < indexed.length; i++) (indexed[i].$1, indexed[i].$2, i),
+    ];
+    withIndex.sort((a, b) {
+      final byRank = a.$2.compareTo(b.$2);
+      return byRank != 0 ? byRank : a.$3.compareTo(b.$3);
+    });
+    return [for (final entry in withIndex) entry.$1];
   }
 
   List<LeaderboardCategory> _activeRemote(
@@ -502,11 +510,13 @@ final leaderboardSongsProvider = FutureProvider.family<List<MusicItem>, String>(
   (ref, leaderboardId) async {
     final builtIn = ref.watch(platformManagerProvider);
     // 从 categoryId 中提取平台信息
-    // 格式: "platform:id"，如 "kw:93"
-    final parts = leaderboardId.split(':');
-    if (parts.length != 2) return [];
-    final platformId = parts[0];
-    final id = parts[1];
+    // 格式: "platform:id"。榜单 id 本身可以含冒号（平台侧自定义 id），
+    // 只按第一个冒号切；没有冒号说明不是平台榜单，返回空。
+    final separator = leaderboardId.indexOf(':');
+    if (separator <= 0) return [];
+    final platformId = leaderboardId.substring(0, separator);
+    final id = leaderboardId.substring(separator + 1);
+    if (platformId.isEmpty || id.isEmpty) return [];
     return builtIn.getLeaderboardSongs(platformId, id);
   },
 );

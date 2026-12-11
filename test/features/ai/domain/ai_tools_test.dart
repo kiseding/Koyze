@@ -273,6 +273,29 @@ void main() {
     expect(fakes.playlists.deleted, isEmpty);
   });
 
+  test(
+    'destructive tools stay hidden and refuse to run when the extra flag is off',
+    () async {
+      final fakes = ToolFakes();
+      final toolbox = fakes.toolbox(allowDestructiveActions: false);
+      final names = toolbox.specs
+          .map((spec) => (spec['function'] as Map)['name'])
+          .toList();
+
+      expect(names, isNot(contains(AiToolbox.deletePlaylistTool)));
+      expect(names, isNot(contains(AiToolbox.clearDownloadCacheTool)));
+      expect(names, isNot(contains(AiToolbox.writeLocalTagsTool)));
+      expect(names, contains(AiToolbox.playSong));
+
+      final result = await run(toolbox, AiToolbox.deletePlaylistTool, {
+        'playlist': '临时',
+      });
+
+      expect(result['error'], isNotNull);
+      expect(fakes.playlists.deleted, isEmpty);
+    },
+  );
+
   test('delete_playlist removes a user playlist by name', () async {
     final fakes = ToolFakes(playlists: [playlist('p1', '临时', [])]);
     final result = await run(fakes.toolbox(), AiToolbox.deletePlaylistTool, {

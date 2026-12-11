@@ -2447,9 +2447,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiTestOk => '连接正常';
 
   @override
-  String get aiTestingVoice => '正在测语音…';
-
-  @override
   String get aiConfigSaved => 'AI 设置已保存';
 
   @override
@@ -2513,6 +2510,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiActionsSubtitle => '关闭后只允许查询';
+
+  @override
+  String get aiDestructiveTitle => '允许不可撤销操作';
+
+  @override
+  String get aiDestructiveSubtitle =>
+      '删歌单、删下载文件、清缓存、改本地标签、增删定时任务。默认关闭，请确认需要后再打开';
 
   @override
   String aiToolRunning(String tool) {

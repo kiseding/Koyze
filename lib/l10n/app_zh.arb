@@ -778,7 +778,6 @@
   "aiTestConnection": "测试连接",
   "aiTesting": "测试中…",
   "aiTestOk": "连接正常",
-  "aiTestingVoice": "正在测语音…",
   "aiConfigSaved": "AI 设置已保存",
   "aiConfigInvalid": "请先填写有效的 http(s) 地址、模型和密钥",
   "aiErrorNotConfigured": "还没有配置 AI",
@@ -800,6 +799,8 @@
   "aiToolsSubtitle": "允许助手查询曲库、歌单、音源和下载",
   "aiActionsTitle": "允许 AI 直接操作应用",
   "aiActionsSubtitle": "关闭后只允许查询",
+  "aiDestructiveTitle": "允许不可撤销操作",
+  "aiDestructiveSubtitle": "删歌单、删下载文件、清缓存、改本地标签、增删定时任务。默认关闭，请确认需要后再打开",
   "aiToolRunning": "正在调用 {tool}…",
   "@aiToolRunning": {
     "placeholders": {

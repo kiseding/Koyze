@@ -242,10 +242,11 @@ async function applySyncEvent(
   if (event.eventType === 'playlist_item.remove') {
     const playlistId = String(event.payload.playlistId ?? '');
     const itemId = String(event.payload.playlistItemId ?? event.payload.songId ?? '');
+    const songmid = String(event.payload.songmid ?? '');
     const source = String(event.payload.source ?? '');
     await env.DB.prepare(
       'DELETE FROM playlist_songs WHERE playlist_id = ? AND user_id = ? AND (playlist_item_id = ? OR (songmid = ? AND source = ?))',
-    ).bind(playlistId, userId, itemId, itemId, source).run();
+    ).bind(playlistId, userId, itemId, songmid, source).run();
     return;
   }
   if (event.eventType === 'playlist_item.move') {

@@ -235,7 +235,7 @@ export async function handleSyncCommit(request: Request, env: Env): Promise<Resp
     ).bind(prefixLength + 1, userId, prefixLength, prefix, userId, baseRevision),
     env.DB.prepare(
       `DELETE FROM playlist_songs
-       WHERE user_id = ? AND playlist_id NOT LIKE '__stage__:%' AND ${guard}`,
+       WHERE user_id = ? AND substr(playlist_id, 1, 9) != '__stage__' AND ${guard}`,
     ).bind(userId, userId, baseRevision),
     env.DB.prepare(
       `INSERT OR IGNORE INTO playlist_songs
@@ -249,7 +249,7 @@ export async function handleSyncCommit(request: Request, env: Env): Promise<Resp
      ).bind(prefixLength + 1, userId, prefixLength, prefix, userId, baseRevision),
     env.DB.prepare(
       `DELETE FROM playlists
-       WHERE user_id = ? AND id NOT LIKE '__stage__:%'
+       WHERE user_id = ? AND substr(id, 1, 9) != '__stage__'
          AND id NOT IN (
             SELECT substr(id, ?) FROM playlists WHERE user_id = ? AND substr(id, 1, ?) = ?
          ) AND ${guard}`,
