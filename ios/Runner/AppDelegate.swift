@@ -249,10 +249,9 @@ import UniformTypeIdentifiers
         result(FlutterError(code: "cancelled", message: "Source request was cancelled", details: nil))
         return
       }
-      guard SourceTransportDelegate.hasOnlyPublicAddresses(host: url.host ?? "") else {
-        result(FlutterError(code: "blocked_address", message: "Source destination is not public", details: nil))
-        return
-      }
+      let host = url.host ?? ""
+      let rawMax = arguments["maximumResponseBytes"] as? Int ?? 10 * 1024 * 1024
+      let maximumResponseBytes = min(max(rawMax, 1), 50 * 1024 * 1024)
       var request = URLRequest(url: url)
       request.httpMethod = arguments["method"] as? String ?? "GET"
       if let headers = arguments["headers"] as? [String: String] {
@@ -264,59 +263,69 @@ import UniformTypeIdentifiers
       let timeoutMs = arguments["timeoutMs"] as? Int ?? 15_000
       request.timeoutInterval = Double(timeoutMs) / 1_000.0
 
-      let configuration = URLSessionConfiguration.ephemeral
-      configuration.httpCookieAcceptPolicy = .never
-      configuration.httpShouldSetCookies = false
-      configuration.requestCachePolicy = .useProtocolCachePolicy
-      let maximumResponseBytes = arguments["maximumResponseBytes"] as? Int ?? 10 * 1024 * 1024
-      let resultGate = FlutterResultGate(result)
-      let delegate = SourceTransportDelegate(maximumResponseBytes: maximumResponseBytes) {
-        [weak self] data, response, error in
+      DispatchQueue.global(qos: .userInitiated).async { [weak self] in
         guard let self else { return }
-        self.sourceTaskLock.lock()
-        self.sourceTasks.removeValue(forKey: id)
-        self.sourceTaskLock.unlock()
-        DispatchQueue.main.async {
-          if let error {
-            resultGate.complete(
-              FlutterError(code: "source_transport", message: error.localizedDescription, details: nil)
-            )
-            return
+        guard SourceTransportDelegate.hasOnlyPublicAddresses(host: host) else {
+          DispatchQueue.main.async {
+            result(FlutterError(code: "blocked_address", message: "Source destination is not public", details: nil))
           }
-          guard let response = response as? HTTPURLResponse else {
-            resultGate.complete(
-              FlutterError(code: "source_transport", message: "Missing HTTP response", details: nil)
-            )
-            return
-          }
-          var headers: [String: [String]] = [:]
-          for (name, value) in response.allHeaderFields {
-            headers[String(describing: name)] = [String(describing: value)]
-          }
-          resultGate.complete([
-            "statusCode": response.statusCode,
-            "statusMessage": HTTPURLResponse.localizedString(forStatusCode: response.statusCode),
-            "headers": headers,
-            "body": (data ?? Data()).base64EncodedString(),
-          ])
+          return
         }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpShouldSetCookies = false
+        configuration.requestCachePolicy = .useProtocolCachePolicy
+        let resultGate = FlutterResultGate(result)
+        let delegate = SourceTransportDelegate(maximumResponseBytes: maximumResponseBytes) {
+          [weak self] data, response, error in
+          guard let self else { return }
+          self.sourceTaskLock.lock()
+          self.sourceTasks.removeValue(forKey: id)
+          self.sourceTaskLock.unlock()
+          DispatchQueue.main.async {
+            if let error {
+              resultGate.complete(
+                FlutterError(code: "source_transport", message: error.localizedDescription, details: nil)
+              )
+              return
+            }
+            guard let response = response as? HTTPURLResponse else {
+              resultGate.complete(
+                FlutterError(code: "source_transport", message: "Missing HTTP response", details: nil)
+              )
+              return
+            }
+            var headers: [String: [String]] = [:]
+            for (name, value) in response.allHeaderFields {
+              headers[String(describing: name)] = [String(describing: value)]
+            }
+            resultGate.complete([
+              "statusCode": response.statusCode,
+              "statusMessage": HTTPURLResponse.localizedString(forStatusCode: response.statusCode),
+              "headers": headers,
+              "body": (data ?? Data()).base64EncodedString(),
+            ])
+          }
+        }
+        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+        delegate.session = session
+        let task = session.dataTask(with: request)
+        self.sourceTaskLock.lock()
+        if self.cancelledSourceTaskIDs.remove(id) != nil {
+          self.sourceTaskLock.unlock()
+          task.cancel()
+          session.finishTasksAndInvalidate()
+          DispatchQueue.main.async {
+            resultGate.complete(
+              FlutterError(code: "cancelled", message: "Source request was cancelled", details: nil)
+            )
+          }
+          return
+        }
+        self.sourceTasks[id] = task
+        self.sourceTaskLock.unlock()
+        task.resume()
       }
-      let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
-      delegate.session = session
-      let task = session.dataTask(with: request)
-      sourceTaskLock.lock()
-      if cancelledSourceTaskIDs.remove(id) != nil {
-        sourceTaskLock.unlock()
-        task.cancel()
-        session.finishTasksAndInvalidate()
-        resultGate.complete(
-          FlutterError(code: "cancelled", message: "Source request was cancelled", details: nil)
-        )
-        return
-      }
-      sourceTasks[id] = task
-      sourceTaskLock.unlock()
-      task.resume()
     }
   }
 
@@ -790,6 +799,9 @@ private final class SourceTransportDelegate: NSObject, URLSessionDataDelegate {
         }
         let first = UInt8((value >> 24) & 0xff)
         let second = UInt8((value >> 16) & 0xff)
+        if first >= 224 || (first == 100 && (second & 0xc0) == 64) {
+          return false
+        }
         if Self.isPrivateIPv4(first, second) {
           return false
         }
@@ -797,16 +809,22 @@ private final class SourceTransportDelegate: NSObject, URLSessionDataDelegate {
         let bytes = address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) {
           withUnsafeBytes(of: $0.pointee.sin6_addr) { Array($0) }
         }
-        // IPv4-mapped IPv6 (::ffff:a.b.c.d)：解码出 IPv4 后按私网规则检查，
-        // 否则 ::ffff:127.0.0.1 等映射地址可绕过上面的 IPv4 拦截。
-        if bytes[0...9].allSatisfy({ $0 == 0 }), bytes[10] == 0xff, bytes[11] == 0xff {
+        // IPv4-mapped (::ffff:a.b.c.d) & IPv4-compatible (::a.b.c.d)
+        let zeroPrefix10 = bytes[0...9].allSatisfy({ $0 == 0 })
+        if zeroPrefix10 && ((bytes[10] == 0xff && bytes[11] == 0xff) || (bytes[10] == 0 && bytes[11] == 0)) {
           if bytes[12...15].allSatisfy({ $0 == 0 }) ||
+             (bytes[12] == 0 && bytes[13] == 0 && bytes[14] == 0 && bytes[15] == 1) ||
+             bytes[12] >= 224 ||
+             (bytes[12] == 100 && (bytes[13] & 0xc0) == 64) ||
              Self.isPrivateIPv4(bytes[12], bytes[13]) {
             return false
           }
-        } else if bytes.allSatisfy({ $0 == 0 }) || bytes == Array(repeating: 0, count: 15) + [1] ||
-           (bytes[0] & 0xfe) == 0xfc ||
-           (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80) || bytes[0] == 0xff {
+        } else if (bytes[0] == 0x00 && bytes[1] == 0x64 && bytes[2] == 0xff && bytes[3] == 0x9b &&
+                   bytes[4...11].allSatisfy({ $0 == 0 })) ||
+                  (bytes[0] == 0x20 && bytes[1] == 0x02) ||
+                  (bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x00 && bytes[3] == 0x00) ||
+                  (bytes[0] & 0xfe) == 0xfc ||
+                  (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80) || bytes[0] == 0xff {
           return false
         }
       }

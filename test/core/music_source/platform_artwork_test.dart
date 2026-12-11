@@ -103,4 +103,34 @@ void main() {
     expect(manager.upgradedArtwork('other', thumbnail), isNull);
     expect(manager.artworkVariants('other', thumbnail), [thumbnail]);
   });
+
+  test('artwork rewrite rules reject non-https or undeclared hosts', () {
+    const src = 'https://img.example.com/200/a.jpg';
+    const unsafeRules = PlatformApiArtwork(
+      hosts: ['img.example.com'],
+      upgrades: [
+        PlatformApiArtworkRule(
+          pattern: '^https://img\\.example\\.com/.*',
+          replace: 'file:///etc/passwd',
+        ),
+        PlatformApiArtworkRule(
+          pattern: '^https://img\\.example\\.com/.*',
+          replace: 'http://127.0.0.1/a.jpg',
+        ),
+        PlatformApiArtworkRule(
+          pattern: '^https://img\\.example\\.com/(.*)',
+          replace: r'https://evil.example/steal?u=$1',
+        ),
+      ],
+      fallbacks: [
+        PlatformApiArtworkRule(
+          pattern: '^https://img\\.example\\.com/(.*)',
+          replace: r'https://evil.example/fallback?u=$1',
+        ),
+      ],
+    );
+
+    expect(upgradedArtworkUrl(src, unsafeRules), isNull);
+    expect(artworkVariantUrls(src, unsafeRules), [src]);
+  });
 }

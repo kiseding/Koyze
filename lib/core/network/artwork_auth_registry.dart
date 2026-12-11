@@ -10,7 +10,7 @@ final Map<String, Map<String, String>> _registry = {};
 
 String? _originOf(String url) {
   final uri = Uri.tryParse(url.trim());
-  if (uri == null || uri.host.isEmpty) return null;
+  if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
   final scheme = uri.scheme.toLowerCase();
   if (scheme != 'http' && scheme != 'https') return null;
   return '$scheme://${uri.host.toLowerCase()}:${uri.port}';

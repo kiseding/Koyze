@@ -577,4 +577,19 @@ void main() {
     expect(await service.search('   '), isEmpty);
     expect(await service.search('hello'), isEmpty);
   });
+
+  test('validateSubsonicServiceUrl infers HTTPS for public IP literals', () {
+    expect(
+      validateSubsonicServiceUrl('203.0.113.10:4533'),
+      'https://203.0.113.10:4533',
+    );
+    expect(
+      validateSubsonicServiceUrl('192.168.1.8:4533'),
+      'http://192.168.1.8:4533',
+    );
+    expect(
+      validateSubsonicServiceUrl('100.64.0.1:4533'),
+      'http://100.64.0.1:4533',
+    );
+  });
 }

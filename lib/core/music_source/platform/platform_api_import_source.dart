@@ -8,7 +8,8 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
-import '../../network/app_http_client.dart';
+import '../../network/source_pinned_transport.dart';
+import '../../network/source_request_policy.dart';
 import 'platform_api_import.dart';
 
 class PlatformApiRemoteImportException implements Exception {
@@ -21,23 +22,25 @@ class PlatformApiRemoteImportException implements Exception {
 }
 
 class PlatformApiImportSource {
-  PlatformApiImportSource({Dio? dio})
-    : _dio =
-          dio ??
-          AppHttpClient.create(
-            options: BaseOptions(
-              connectTimeout: const Duration(seconds: 10),
-              receiveTimeout: const Duration(seconds: 15),
-              responseType: ResponseType.plain,
-              // 有些静态托管（GitHub Raw、Gist）会拒绝没有 User-Agent 的请求。
-              headers: {
-                'User-Agent': defaultImportedUserAgent,
-                'Accept': 'application/json, text/plain, */*',
-              },
-            ),
-          );
+  PlatformApiImportSource({Dio? dio, SourceRequestSandbox? sandbox})
+    : _dio = dio,
+      _sandbox =
+          sandbox ??
+          (dio == null
+              ? SourceRequestSandbox(
+                  policy: SourceRequestPolicy(
+                    maximumResponseBytes: maxPlatformImportBytes,
+                  ),
+                  transport: SourcePinnedTransport().call,
+                  maximumRedirects: 5,
+                  maximumInFlightBytes: maxPlatformImportBytes,
+                  maximumConcurrentResponseBodies: 1,
+                  maximumConcurrentRequests: 2,
+                )
+              : null);
 
-  final Dio _dio;
+  final Dio? _dio;
+  final SourceRequestSandbox? _sandbox;
 
   Future<String> fetch(String rawUrl) async {
     final url = rawUrl.trim();
@@ -49,30 +52,70 @@ class PlatformApiImportSource {
       throw const PlatformApiRemoteImportException('链接不能包含用户名或密码。');
     }
 
-    late final Response<dynamic> response;
-    try {
-      response = await _dio.get<dynamic>(
-        url,
-        options: Options(responseType: ResponseType.plain),
-      );
-    } on DioException catch (error) {
-      final status = error.response?.statusCode;
-      throw PlatformApiRemoteImportException(
-        status == null ? '链接打不开：${error.message}' : '链接返回 HTTP $status。',
-      );
+    late final String rawBody;
+    if (_dio != null) {
+      late final Response<dynamic> response;
+      try {
+        response = await _dio.get<dynamic>(
+          url,
+          options: Options(
+            responseType: ResponseType.plain,
+            followRedirects: false,
+            maxRedirects: 0,
+          ),
+        );
+      } on DioException catch (error) {
+        final status = error.response?.statusCode;
+        throw PlatformApiRemoteImportException(
+          status == null ? '链接打不开：${error.message}' : '链接返回 HTTP $status。',
+        );
+      }
+      if (response.realUri.scheme != 'https') {
+        throw const PlatformApiRemoteImportException('链接跳转到了非 HTTPS 地址。');
+      }
+      rawBody = response.data is String ? response.data as String : '';
+    } else {
+      try {
+        final response = await _sandbox!.request(uri, const {
+          'method': 'GET',
+          'timeout': 15000,
+          'httpsOnly': true,
+          'headers': {
+            'User-Agent': defaultImportedUserAgent,
+            'Accept': 'application/json, text/plain, */*',
+          },
+        });
+        rawBody =
+            await withSourceResponseLease(response, (owned) async {
+              final status = owned.statusCode ?? 0;
+              if (status < 200 || status >= 300) {
+                throw PlatformApiRemoteImportException('链接返回 HTTP $status。');
+              }
+              return utf8.decode(owned.bytes, allowMalformed: false);
+            }) ??
+            '';
+      } on PlatformApiRemoteImportException {
+        rethrow;
+      } on SourceRequestPolicyException catch (error) {
+        if (error.code == 'response_too_large' ||
+            error.code == 'response_budget_exceeded') {
+          throw const PlatformApiRemoteImportException(
+            '链接内容超过 512 KiB，拒绝导入。',
+          );
+        }
+        throw PlatformApiRemoteImportException('链接打不开：${error.message}');
+      } on FormatException {
+        throw const PlatformApiRemoteImportException('链接返回内容不是有效的 UTF-8 文本。');
+      }
     }
 
-    final data = response.data;
     // 静态托管上偶尔会带 UTF-8 BOM，跟本地文件走同一条清理逻辑。
-    final text = stripPlatformApiBom(data is String ? data : '');
+    final text = stripPlatformApiBom(rawBody);
     if (text.trim().isEmpty) {
       throw const PlatformApiRemoteImportException('链接返回了空内容。');
     }
     if (utf8.encode(text).length > maxPlatformImportBytes) {
       throw const PlatformApiRemoteImportException('链接内容超过 512 KiB，拒绝导入。');
-    }
-    if (response.realUri.scheme != 'https') {
-      throw const PlatformApiRemoteImportException('链接跳转到了非 HTTPS 地址。');
     }
     return text;
   }

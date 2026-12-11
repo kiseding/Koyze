@@ -343,8 +343,29 @@ class MediaBrowserNasClient extends NasClient {
   }
 
   String coverUrl(NasConfig config, NasSecrets secrets, String itemId) {
+    final _ = secrets;
+    return '${config.baseUrl}/Items/${Uri.encodeComponent(itemId)}/Images/Primary?maxHeight=300&maxWidth=300';
+  }
+
+  @override
+  Map<String, String> artworkHeaders(NasConfig config, NasSecrets secrets) {
     final token = secrets.token ?? '';
-    return '${config.baseUrl}/Items/$itemId/Images/Primary?maxHeight=300&maxWidth=300&api_key=$token';
+    if (token.isEmpty) return const {};
+    return {'X-Emby-Token': token, 'Authorization': _authHeader(token: token)};
+  }
+
+  @override
+  Future<NasPlayUrlResult> streamResult(
+    NasConfig config,
+    NasSecrets secrets,
+    MusicItem music, {
+    required String quality,
+  }) async {
+    return NasPlayUrlResult(
+      url: streamUrl(config, secrets, music, quality: quality),
+      headers: artworkHeaders(config, secrets),
+      trustedNetwork: true,
+    );
   }
 
   @override
@@ -354,10 +375,10 @@ class MediaBrowserNasClient extends NasClient {
     MusicItem music, {
     required String quality,
   }) {
+    final _ = secrets;
     final id = music.songmid?.isNotEmpty == true ? music.songmid! : music.id;
-    final token = secrets.token ?? '';
     final cap = nasBitrateCapKbps(quality);
-    final query = <String, String>{'api_key': token};
+    final query = <String, String>{};
     if (cap == null) {
       query['static'] = 'true';
     } else {
@@ -373,7 +394,7 @@ class MediaBrowserNasClient extends NasClient {
               '${Uri.encodeQueryComponent(entry.key)}=${Uri.encodeQueryComponent(entry.value)}',
         )
         .join('&');
-    return '${config.baseUrl}/Audio/$id/stream?$encoded';
+    return '${config.baseUrl}/Audio/${Uri.encodeComponent(id)}/stream?$encoded';
   }
 
   @override

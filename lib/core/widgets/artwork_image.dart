@@ -74,7 +74,13 @@ class _IoArtworkHttpClient implements ArtworkHttpClient {
   }
 
   @override
-  Future<HttpClientRequest> getUrl(Uri url) => _client.getUrl(url);
+  Future<HttpClientRequest> getUrl(Uri url) async {
+    final request = await _client.getUrl(url);
+    request
+      ..followRedirects = false
+      ..maxRedirects = 0;
+    return request;
+  }
 
   @override
   void close({bool force = false}) => _client.close(force: force);
@@ -110,56 +116,102 @@ class ArtworkBytesLoader {
     }
   }
 
+  static const Set<String> _crossOriginSafeHeaders = {'user-agent', 'accept'};
+  static const int _maxRedirects = 5;
+
   Future<Uint8List> _loadWithClient(
     ArtworkHttpClient client,
     Uri uri,
     Map<String, String> headers,
     void Function(int, int?) onProgress,
   ) async {
-    final userAgent = _headerValue(headers, 'user-agent');
-    if (userAgent != null) {
-      client.userAgent = userAgent;
-    }
+    var current = uri;
+    var activeHeaders = Map<String, String>.from(headers);
 
-    final request = await client.getUrl(uri);
-    headers.forEach((name, value) {
-      if (name.toLowerCase() == 'user-agent') return;
-      request.headers.set(name, value);
-    });
+    for (var hop = 0; ; hop++) {
+      final userAgent = _headerValue(activeHeaders, 'user-agent');
+      if (userAgent != null) {
+        client.userAgent = userAgent;
+      }
 
-    final response = await request.close();
-    if (response.statusCode != HttpStatus.ok) {
-      await response.drain<void>();
-      throw NetworkImageLoadException(
-        statusCode: response.statusCode,
-        uri: uri,
-      );
-    }
+      final request = await client.getUrl(current);
+      activeHeaders.forEach((name, value) {
+        if (name.toLowerCase() == 'user-agent') return;
+        request.headers.set(name, value);
+      });
 
-    final declared = response.contentLength;
-    if (declared > maximumBytes) {
-      await response.drain<void>();
-      throw ArtworkLimitException(
-        'Content-Length $declared exceeds maximumBytes $maximumBytes',
-      );
-    }
+      final response = await request.close();
+      final status = response.statusCode;
+      final isRedirect =
+          status == HttpStatus.movedPermanently ||
+          status == HttpStatus.found ||
+          status == HttpStatus.seeOther ||
+          status == HttpStatus.temporaryRedirect ||
+          status == HttpStatus.permanentRedirect;
+      if (isRedirect) {
+        final location = response.headers.value(HttpHeaders.locationHeader);
+        await response.drain<void>();
+        if (location == null || location.isEmpty || hop >= _maxRedirects) {
+          throw NetworkImageLoadException(statusCode: status, uri: current);
+        }
+        final next = current.resolve(location);
+        final nextScheme = next.scheme.toLowerCase();
+        if ((nextScheme != 'http' && nextScheme != 'https') ||
+            next.host.isEmpty ||
+            next.userInfo.isNotEmpty) {
+          throw NetworkImageLoadException(statusCode: status, uri: next);
+        }
+        if (current.scheme.toLowerCase() == 'https' && nextScheme != 'https') {
+          throw NetworkImageLoadException(statusCode: status, uri: next);
+        }
+        final sameOrigin =
+            nextScheme == current.scheme.toLowerCase() &&
+            next.host.toLowerCase() == current.host.toLowerCase() &&
+            next.port == current.port;
+        if (!sameOrigin) {
+          activeHeaders = {
+            for (final entry in activeHeaders.entries)
+              if (_crossOriginSafeHeaders.contains(entry.key.toLowerCase()))
+                entry.key: entry.value,
+          };
+        }
+        current = next;
+        continue;
+      }
 
-    final builder = BytesBuilder(copy: false);
-    var cumulative = 0;
-    final expected = declared >= 0 ? declared : null;
-
-    await for (final chunk in response) {
-      cumulative += chunk.length;
-      if (cumulative > maximumBytes) {
-        throw ArtworkLimitException(
-          'Streamed body $cumulative exceeds maximumBytes $maximumBytes',
+      if (status != HttpStatus.ok) {
+        await response.drain<void>();
+        throw NetworkImageLoadException(
+          statusCode: status,
+          uri: current,
         );
       }
-      builder.add(chunk);
-      onProgress(cumulative, expected);
-    }
 
-    return builder.takeBytes();
+      final declared = response.contentLength;
+      if (declared > maximumBytes) {
+        await response.drain<void>();
+        throw ArtworkLimitException(
+          'Content-Length $declared exceeds maximumBytes $maximumBytes',
+        );
+      }
+
+      final builder = BytesBuilder(copy: false);
+      var cumulative = 0;
+      final expected = declared >= 0 ? declared : null;
+
+      await for (final chunk in response) {
+        cumulative += chunk.length;
+        if (cumulative > maximumBytes) {
+          throw ArtworkLimitException(
+            'Streamed body $cumulative exceeds maximumBytes $maximumBytes',
+          );
+        }
+        builder.add(chunk);
+        onProgress(cumulative, expected);
+      }
+
+      return builder.takeBytes();
+    }
   }
 
   static String? _headerValue(Map<String, String> headers, String name) {

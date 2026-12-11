@@ -53,15 +53,25 @@ jobs:
           EOF
 
       - name: Replace D1 / KV placeholders in wrangler.toml
+        env:
+          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+          KV_NAMESPACE_ID: ${{ secrets.KV_NAMESPACE_ID }}
         run: |
-          if [ -z "${{ secrets.D1_DATABASE_ID }}" ] || [ -z "${{ secrets.KV_NAMESPACE_ID }}" ]; then
+          set -euo pipefail
+          if [ -z "${D1_DATABASE_ID:-}" ] || [ -z "${KV_NAMESPACE_ID:-}" ]; then
             echo "Missing D1_DATABASE_ID or KV_NAMESPACE_ID secret" >&2
             exit 1
           fi
-          sed -i "s/REPLACE_WITH_YOUR_D1_DATABASE_ID/${{ secrets.D1_DATABASE_ID }}/g" wrangler.toml
-          sed -i "s/REPLACE_WITH_YOUR_KV_NAMESPACE_ID/${{ secrets.KV_NAMESPACE_ID }}/g" wrangler.toml
+          python3 - <<'PY'
+          import os, pathlib
+          p = pathlib.Path('wrangler.toml')
+          text = p.read_text(encoding='utf-8')
+          text = text.replace('REPLACE_WITH_YOUR_D1_DATABASE_ID', os.environ['D1_DATABASE_ID'])
+          text = text.replace('REPLACE_WITH_YOUR_KV_NAMESPACE_ID', os.environ['KV_NAMESPACE_ID'])
+          p.write_text(text, encoding='utf-8')
+          PY
           echo "--- wrangler.toml (ids redacted) ---"
-          sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/***/gi' wrangler.toml
+          sed -E -e 's/[0-9a-f]{8}-[0-9a-f-]{27}/***/gi' -e 's/[0-9a-f]{32}/***/gi' wrangler.toml
 
       - name: Dump remote D1 schema (diagnostics)
         continue-on-error: true
@@ -136,20 +146,8 @@ jobs:
       - name: Verify health then login
         run: |
           set -euo pipefail
-          # 服务端异常只会出现在 Worker 自己的日志里，CI 里仅凭 HTTP 状态码无法定位
-          # 根因。这里在探测期间挂一个 wrangler tail，步骤失败时把 Worker 的
-          # console 输出一并打出来（含 console.error 的 event / error 字段）。
-          npx wrangler tail koyze-api --format json > /tmp/worker-tail.log 2>&1 &
-          TAIL_PID=$!
           cleanup() {
-            status=$?
-            kill "$TAIL_PID" 2>/dev/null || true
-            if [ "$status" -ne 0 ]; then
-              echo "===== worker log tail (step failed) ====="
-              tail -n 300 /tmp/worker-tail.log 2>/dev/null || true
-              echo "===== end worker log tail ====="
-            fi
-            exit "$status"
+            rm -f /tmp/login.json /tmp/root.json /tmp/health.json
           }
           trap cleanup EXIT
           sleep 10
@@ -196,10 +194,10 @@ jobs:
           LOGIN_BODY="$(jq -n --arg username "$ADMIN_USERNAME" --arg password "$ADMIN_PASSWORD" '{username:$username,password:$password}')"
           LOGIN_OK=0
           for i in 1 2 3; do
-            CODE="$(curl -sS -o /tmp/login.json -w '%{http_code}' \
+            CODE="$(printf '%s' "$LOGIN_BODY" | curl -sS -o /tmp/login.json -w '%{http_code}' \
               -X POST \
               -H 'Content-Type: application/json' \
-              -d "$LOGIN_BODY" \
+              --data-binary @- \
               "$WORKER_URL/api/user/login" || true)"
             echo "POST /api/user/login -> HTTP $CODE"
             echo "login response received (body redacted)"

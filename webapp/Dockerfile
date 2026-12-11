@@ -59,12 +59,12 @@ WORKDIR /app
 #
 # 用 --chown 而不是后面再 `chown -R /app`：后者会把 50 MB 的 public 目录
 # 在新层里整份复制一遍，镜像白胖 50 MB。
-COPY --chown=node:node webapp/package.json ./
-COPY --chown=node:node webapp/server ./server
-COPY --chown=node:node --from=web-builder /src/webapp/public ./public
+COPY webapp/package.json ./
+COPY webapp/server ./server
+COPY --from=web-builder /src/webapp/public ./public
 
-# 两个卷的挂载点在镜像里先建好并交给 node：/app/data 要写用户导入的音源。
-RUN mkdir -p /app/sources /app/data && chown node:node /app/sources /app/data
+# 仅 /app/data 交给 node 写入用户音源；应用代码、静态资源与内置挂载点保持 root 只读。
+RUN mkdir -p /app/sources /app/data && chown node:node /app/data
 USER node
 
 # 容器默认监听 0.0.0.0。index.js 在 HOST 非回环且 KOYZE_TOKEN 为空时会

@@ -3,8 +3,11 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
+
+import '../../network/source_request_policy.dart';
 
 import '../../../features/player/domain/music_item.dart';
 import '../../../features/song_info/domain/song_comment.dart';
@@ -610,11 +613,15 @@ class ConfiguredPlatform extends MusicPlatform {
   /// 唯一能分清它们的东西。短链（`followRedirect`）只跟一跳，且必须仍是
   /// https——配置可以让应用去请求任意地址，这一层不能放开。
   Future<String?> _playlistIdOf(PlatformApiPlaylist spec, String text) async {
-    final lower = text.toLowerCase();
+    final parsedHost = Uri.tryParse(text.trim())?.host.toLowerCase() ?? '';
     for (final link in spec.links) {
-      if (link.hosts.isNotEmpty &&
-          !link.hosts.any((host) => lower.contains(host))) {
-        continue;
+      if (link.hosts.isNotEmpty) {
+        if (parsedHost.isEmpty) continue;
+        final matchesHost = link.hosts.any((domain) {
+          final d = domain.toLowerCase();
+          return parsedHost == d || parsedHost.endsWith('.$d');
+        });
+        if (!matchesHost) continue;
       }
       var candidate = text;
       if (link.followRedirect && _looksLikeUrl(candidate)) {
@@ -637,19 +644,31 @@ class ConfiguredPlatform extends MusicPlatform {
   /// 读一次跳转的 `Location`。相对地址按原地址补全。
   Future<String?> _followRedirect(String url) async {
     final uri = Uri.tryParse(url);
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      return null;
+    }
+    final literal = InternetAddress.tryParse(uri.host);
+    if (literal != null && !SourceRequestPolicy.isPublicAddress(literal)) {
+      return null;
+    }
     try {
       final response = await _dio.get<dynamic>(
         url,
         options: Options(
           followRedirects: false,
+          maxRedirects: 0,
           validateStatus: (status) => status != null && status < 400,
         ),
       );
       final location = _responseHeader(response, 'location')?.trim() ?? '';
       if (location.isEmpty) return null;
       final resolved = uri.resolve(location);
-      return resolved.scheme == 'https' ? resolved.toString() : null;
+      return resolved.scheme == 'https' && resolved.userInfo.isEmpty
+          ? resolved.toString()
+          : null;
     } catch (_) {
       // 短链服务偶尔直接返回落地页（200）。此时原文里可能已带 id，
       // 交给后面的正则再试一次。

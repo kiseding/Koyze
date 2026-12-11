@@ -30,6 +30,7 @@ class AiCredentialStore {
   }
 
   Future<void> saveKey(String baseUrl, String key) async {
+    if (AiConfig.normalizeBaseUrl(baseUrl).isEmpty) return;
     await _tokenStore.write(originTokenKey(aiApiKeyNamespace, baseUrl), key);
   }
 

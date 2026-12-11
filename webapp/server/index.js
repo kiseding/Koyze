@@ -102,6 +102,7 @@ function readLimit(name, fallback) {
 const RATE_LIMITS = {
   api: readLimit('KOYZE_RATE_LIMIT_API', 120),
   media: readLimit('KOYZE_RATE_LIMIT_MEDIA', 600),
+  auth: readLimit('KOYZE_RATE_LIMIT_AUTH', 10),
 }
 const rateBuckets = new Map()
 
@@ -207,6 +208,9 @@ function sendHtml(res, status, data, cacheControl) {
     'Content-Type': 'text/html; charset=utf-8',
     'Content-Length': data.length,
     'Cache-Control': cacheControl,
+    'Referrer-Policy': 'no-referrer',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
   })
   res.end(data)
 }
@@ -233,6 +237,9 @@ function serveStatic(res, urlPath) {
       'Content-Type': MIME[path.extname(full).toLowerCase()] || 'application/octet-stream',
       'Content-Length': data.length,
       'Cache-Control': 'no-cache',
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
     })
     res.end(data)
   })
@@ -388,12 +395,17 @@ const server = http.createServer(async (req, res) => {
   if (!url.pathname.startsWith('/api/')) {
     // 口令模式：界面本身没有输入口令的地方（登录页是 Koyze 云账号），
     // 所以允许用一次 ?token= 换成会话 cookie，之后整站（含 <audio> 流）都带 cookie。
-    if (TOKEN) {
+    if (TOKEN && url.searchParams.has('token')) {
+      if (rateLimited(req, res, 'auth')) return
       const queryToken = url.searchParams.get('token')
       if (queryToken && safeEqual(queryToken, TOKEN)) {
         res.writeHead(302, {
           'Set-Cookie': 'koyze_session=' + sessionValue() + cookieAttributes(req),
           Location: '/',
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer',
+          'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
         })
         return res.end()
       }

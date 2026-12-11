@@ -26,7 +26,11 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -441,26 +445,80 @@ internal object FloatingPlayer {
         }
     }
 
+    private const val maxArtworkBytes = 2 * 1024 * 1024
+
     private fun decodeArtwork(url: String): Bitmap? {
+        val bytes = readArtworkBytes(url) ?: return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        open(url)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val sample = calculateSample(bounds.outWidth, bounds.outHeight, 256)
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        return open(url)?.use { BitmapFactory.decodeStream(it, null, options) }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
-    private fun open(url: String): java.io.InputStream? {
+    private fun readArtworkBytes(url: String): ByteArray? {
         if (url.startsWith("content://") || url.startsWith("file://")) {
             val host = activity ?: return null
-            return host.contentResolver.openInputStream(Uri.parse(url))
+            return host.contentResolver.openInputStream(Uri.parse(url))?.use { stream ->
+                readBoundedBytes(stream, maxArtworkBytes)
+            }
         }
-        if (!url.startsWith("https://") && !url.startsWith("http://")) return null
-        val connection = URL(url).openConnection() as HttpURLConnection
+        val parsed = runCatching { URL(url) }.getOrNull() ?: return null
+        val protocol = parsed.protocol.lowercase()
+        if (protocol != "https" && !(protocol == "http" && isLanArtworkHost(parsed.host))) {
+            return null
+        }
+        val connection = parsed.openConnection() as HttpURLConnection
         connection.connectTimeout = 8000
         connection.readTimeout = 8000
-        connection.instanceFollowRedirects = true
-        connection.connect()
-        return connection.inputStream
+        connection.instanceFollowRedirects = false
+        return try {
+            connection.connect()
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+            if (connection.contentLength > maxArtworkBytes) return null
+            connection.inputStream.use { stream ->
+                readBoundedBytes(stream, maxArtworkBytes)
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun readBoundedBytes(stream: java.io.InputStream, maxBytes: Int): ByteArray? {
+        val buffer = ByteArray(8192)
+        val out = ByteArrayOutputStream()
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    private fun isLanArtworkHost(host: String): Boolean {
+        val trimmed = host.trim().lowercase().trim('[', ']')
+        if (trimmed.isEmpty()) return false
+        if (trimmed == "localhost" || trimmed.endsWith(".local") || trimmed.endsWith(".lan")) {
+            return true
+        }
+        val addr = runCatching { InetAddress.getByName(trimmed) }.getOrNull() ?: return false
+        if (addr.isLoopbackAddress || addr.isSiteLocalAddress || addr.isLinkLocalAddress) {
+            return true
+        }
+        if (addr is Inet6Address) {
+            val b = addr.address
+            return (b[0].toInt() and 0xfe) == 0xfc
+        }
+        if (addr is Inet4Address) {
+            val b = addr.address
+            val first = b[0].toInt() and 0xff
+            val second = b[1].toInt() and 0xff
+            return (first == 100 && second in 64..127)
+        }
+        return false
     }
 
     private fun calculateSample(width: Int, height: Int, target: Int): Int {

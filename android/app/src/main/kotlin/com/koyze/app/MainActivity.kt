@@ -690,6 +690,11 @@ private fun MainActivity.installApk(path: String): Boolean {
     return try {
         val file = File(path)
         if (!file.exists() || file.length() == 0L) return false
+        @Suppress("DEPRECATION")
+        val archiveInfo = packageManager.getPackageArchiveInfo(file.path, 0)
+        if (archiveInfo == null || archiveInfo.packageName != packageName) {
+            return false
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !packageManager.canRequestPackageInstalls()
         ) {

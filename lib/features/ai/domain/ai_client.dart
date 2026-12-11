@@ -147,6 +147,8 @@ class AiClient {
       },
       sendTimeout: timeout,
       receiveTimeout: timeout,
+      followRedirects: false,
+      maxRedirects: 0,
       validateStatus: (_) => true,
     );
 

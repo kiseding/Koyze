@@ -5,15 +5,30 @@
 /// 里——这里不认识 `R500x500`，也不认识 `/120/`。
 library;
 
+import '../../network/artwork_auth_registry.dart';
 import 'imported_platform_store.dart';
 import 'platform_api_config.dart';
 
-/// Resolve artwork settings by hostname even when the track came from a NAS.
+const Set<String> _sensitiveQueryKeys = {
+  'api_key',
+  '_sid',
+  'x-plex-token',
+  'p',
+  't',
+  'token',
+};
+
+/// Resolve artwork settings by hostname when the URL is not authenticated.
 /// Prefer the most specific match when configurations share a CDN.
 PlatformApi? platformApiForArtworkUrl(String url) {
+  if (artworkAuthFor(url) != null) return null;
   final uri = Uri.tryParse(url);
   if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
     return null;
+  }
+  if (uri.userInfo.isNotEmpty) return null;
+  for (final key in uri.queryParameters.keys) {
+    if (_sensitiveQueryKeys.contains(key.toLowerCase())) return null;
   }
   final host = uri.host.toLowerCase();
   PlatformApi? best;
@@ -30,6 +45,29 @@ PlatformApi? platformApiForArtworkUrl(String url) {
   return best;
 }
 
+bool _isSafeRewrittenArtworkUrl(
+  String original,
+  String rewritten,
+  PlatformApiArtwork rules,
+) {
+  if (rewritten.isEmpty || rewritten.length > 2048) return false;
+  final origUri = Uri.tryParse(original);
+  final nextUri = Uri.tryParse(rewritten);
+  if (origUri == null || nextUri == null) return false;
+  if (nextUri.scheme != 'https' ||
+      nextUri.host.isEmpty ||
+      nextUri.userInfo.isNotEmpty) {
+    return false;
+  }
+  final origHost = origUri.host.toLowerCase();
+  final nextHost = nextUri.host.toLowerCase();
+  if (nextHost == origHost) return true;
+  return rules.hosts.any((domain) {
+    final d = domain.toLowerCase();
+    return nextHost == d || nextHost.endsWith('.$d');
+  });
+}
+
 /// 依次套用 [PlatformApiArtwork.upgrades]，返回第一版发生变化的地址。
 ///
 /// 返回 null 表示没有任何规则命中：调用方应当继续用原地址，而不是把地址
@@ -40,7 +78,10 @@ String? upgradedArtworkUrl(String? artwork, PlatformApiArtwork? rules) {
     artwork,
     (value, rule) => _applyArtworkRule(value, rule),
   );
-  return upgraded == artwork ? null : upgraded;
+  if (upgraded == artwork) return null;
+  return _isSafeRewrittenArtworkUrl(artwork, upgraded, rules)
+      ? upgraded
+      : null;
 }
 
 /// 备用候选：升级版在前，原图其次，再按 [PlatformApiArtwork.fallbacks]
@@ -55,13 +96,17 @@ List<String> artworkVariantUrls(String? artwork, PlatformApiArtwork? rules) {
   if (rules != null) {
     for (final rule in rules.fallbacks) {
       final variant = _applyArtworkRule(artwork, rule);
-      if (variant.isNotEmpty) candidates.add(variant);
+      if (variant.isNotEmpty &&
+          _isSafeRewrittenArtworkUrl(artwork, variant, rules)) {
+        candidates.add(variant);
+      }
     }
   }
   return candidates.toList(growable: false);
 }
 
 String _applyArtworkRule(String url, PlatformApiArtworkRule rule) {
+  if (url.length > 2048) return url;
   final pattern = RegExp(rule.pattern);
   if (!pattern.hasMatch(url)) return url;
   // 只替换第一处：一条规则对应地址里的一处标记（宽度段、query），全量替换

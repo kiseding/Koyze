@@ -32,7 +32,13 @@
   "仅局域网地址可以走明文"，而不是"任意地址都可以"。
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false">
+    <!--
+      Keep base cleartext enabled because Android's network-security-config does
+      not support RFC1918 IP CIDR ranges (e.g. 192.168.*), while only trusting
+      system CAs in release builds (ignoring user-installed MITM certificates).
+      Public-host HTTPS enforcement lives in Dart network policy & FloatingPlayer.
+    -->
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

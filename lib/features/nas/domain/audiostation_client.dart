@@ -291,8 +291,29 @@ class AudioStationNasClient extends NasClient {
   }
 
   String coverUrl(NasConfig config, NasSecrets secrets, String songId) {
+    final _ = secrets;
+    return '${config.baseUrl}/webapi/AudioStation/cover.cgi?api=SYNO.AudioStation.Cover&method=getsongcover&version=1&id=${Uri.encodeQueryComponent(songId)}';
+  }
+
+  @override
+  Map<String, String> artworkHeaders(NasConfig config, NasSecrets secrets) {
     final sid = secrets.token ?? '';
-    return '${config.baseUrl}/webapi/AudioStation/cover.cgi?api=SYNO.AudioStation.Cover&method=getsongcover&version=1&id=${Uri.encodeQueryComponent(songId)}&_sid=${Uri.encodeQueryComponent(sid)}';
+    if (sid.isEmpty) return const {};
+    return {'Cookie': 'id=$sid'};
+  }
+
+  @override
+  Future<NasPlayUrlResult> streamResult(
+    NasConfig config,
+    NasSecrets secrets,
+    MusicItem music, {
+    required String quality,
+  }) async {
+    return NasPlayUrlResult(
+      url: streamUrl(config, secrets, music, quality: quality),
+      headers: artworkHeaders(config, secrets),
+      trustedNetwork: true,
+    );
   }
 
   @override
@@ -302,10 +323,9 @@ class AudioStationNasClient extends NasClient {
     MusicItem music, {
     required String quality,
   }) {
-    final _ = quality;
+    final _ = (quality, secrets);
     final id = music.songmid?.isNotEmpty == true ? music.songmid! : music.id;
-    final sid = secrets.token ?? '';
-    return '${config.baseUrl}/webapi/AudioStation/stream.cgi?api=SYNO.AudioStation.Stream&method=stream&version=2&id=${Uri.encodeQueryComponent(id)}&_sid=${Uri.encodeQueryComponent(sid)}';
+    return '${config.baseUrl}/webapi/AudioStation/stream.cgi?api=SYNO.AudioStation.Stream&method=stream&version=2&id=${Uri.encodeQueryComponent(id)}';
   }
 
   @override

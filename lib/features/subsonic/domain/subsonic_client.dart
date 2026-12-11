@@ -133,9 +133,11 @@ class SubsonicClient {
       case DioExceptionType.badCertificate:
         return '证书校验失败';
       case DioExceptionType.unknown:
-        return error.message ?? '未知网络错误';
       default:
-        return error.message ?? '未知网络错误';
+        return (error.message ?? '未知网络错误').replaceAll(
+          RegExp(r'\?[^\s#]+'),
+          '?redacted',
+        );
     }
   }
 

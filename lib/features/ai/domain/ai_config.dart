@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -68,11 +69,41 @@ class AiConfig {
     final parsed = Uri.tryParse(url);
     if (parsed == null ||
         !parsed.hasAuthority ||
+        parsed.host.isEmpty ||
+        parsed.userInfo.isNotEmpty ||
+        parsed.hasQuery ||
+        parsed.hasFragment ||
         (parsed.scheme != 'https' && parsed.scheme != 'http')) {
+      return AiConfigProblem.invalidBaseUrl;
+    }
+    if (parsed.scheme == 'http' && !_isPrivateOrLoopbackHost(parsed.host)) {
       return AiConfigProblem.invalidBaseUrl;
     }
     if (model.trim().isEmpty) return AiConfigProblem.missingModel;
     return null;
+  }
+
+  static bool _isPrivateOrLoopbackHost(String host) {
+    final lower = host.trim().toLowerCase().replaceAll(RegExp(r'^\[|\]$'), '');
+    if (lower == 'localhost' || lower == '::1') return true;
+    if (lower.endsWith('.local') || lower.endsWith('.lan')) return true;
+    final addr = InternetAddress.tryParse(lower);
+    if (addr == null) return false;
+    if (addr.isLoopback || addr.isLinkLocal) return true;
+    final bytes = addr.rawAddress;
+    if (addr.type == InternetAddressType.IPv4) {
+      final a = bytes[0];
+      final b = bytes[1];
+      return a == 10 ||
+          (a == 172 && b >= 16 && b <= 31) ||
+          (a == 192 && b == 168) ||
+          (a == 100 && b >= 64 && b <= 127);
+    }
+    if (addr.type == InternetAddressType.IPv6) {
+      if ((bytes[0] & 0xfe) == 0xfc) return true;
+      if (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80) return true;
+    }
+    return false;
   }
 
   /// 默认值不落盘，老配置文件读回来也不会因为缺字段而改变行为。

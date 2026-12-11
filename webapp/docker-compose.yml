@@ -29,6 +29,15 @@ services:
       KOYZE_ALLOW_INSECURE: "${KOYZE_ALLOW_INSECURE:-0}"
       # 默认禁止音源脚本访问私网地址；确实需要访问家里 NAS 时改成 1
       KOYZE_ALLOW_PRIVATE: "${KOYZE_ALLOW_PRIVATE:-0}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 256
     restart: unless-stopped
 
 volumes:

@@ -374,6 +374,8 @@ class SourceRequestPolicy {
     );
   }
 
+  static bool isPublicAddress(InternetAddress address) => _isPublic(address);
+
   static bool _isPublic(InternetAddress address) {
     final bytes = address.rawAddress;
     if (address.type == InternetAddressType.IPv4) {

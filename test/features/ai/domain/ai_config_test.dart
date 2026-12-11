@@ -66,6 +66,38 @@ void main() {
         const AiConfig(baseUrl: 'http://192.168.1.5:3000', model: 'm').validate(),
         isNull,
       );
+      expect(
+        const AiConfig(baseUrl: 'http://localhost:11434', model: 'm').validate(),
+        isNull,
+      );
+    });
+
+    test('rejects cleartext public http, userinfo, query and fragment URLs', () {
+      expect(
+        const AiConfig(baseUrl: 'http://api.openai.com/v1', model: 'm').validate(),
+        equals(AiConfigProblem.invalidBaseUrl),
+      );
+      expect(
+        const AiConfig(
+          baseUrl: 'https://user:pass@api.openai.com/v1',
+          model: 'm',
+        ).validate(),
+        equals(AiConfigProblem.invalidBaseUrl),
+      );
+      expect(
+        const AiConfig(
+          baseUrl: 'https://api.openai.com/v1?token=1',
+          model: 'm',
+        ).validate(),
+        equals(AiConfigProblem.invalidBaseUrl),
+      );
+      expect(
+        const AiConfig(
+          baseUrl: 'https://api.openai.com/v1#frag',
+          model: 'm',
+        ).validate(),
+        equals(AiConfigProblem.invalidBaseUrl),
+      );
     });
 
     test('asks for a model name last', () {

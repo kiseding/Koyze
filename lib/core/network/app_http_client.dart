@@ -51,11 +51,15 @@ final class _DiagnosticNetworkInterceptor extends Interceptor {
   void onError(DioException error, ErrorInterceptorHandler handler) {
     final responseStatus = error.response?.statusCode;
     final cancelled = error.type == DioExceptionType.cancel;
+    final sanitizedMessage = (error.message ?? '').replaceAll(
+      RegExp(r'\?[^\s#]+'),
+      '?redacted',
+    );
     AppLog.instance.record(
       cancelled ? 'network.cancel' : 'network.error',
       '${error.requestOptions.method} ${_target(error.requestOptions)} '
           'type=${error.type.name} status=$responseStatus '
-          'elapsed=${_elapsed(error.requestOptions)}ms error=${error.message}',
+          'elapsed=${_elapsed(error.requestOptions)}ms error=$sanitizedMessage',
       level: cancelled ? AppLogLevel.info : AppLogLevel.error,
     );
     handler.next(error);

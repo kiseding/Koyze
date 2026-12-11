@@ -271,6 +271,76 @@ void main() {
     expect(a, b);
     expect(a.hashCode, b.hashCode);
   });
+
+  test('artwork loader strips auth headers on cross-origin redirect', () async {
+    final requests = <(Uri url, _FakeHttpClientRequest request)>[];
+    final client = FakeArtworkClient(
+      onGetUrl: (url) async {
+        late final _FakeHttpClientRequest req;
+        if (url.host == 'nas.local') {
+          req = _FakeHttpClientRequest(
+            statusCode: 302,
+            contentLength: 0,
+            chunks: const [],
+            responseHeaders: const {
+              HttpHeaders.locationHeader: 'https://cdn.other.example/art.jpg',
+            },
+          );
+        } else {
+          req = _FakeHttpClientRequest(
+            statusCode: 200,
+            contentLength: 4,
+            chunks: const [
+              [1, 2, 3, 4],
+            ],
+          );
+        }
+        requests.add((url, req));
+        return req;
+      },
+    );
+
+    final bytes = await ArtworkBytesLoader(createClient: () => client).load(
+      Uri.parse('https://nas.local:8096/Items/1/Images/Primary'),
+      const {
+        'X-Plex-Token': 'secret-plex',
+        'Authorization': 'Bearer secret',
+        'Accept': 'image/*',
+        'User-Agent': 'KoyzeTest/1.0',
+      },
+      (_, __) {},
+    );
+
+    expect(bytes, [1, 2, 3, 4]);
+    expect(requests.length, 2);
+    expect(requests[0].$2.headers.value('x-plex-token'), 'secret-plex');
+    expect(requests[0].$2.headers.value('authorization'), 'Bearer secret');
+    expect(requests[1].$2.headers.value('x-plex-token'), isNull);
+    expect(requests[1].$2.headers.value('authorization'), isNull);
+    expect(requests[1].$2.headers.value('accept'), 'image/*');
+  });
+
+  test('artwork loader blocks https to http redirect downgrade', () async {
+    final client = FakeArtworkClient(
+      onGetUrl: (url) async => _FakeHttpClientRequest(
+        statusCode: 302,
+        contentLength: 0,
+        chunks: const [],
+        responseHeaders: const {
+          HttpHeaders.locationHeader: 'http://cdn.other.example/art.jpg',
+        },
+      ),
+    );
+
+    await expectLater(
+      ArtworkBytesLoader(createClient: () => client).load(
+        Uri.parse('https://music.example/art.jpg'),
+        const {'Authorization': 'Bearer secret'},
+        (_, __) {},
+      ),
+      throwsA(isA<NetworkImageLoadException>()),
+    );
+  });
 }
 
 /// Deterministic [ArtworkHttpClient] for loader closure/limit tests.
@@ -281,6 +351,7 @@ class FakeArtworkClient implements ArtworkHttpClient {
     this.contentLength = -1,
     this.chunks = const [],
     this.stall = false,
+    this.onGetUrl,
   });
 
   factory FakeArtworkClient.response({
@@ -302,6 +373,7 @@ class FakeArtworkClient implements ArtworkHttpClient {
   final int contentLength;
   final List<List<int>> chunks;
   final bool stall;
+  final Future<HttpClientRequest> Function(Uri url)? onGetUrl;
   int closeCalls = 0;
 
   @override
@@ -314,6 +386,9 @@ class FakeArtworkClient implements ArtworkHttpClient {
     }
     if (stall) {
       return Completer<HttpClientRequest>().future;
+    }
+    if (onGetUrl != null) {
+      return onGetUrl!(url);
     }
     return _FakeHttpClientRequest(
       statusCode: statusCode,
@@ -333,12 +408,14 @@ class _FakeHttpClientRequest implements HttpClientRequest {
     required this.statusCode,
     required this.contentLength,
     required this.chunks,
+    this.responseHeaders = const {},
   });
 
   final int statusCode;
   @override
   final int contentLength;
   final List<List<int>> chunks;
+  final Map<String, String> responseHeaders;
   final _FakeHttpHeaders _headers = _FakeHttpHeaders();
 
   @override
@@ -350,6 +427,7 @@ class _FakeHttpClientRequest implements HttpClientRequest {
       statusCode: statusCode,
       contentLength: contentLength,
       chunks: chunks,
+      responseHeaders: responseHeaders,
     );
   }
 
@@ -362,8 +440,13 @@ class _FakeHttpClientResponse extends Stream<List<int>>
   _FakeHttpClientResponse({
     required this.statusCode,
     required this.contentLength,
-    required this._chunks,
-  });
+    required List<List<int>> chunks,
+    Map<String, String> responseHeaders = const {},
+  }) : _chunks = chunks {
+    responseHeaders.forEach((key, value) {
+      _headers.set(key, value);
+    });
+  }
 
   @override
   final int statusCode;
@@ -372,6 +455,10 @@ class _FakeHttpClientResponse extends Stream<List<int>>
   final int contentLength;
 
   final List<List<int>> _chunks;
+  final _FakeHttpHeaders _headers = _FakeHttpHeaders();
+
+  @override
+  HttpHeaders get headers => _headers;
 
   @override
   StreamSubscription<List<int>> listen(
@@ -406,6 +493,12 @@ class _FakeHttpHeaders implements HttpHeaders {
   @override
   void add(String name, Object value, {bool preserveHeaderCase = false}) {
     _values.putIfAbsent(name.toLowerCase(), () => []).add(value.toString());
+  }
+
+  @override
+  String? value(String name) {
+    final list = _values[name.toLowerCase()];
+    return (list == null || list.isEmpty) ? null : list.first;
   }
 
   @override

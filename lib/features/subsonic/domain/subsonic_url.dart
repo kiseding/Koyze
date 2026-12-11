@@ -119,10 +119,43 @@ String? _explicitScheme(String value) {
 }
 
 bool _prefersLanHttp(String host) {
-  final lower = host.trim().toLowerCase();
+  final lower = host.trim().toLowerCase().replaceAll(RegExp(r'^\[|\]$'), '');
   if (lower == 'localhost' || lower == '::1') return true;
   if (lower.endsWith('.local') || lower.endsWith('.lan')) return true;
-  return InternetAddress.tryParse(host) != null;
+  final addr = InternetAddress.tryParse(lower);
+  if (addr == null) return false;
+  if (addr.isLoopback || addr.isLinkLocal) return true;
+  final bytes = addr.rawAddress;
+  if (addr.type == InternetAddressType.IPv4) {
+    final a = bytes[0];
+    final b = bytes[1];
+    if (a == 10) return true;
+    if (a == 172 && b >= 16 && b <= 31) return true;
+    if (a == 192 && b == 168) return true;
+    if (a == 100 && b >= 64 && b <= 127) return true;
+    return false;
+  }
+  if (addr.type == InternetAddressType.IPv6) {
+    // ULA fc00::/7 or link-local fe80::/10
+    if ((bytes[0] & 0xfe) == 0xfc) return true;
+    if (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80) return true;
+    // IPv4-mapped IPv6 ::ffff:a.b.c.d
+    final isV4Mapped =
+        bytes.sublist(0, 10).every((x) => x == 0) &&
+        bytes[10] == 0xff &&
+        bytes[11] == 0xff;
+    if (isV4Mapped) {
+      final a = bytes[12];
+      final b = bytes[13];
+      return a == 127 ||
+          a == 10 ||
+          (a == 169 && b == 254) ||
+          (a == 172 && b >= 16 && b <= 31) ||
+          (a == 192 && b == 168) ||
+          (a == 100 && b >= 64 && b <= 127);
+    }
+  }
+  return false;
 }
 
 String subsonicHostLabel(String url) {

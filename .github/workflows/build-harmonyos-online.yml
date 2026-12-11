@@ -97,9 +97,10 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.TOOLCHAIN_TOKEN || secrets.GITHUB_TOKEN }}
+          TOOLCHAIN_REPO: ${{ vars.TOOLCHAIN_REPO || github.repository }}
         run: |
           set -euo pipefail
-          tc_repo="${{ vars.TOOLCHAIN_REPO || github.repository }}"
+          tc_repo="$TOOLCHAIN_REPO"
           mkdir -p /d/fo/dl
           # CLT zip 2.6GB，超过 Release 单文件 2GB 上限，所以按 1.2GB 分卷存
           gh release download "$TOOLCHAIN_TAG" --repo "$tc_repo" \

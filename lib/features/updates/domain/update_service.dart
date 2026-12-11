@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +19,8 @@ class AppUpdate {
     required this.downloadUrl,
     required this.sizeBytes,
     required this.publishedAt,
+    this.assetName,
+    this.checksumsUrl,
   });
 
   final String version;
@@ -26,6 +29,8 @@ class AppUpdate {
   final String? downloadUrl;
   final int sizeBytes;
   final DateTime? publishedAt;
+  final String? assetName;
+  final String? checksumsUrl;
 
   bool get hasAsset => downloadUrl != null && downloadUrl!.isNotEmpty;
 }
@@ -81,15 +86,29 @@ class UpdateService {
       if (_compare(version, currentVersion) <= 0) return null;
 
       String? apkUrl;
+      String? assetName;
+      String? checksumsUrl;
       var size = 0;
       final assets = map['assets'];
       if (assets is List) {
         for (final asset in assets.whereType<Map>()) {
-          final name = asset['name']?.toString().toLowerCase() ?? '';
-          if (!name.endsWith('.apk')) continue;
-          apkUrl = asset['browser_download_url']?.toString();
-          size = asset['size'] is num ? (asset['size'] as num).toInt() : 0;
-          break;
+          final rawName = asset['name']?.toString() ?? '';
+          final name = rawName.toLowerCase();
+          final assetUrl = asset['browser_download_url']?.toString();
+          if (name == 'sha256sums.txt' &&
+              assetUrl != null &&
+              isTrustedReleaseUrl(assetUrl)) {
+            checksumsUrl = assetUrl;
+            continue;
+          }
+          if (apkUrl == null &&
+              name.endsWith('.apk') &&
+              assetUrl != null &&
+              isTrustedReleaseUrl(assetUrl)) {
+            apkUrl = assetUrl;
+            assetName = rawName;
+            size = asset['size'] is num ? (asset['size'] as num).toInt() : 0;
+          }
         }
       }
 
@@ -100,10 +119,31 @@ class UpdateService {
         downloadUrl: apkUrl,
         sizeBytes: size,
         publishedAt: DateTime.tryParse(map['published_at']?.toString() ?? ''),
+        assetName: assetName,
+        checksumsUrl: checksumsUrl,
       );
     } catch (_) {
       return null;
     }
+  }
+
+  static const Set<String> _trustedReleaseHosts = {
+    'github.com',
+    'objects.githubusercontent.com',
+    'release-assets.githubusercontent.com',
+  };
+
+  @visibleForTesting
+  static bool isTrustedReleaseUrl(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null ||
+        uri.scheme.toLowerCase() != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      return false;
+    }
+    final host = uri.host.toLowerCase();
+    return _trustedReleaseHosts.contains(host);
   }
 
   /// 下载到 cache/update 下并返回本地路径。
@@ -116,23 +156,92 @@ class UpdateService {
     CancelToken? cancelToken,
   }) async {
     final url = update.downloadUrl;
-    if (url == null || url.isEmpty) {
-      throw StateError('这一版没有提供 APK 资源');
+    if (url == null || url.isEmpty || !isTrustedReleaseUrl(url)) {
+      throw StateError('更新安装包地址不受信任或不可用');
     }
     final cache = await getTemporaryDirectory();
     final dir = Directory('${cache.path}${Platform.pathSeparator}update');
     if (!dir.existsSync()) dir.createSync(recursive: true);
-    final file =
-        '${dir.path}${Platform.pathSeparator}koyze-${update.version}.apk';
-
-    await _dio.download(
-      url,
-      file,
-      cancelToken: cancelToken,
-      onReceiveProgress: onProgress,
-      options: Options(headers: {'Accept': 'application/octet-stream'}),
+    final safeVersion = update.version.replaceAll(
+      RegExp(r'[^0-9A-Za-z._-]'),
+      '_',
     );
-    return file;
+    final file = '${dir.path}${Platform.pathSeparator}koyze-$safeVersion.apk';
+    final partPath = '$file.part';
+    final partFile = File(partPath);
+    if (await partFile.exists()) await partFile.delete();
+
+    try {
+      await _dio.download(
+        url,
+        partPath,
+        cancelToken: cancelToken,
+        onReceiveProgress: onProgress,
+        options: Options(
+          headers: {'Accept': 'application/octet-stream'},
+          receiveTimeout: const Duration(minutes: 5),
+        ),
+      );
+      if (!await partFile.exists()) {
+        throw StateError('更新安装包写入失败');
+      }
+      final actualSize = await partFile.length();
+      if (actualSize <= 0 ||
+          (update.sizeBytes > 0 && actualSize != update.sizeBytes)) {
+        throw StateError('更新安装包大小校验失败');
+      }
+      final checksumUrl = update.checksumsUrl;
+      final assetName = update.assetName;
+      if (checksumUrl != null &&
+          assetName != null &&
+          isTrustedReleaseUrl(checksumUrl)) {
+        final expectedSha256 = await _fetchExpectedSha256(
+          checksumUrl,
+          assetName,
+          cancelToken: cancelToken,
+        );
+        if (expectedSha256 != null) {
+          final digest = await sha256.bind(partFile.openRead()).first;
+          if (digest.toString().toLowerCase() != expectedSha256.toLowerCase()) {
+            throw StateError('更新安装包 SHA-256 校验失败');
+          }
+        }
+      }
+      final targetFile = File(file);
+      if (await targetFile.exists()) await targetFile.delete();
+      await partFile.rename(file);
+      return file;
+    } catch (_) {
+      if (await partFile.exists()) await partFile.delete();
+      rethrow;
+    }
+  }
+
+  Future<String?> _fetchExpectedSha256(
+    String checksumUrl,
+    String assetName, {
+    CancelToken? cancelToken,
+  }) async {
+    try {
+      final response = await _dio.get<String>(
+        checksumUrl,
+        cancelToken: cancelToken,
+        options: Options(responseType: ResponseType.plain),
+      );
+      final body = response.data;
+      if (body == null || body.isEmpty) return null;
+      for (final line in const LineSplitter().convert(body)) {
+        final match = RegExp(
+          r'^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$',
+        ).firstMatch(line);
+        if (match == null) continue;
+        final fileName = match.group(2)!.split('/').last;
+        if (fileName == assetName) return match.group(1);
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
   }
 
   /// 交给系统安装器。返回 false 表示没装起来（常见原因：未授予安装权限，

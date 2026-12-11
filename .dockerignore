@@ -8,6 +8,11 @@ build
 .idea
 .vscode
 *.log
+.env
+.env.*
+*.env
+webapp/.env*
+webapp/sources/*.js
 
 # Web 产物：镜像里由 build-web.sh 现场编译，不沿用宿主机的。
 webapp/public

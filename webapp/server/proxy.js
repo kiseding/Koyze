@@ -10,20 +10,28 @@ const MAX_PROXY_REQUEST_BYTES = 4 * 1024 * 1024
 const MAX_PROXY_RESPONSE_BYTES = 16 * 1024 * 1024
 
 const RELAYED_HEADERS = ['user-agent', 'referer', 'origin', 'cookie', 'authorization']
+const ALLOWED_FORWARDED_HEADERS = new Set([
+  'accept',
+  'accept-language',
+  'content-type',
+  'range',
+  'if-range',
+  'depth',
+])
 
 function proxyHeaders(req, target) {
-  const headers = normalizeHeaders(req.headers)
+  const normalized = normalizeHeaders(req.headers)
+  const headers = {}
+  for (const [name, value] of Object.entries(normalized)) {
+    if (ALLOWED_FORWARDED_HEADERS.has(name.toLowerCase())) {
+      headers[name] = value
+    }
+  }
   // Use only explicitly relayed values for these names. Browser cookies,
-  // origins, and the Web console's own credentials belong to this server.
+  // SSO proxy headers, origins, and the Web console's own credentials stay local.
   for (const name of RELAYED_HEADERS) {
-    delete headers[name]
     const value = req.headers['x-koyze-upstream-' + name]
     if (typeof value === 'string' && value.length > 0) headers[name] = value
-  }
-  for (const name of Object.keys(headers)) {
-    if (name.startsWith('x-koyze-') || name.startsWith('sec-') || name === 'cookie2') {
-      delete headers[name]
-    }
   }
   headers['user-agent'] ??= UA
   headers.referer ??= target.origin + '/'

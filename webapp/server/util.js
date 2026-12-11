@@ -2,27 +2,89 @@
 
 const crypto = require('node:crypto')
 const dns = require('node:dns').promises
+const http = require('node:http')
+const https = require('node:https')
+const net = require('node:net')
+const { Readable } = require('node:stream')
 const { URL } = require('node:url')
 
 const ALLOW_PRIVATE = process.env.KOYZE_ALLOW_PRIVATE === '1'
 
-function isPrivateIp(ip) {
-  let value = String(ip || '').toLowerCase()
-  if (value.startsWith('::ffff:')) value = value.slice(7)
-  if (value === '::1' || value === '::' || value.startsWith('fc') ||
-      value.startsWith('fd') || value.startsWith('fe80')) return true
-  const parts = value.split('.').map(Number)
-  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
-    return false
-  }
-  const [a, b, c] = parts
+function isPrivateIpv4Octets(a, b, c) {
   if (a === 0 || a === 10 || a === 127) return true
   if (a === 169 && b === 254) return true
   if (a === 172 && b >= 16 && b <= 31) return true
   if (a === 192 && b === 168) return true
-  if (a === 192 && b === 0 && c === 0) return true
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true
   if (a === 100 && b >= 64 && b <= 127) return true
   if (a === 198 && (b === 18 || b === 19)) return true
+  if (a === 198 && b === 51 && c === 100) return true
+  if (a === 203 && b === 0 && c === 113) return true
+  if (a >= 224) return true
+  return false
+}
+
+function parseIpv6Hextets(raw) {
+  let addr = raw.split('%')[0].toLowerCase()
+  const lastColon = addr.lastIndexOf(':')
+  if (lastColon >= 0 && addr.slice(lastColon + 1).includes('.')) {
+    const v4 = addr.slice(lastColon + 1).split('.').map(Number)
+    if (v4.length !== 4 || v4.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return null
+    }
+    const hi = ((v4[0] << 8) | v4[1]).toString(16)
+    const lo = ((v4[2] << 8) | v4[3]).toString(16)
+    addr = addr.slice(0, lastColon + 1) + hi + ':' + lo
+  }
+  const halves = addr.split('::')
+  if (halves.length > 2) return null
+  const left = halves[0] ? halves[0].split(':') : []
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : []
+  const missing = halves.length === 2 ? 8 - (left.length + right.length) : 0
+  if (missing < 0 || (halves.length === 1 && left.length !== 8)) return null
+  const parts = [...left, ...Array(missing).fill('0'), ...right]
+  if (parts.length !== 8) return null
+  const out = []
+  for (const part of parts) {
+    if (!/^[0-9a-f]{1,4}$/.test(part)) return null
+    out.push(Number.parseInt(part, 16))
+  }
+  return out
+}
+
+function isPrivateIp(ip) {
+  const value = String(ip || '').trim().replace(/^\[|\]$/g, '').split('%')[0].toLowerCase()
+  const v4Parts = value.split('.').map(Number)
+  if (v4Parts.length === 4 && v4Parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) {
+    return isPrivateIpv4Octets(v4Parts[0], v4Parts[1], v4Parts[2])
+  }
+  const hextets = parseIpv6Hextets(value)
+  if (!hextets) return false
+  const allZeroPrefix5 = hextets[0] === 0 && hextets[1] === 0 && hextets[2] === 0 && hextets[3] === 0 && hextets[4] === 0
+  // ::/128, ::1/128, ::/96 (IPv4-compatible)
+  if (allZeroPrefix5 && hextets[5] === 0) {
+    if (hextets[6] === 0 && (hextets[7] === 0 || hextets[7] === 1)) return true
+    return isPrivateIpv4Octets((hextets[6] >> 8) & 0xff, hextets[6] & 0xff, (hextets[7] >> 8) & 0xff)
+  }
+  // ::ffff:0:0/96 (IPv4-mapped, dotted-quad or hex)
+  if (allZeroPrefix5 && hextets[5] === 0xffff) {
+    return isPrivateIpv4Octets((hextets[6] >> 8) & 0xff, hextets[6] & 0xff, (hextets[7] >> 8) & 0xff)
+  }
+  // NAT64 64:ff9b::/96 & 64:ff9b:1::/48
+  if (hextets[0] === 0x0064 && hextets[1] === 0xff9b) {
+    if (hextets[2] === 1) return true
+    if (hextets[2] === 0 && hextets[3] === 0 && hextets[4] === 0 && hextets[5] === 0) return true
+  }
+  // 100::/64 discard-only
+  if (hextets[0] === 0x0100 && hextets[1] === 0 && hextets[2] === 0 && hextets[3] === 0) return true
+  // 2001::/32 Teredo & 2001:db8::/32 documentation
+  if (hextets[0] === 0x2001 && (hextets[1] === 0 || hextets[1] === 0x0db8)) return true
+  // 2002::/16 6to4
+  if (hextets[0] === 0x2002) return true
+  // fc00::/7 ULA, fe80::/10 link-local, ff00::/8 multicast
+  if ((hextets[0] & 0xfe00) === 0xfc00) return true
+  if ((hextets[0] & 0xffc0) === 0xfe80) return true
+  if ((hextets[0] & 0xff00) === 0xff00) return true
   return false
 }
 
@@ -39,18 +101,24 @@ async function assertPublicUrl(raw) {
     throw new Error('unsupported protocol: ' + parsed.protocol)
   }
   if (parsed.username || parsed.password) throw new Error('url credentials are not allowed')
-  if (!ALLOW_PRIVATE) {
-    let addresses
+  const host = parsed.hostname.replace(/^\[|\]$/g, '')
+  let addresses
+  if (net.isIP(host)) {
+    if (!ALLOW_PRIVATE && isPrivateIp(host)) {
+      throw new Error('private or loopback target is blocked: ' + parsed.hostname)
+    }
+    addresses = [{ address: host, family: net.isIP(host) }]
+  } else {
     try {
-      addresses = await dns.lookup(parsed.hostname, { all: true })
+      addresses = await dns.lookup(host, { all: true })
     } catch (_) {
       throw new Error('dns lookup failed: ' + parsed.hostname)
     }
-    if (!addresses.length || addresses.some((entry) => isPrivateIp(entry.address))) {
+    if (!addresses.length || (!ALLOW_PRIVATE && addresses.some((entry) => isPrivateIp(entry.address)))) {
       throw new Error('private or loopback target is blocked: ' + parsed.hostname)
     }
   }
-  return parsed
+  return { parsed, addresses }
 }
 
 const FORBIDDEN_HEADERS = new Set([
@@ -69,13 +137,90 @@ function normalizeHeaders(input) {
   return out
 }
 
-// 手动跟随重定向，逐跳校验，防止用 302 绕过私网检查。
+function pinnedRequest(parsed, addresses, { method, headers, body, remainingMs }) {
+  return new Promise((resolve, reject) => {
+    const transport = parsed.protocol === 'https:' ? https : http
+    const pinned = addresses[0]
+    const cleanHost = parsed.hostname.replace(/^\[|\]$/g, '')
+    const reqOptions = {
+      protocol: parsed.protocol,
+      hostname: cleanHost,
+      port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
+      path: parsed.pathname + parsed.search,
+      method,
+      headers,
+      lookup: (_hostname, opts, cb) => {
+        if (typeof opts === 'function') {
+          opts(null, pinned.address, pinned.family)
+        } else if (opts && opts.all) {
+          cb(null, addresses)
+        } else {
+          cb(null, pinned.address, pinned.family)
+        }
+      },
+    }
+    if (parsed.protocol === 'https:' && !net.isIP(cleanHost)) {
+      reqOptions.servername = cleanHost
+    }
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      req.destroy(new Error('upstream request timed out'))
+      reject(new Error('upstream request timed out'))
+    }, Math.max(1, remainingMs))
+    timer.unref?.()
+
+    const req = transport.request(reqOptions, (res) => {
+      if (settled) {
+        res.destroy()
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      const responseHeaders = new Headers()
+      for (const [key, val] of Object.entries(res.headers)) {
+        if (Array.isArray(val)) {
+          for (const item of val) responseHeaders.append(key, item)
+        } else if (val !== undefined) {
+          responseHeaders.set(key, String(val))
+        }
+      }
+      const webBody = Readable.toWeb(res)
+      const response = new Response(webBody, {
+        status: res.statusCode || 502,
+        statusText: res.statusMessage || '',
+        headers: responseHeaders,
+      })
+      resolve({ response, rawStream: res })
+    })
+    req.on('error', (error) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      reject(error)
+    })
+    if (body !== undefined && body !== null) {
+      req.write(body)
+    }
+    req.end()
+  })
+}
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+
+// 手动跟随重定向，逐跳校验并将已校验 IP 钉死到连接，防止 DNS Rebinding 与 302 探测内网。
 async function safeFetch(rawUrl, options = {}) {
   const timeout = Number(options.timeout) > 0 ? Number(options.timeout) : 15000
+  const deadline = Date.now() + timeout
   let current = String(rawUrl)
+  let method = String(options.method || 'GET').toUpperCase()
+  let body = options.body
   const origin = new URL(current).origin
   for (let hop = 0; hop < 4; hop++) {
-    const parsed = await assertPublicUrl(current)
+    const remainingMs = deadline - Date.now()
+    if (remainingMs <= 0) throw new Error('upstream request timed out')
+    const { parsed, addresses } = await assertPublicUrl(current)
     const headers = normalizeHeaders(options.headers)
     if (parsed.origin !== origin) {
       for (const name of Object.keys(headers)) {
@@ -84,20 +229,30 @@ async function safeFetch(rawUrl, options = {}) {
         }
       }
     }
-    const init = {
-      method: options.method || 'GET',
+    if (method === 'GET' || method === 'HEAD') {
+      body = undefined
+    }
+    const { response, rawStream } = await pinnedRequest(parsed, addresses, {
+      method,
       headers,
-      redirect: 'manual',
-      signal: AbortSignal.timeout(timeout),
-    }
-    if (init.method !== 'GET' && init.method !== 'HEAD' && options.body != null) {
-      init.body = options.body
-    }
-    const response = await fetch(current, init)
-    if (options.followRedirects !== false && response.status >= 300 &&
-        response.status < 400 && response.headers.get('location')) {
+      body,
+      remainingMs,
+    })
+    if (options.followRedirects !== false && REDIRECT_STATUSES.has(response.status) &&
+        response.headers.get('location')) {
       const next = new URL(response.headers.get('location'), current).toString()
-      await response.arrayBuffer().catch(() => {})
+      rawStream.destroy()
+      await response.body?.cancel().catch(() => {})
+      const nextOrigin = new URL(next).origin
+      if (response.status === 301 || response.status === 302 || response.status === 303) {
+        method = 'GET'
+        body = undefined
+        for (const name of Object.keys(headers)) {
+          if (name.toLowerCase() === 'content-type') delete headers[name]
+        }
+      } else if (nextOrigin !== parsed.origin && body != null) {
+        throw new Error('cross-origin body redirect blocked')
+      }
       current = next
       continue
     }

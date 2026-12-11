@@ -25,7 +25,12 @@ const WORKER_PATH = path.join(__dirname, 'source-worker.js')
 const HANDLER_TIMEOUT = 30000
 const STARTUP_TIMEOUT = 15000
 const MAX_SCRIPT_RESPONSE_BYTES = 8 * 1024 * 1024
+const MAX_SCRIPT_REQUEST_BODY_BYTES = 4 * 1024 * 1024
 const MAX_PENDING_INVOKES = 32
+const MAX_INFLIGHT_REQUESTS_PER_WORKER = 16
+const MAX_USER_SOURCES = 16
+const MAX_USER_SOURCES_TOTAL_BYTES = 16 * 1024 * 1024
+const ALLOWED_HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'])
 const WORKER_LIMITS = {
   maxOldGenerationSizeMb: 256,
   maxYoungGenerationSizeMb: 32,
@@ -59,9 +64,20 @@ class SourceRuntime {
     this.scripts = []
     this.handlers = new Map()
     this.registry = {}
+    this._mutationTail = Promise.resolve()
   }
 
-  async load() {
+  _enqueueMutation(task) {
+    const next = this._mutationTail.then(task, task)
+    this._mutationTail = next.catch(() => {})
+    return next
+  }
+
+  load() {
+    return this._enqueueMutation(() => this._loadLocked())
+  }
+
+  async _loadLocked() {
     await this._stopAll()
     this.scripts = []
     this.handlers.clear()
@@ -100,6 +116,7 @@ class SourceRuntime {
       worker: null,
       spawning: null,
       pending: new Map(),
+      inFlightRequests: 0,
       nextInvokeId: 1,
     }
     if (extra) Object.assign(entry, extra)
@@ -200,10 +217,18 @@ class SourceRuntime {
       }
     }
 
+    if ((entry.inFlightRequests || 0) >= MAX_INFLIGHT_REQUESTS_PER_WORKER) {
+      return reply({ ok: false, error: 'too many concurrent script requests' })
+    }
+    entry.inFlightRequests = (entry.inFlightRequests || 0) + 1
     try {
       const options = message.options && typeof message.options === 'object'
         ? message.options
         : {}
+      const method = String(options.method || 'GET').toUpperCase()
+      if (!ALLOWED_HTTP_METHODS.has(method)) {
+        throw new Error('unsupported HTTP method: ' + method)
+      }
       const headers = Object.assign({}, options.headers)
       let body = options.body
 
@@ -221,12 +246,18 @@ class SourceRuntime {
       } else if (body instanceof ArrayBuffer) {
         body = Buffer.from(body)
       }
+      const bodyLen = typeof body === 'string'
+        ? Buffer.byteLength(body, 'utf8')
+        : (Buffer.isBuffer(body) ? body.length : 0)
+      if (bodyLen > MAX_SCRIPT_REQUEST_BODY_BYTES) {
+        throw new Error('script request body too large')
+      }
 
       const timeout = Number(options.timeout) > 0
         ? Math.min(Math.max(Number(options.timeout), 1000), 60000)
         : 15000
       const { response } = await safeFetch(String(message.url || ''), {
-        method: String(options.method || 'GET').toUpperCase(),
+        method,
         headers,
         body,
         timeout,
@@ -242,6 +273,8 @@ class SourceRuntime {
       })
     } catch (error) {
       reply({ ok: false, error: errorText(error) })
+    } finally {
+      entry.inFlightRequests = Math.max(0, (entry.inFlightRequests || 1) - 1)
     }
   }
 
@@ -301,11 +334,27 @@ class SourceRuntime {
 
   /// 注册用户导入的脚本（界面里「导入音源」）。
   /// 同一个 id 重复导入会替换旧脚本，因此改脚本后重新导入即可生效。
-  async register(id, name, code) {
+  register(id, name, code) {
+    return this._enqueueMutation(() => this._registerLocked(id, name, code))
+  }
+
+  async _registerLocked(id, name, code) {
     const key = String(id || '').trim()
     if (!key) throw new Error('source id is required')
     const script = String(code || '')
     if (!script.trim()) throw new Error('script is empty')
+    const existingUsers = this.scripts.filter((item) => item.userId && item.userId !== key)
+    if (existingUsers.length >= MAX_USER_SOURCES) {
+      throw new Error('too many user sources registered (limit ' + MAX_USER_SOURCES + ')')
+    }
+    const existingBytes = existingUsers.reduce(
+      (sum, item) => sum + Buffer.byteLength(item.code || '', 'utf8'),
+      0,
+    )
+    const incomingBytes = Buffer.byteLength(script, 'utf8')
+    if (existingBytes + incomingBytes > MAX_USER_SOURCES_TOTAL_BYTES) {
+      throw new Error('user sources total disk quota exceeded')
+    }
 
     const entry = await this._createEntry(
       'user:' + key,
@@ -332,7 +381,11 @@ class SourceRuntime {
     }
   }
 
-  async unregister(id) {
+  unregister(id) {
+    return this._enqueueMutation(() => this._unregisterLocked(id))
+  }
+
+  async _unregisterLocked(id) {
     const key = String(id || '').trim()
     const targets = this.scripts.filter((item) => item.userId === key)
     if (!targets.length) return { ok: false, error: 'not found' }
@@ -368,7 +421,9 @@ class SourceRuntime {
   _writeUserIndex(list) {
     try {
       fs.mkdirSync(USER_SOURCES_DIR, { recursive: true })
-      fs.writeFileSync(this._indexPath(), JSON.stringify(list, null, 2), 'utf8')
+      const tmpPath = this._indexPath() + '.tmp'
+      fs.writeFileSync(tmpPath, JSON.stringify(list, null, 2), 'utf8')
+      fs.renameSync(tmpPath, this._indexPath())
     } catch (error) {
       log('failed to persist user source index:', errorText(error))
     }

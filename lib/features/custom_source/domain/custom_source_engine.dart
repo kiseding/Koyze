@@ -267,8 +267,10 @@ class CustomSourceEngine {
 
     _runtime!.onMessage('set_timeout', (dynamic args) {
       final data = json.decode(args);
-      final id = data['id'];
-      final ms = data['ms'] as int;
+      final rawId = data['id'];
+      if (rawId is! int) return;
+      final ms = (data['ms'] as num?)?.toInt().clamp(0, 60000) ?? 0;
+      final keyExpr = json.encode('timeout_$rawId');
       final timeoutGeneration = _timeoutGeneration;
       Future.delayed(Duration(milliseconds: ms), () {
         if (_runtime != null && timeoutGeneration == _timeoutGeneration) {
@@ -276,7 +278,7 @@ class CustomSourceEngine {
           // 取到 _callbacks 里的回调。clearTimeout 已经把 callback 删了，
           // 所以这里再次 delete 是 no-op，安全。
           _runtime!.evaluate(
-            'if(globalThis._callbacks["timeout_$id"]) { globalThis._callbacks["timeout_$id"](); delete globalThis._callbacks["timeout_$id"]; }',
+            'if(globalThis._callbacks && globalThis._callbacks[$keyExpr]) { globalThis._callbacks[$keyExpr](); delete globalThis._callbacks[$keyExpr]; }',
           );
           // 推动 microtask 队列（例如 setTimeout 回调里再 await lx.request）
           _flushMicrotasks(maxIterations: 4);
@@ -285,9 +287,12 @@ class CustomSourceEngine {
     });
     _runtime!.onMessage('clear_timeout', (dynamic id) {
       // 同步清掉 JS 端 callbacks（防止 timeout 触发时重复调用）
+      final parsedId = id is int ? id : int.tryParse('${id ?? ''}');
+      if (parsedId == null) return;
+      final keyExpr = json.encode('timeout_$parsedId');
       if (_runtime != null) {
         _runtime!.evaluate(
-          'if(globalThis._callbacks) delete globalThis._callbacks["timeout_$id"];',
+          'if(globalThis._callbacks) delete globalThis._callbacks[$keyExpr];',
         );
       }
     });
@@ -1191,11 +1196,20 @@ class CustomSourceEngine {
             apply: function() { throw new Error('Dynamic code execution is not allowed.'); },
             construct: function() { throw new Error('Dynamic code execution is not allowed.'); }
           });
-          Object.defineProperty(Function.prototype, 'constructor', {
-            value: blockedFunction,
-            writable: false,
-            configurable: false,
-            enumerable: false
+          [
+            Function.prototype,
+            Object.getPrototypeOf(async function() {}),
+            Object.getPrototypeOf(function*() {}),
+            Object.getPrototypeOf(async function*() {}),
+          ].forEach(function(proto) {
+            try {
+              Object.defineProperty(proto, 'constructor', {
+                value: blockedFunction,
+                writable: false,
+                configurable: false,
+                enumerable: false
+              });
+            } catch (_) {}
           });
           globalThis.Function = blockedFunction;
 
@@ -1523,14 +1537,17 @@ class CustomSourceEngine {
   void _scheduleDeferredTimeout(dynamic payload) {
     try {
       final data = payload is String ? json.decode(payload) : payload;
-      final id = data['id'];
-      final ms = (data['ms'] as num?)?.toInt() ?? 0;
+      final rawId = data['id'];
+      if (rawId is! int) return;
+      final ms = ((data['ms'] as num?)?.toInt() ?? 0).clamp(0, 60000);
+      final keyExpr = json.encode('timeout_$rawId');
+      final timeoutGeneration = _timeoutGeneration;
       Future<void>.delayed(Duration(milliseconds: ms), () async {
         // 引擎可能已被 dispose（runtime 释放），此时直接忽略延迟回调。
-        if (_runtime == null) return;
+        if (_runtime == null || timeoutGeneration != _timeoutGeneration) return;
         try {
           _runtime!.evaluate(
-            'if(globalThis._callbacks && globalThis._callbacks["timeout_$id"]) { globalThis._callbacks["timeout_$id"](); delete globalThis._callbacks["timeout_$id"]; }',
+            'if(globalThis._callbacks && globalThis._callbacks[$keyExpr]) { globalThis._callbacks[$keyExpr](); delete globalThis._callbacks[$keyExpr]; }',
           );
           _flushMicrotasks(maxIterations: 4);
           _captureFrozenMessages();
@@ -1551,8 +1568,11 @@ class CustomSourceEngine {
   /// 初始化阶段被冻结的 clearTimeout：直接删除 JS 侧回调，防止延迟触发。
   void _clearDeferredTimeout(dynamic id) {
     if (_runtime == null) return;
+    final parsedId = id is int ? id : int.tryParse('${id ?? ''}');
+    if (parsedId == null) return;
+    final keyExpr = json.encode('timeout_$parsedId');
     _runtime!.evaluate(
-      'if(globalThis._callbacks) delete globalThis._callbacks["timeout_${id ?? ''}"];',
+      'if(globalThis._callbacks) delete globalThis._callbacks[$keyExpr];',
     );
   }
 

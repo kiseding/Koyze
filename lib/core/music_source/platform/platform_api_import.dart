@@ -710,9 +710,9 @@ void _checkSafePattern(String pattern, String field) {
   } on FormatException catch (error) {
     throw PlatformApiImportException('$field 里的正则不合法：${error.message}');
   }
-  if (_nestedQuantifier.hasMatch(pattern)) {
+  if (_hasUnsafeBacktracking(pattern)) {
     throw PlatformApiImportException(
-      '$field 里的「$pattern」含嵌套量词（量词后面又跟量词），'
+      '$field 里的「$pattern」含嵌套量词或高回溯风险写法，'
       '在长链接上会回溯爆炸，请改写。',
     );
   }
@@ -720,6 +720,20 @@ void _checkSafePattern(String pattern, String field) {
 
 /// 括号里已经有一个量词、括号外又跟一个量词。
 final RegExp _nestedQuantifier = RegExp(r'\([^()]*[*+][^()]*\)\s*[*+{]');
+final RegExp _nestedGroupInQuantified = RegExp(r'\([^)]*\([^)]*\)[^)]*\)\s*[*+{]');
+final RegExp _braceInQuantifiedGroup = RegExp(r'\([^()]*\{[0-9,]+\}[^()]*\)\s*[*+{]');
+final RegExp _alternationInQuantifiedGroup = RegExp(r'\([^()]*\|[^()]*\)\s*[*+{]');
+final RegExp _backReference = RegExp(r'\\[1-9]');
+final RegExp _adjacentUnbounded = RegExp(r'(?:\.\*|\.\+).*?(?:\.\*|\.\+)');
+
+bool _hasUnsafeBacktracking(String pattern) {
+  return _nestedQuantifier.hasMatch(pattern) ||
+      _nestedGroupInQuantified.hasMatch(pattern) ||
+      _braceInQuantifiedGroup.hasMatch(pattern) ||
+      _alternationInQuantifiedGroup.hasMatch(pattern) ||
+      _backReference.hasMatch(pattern) ||
+      _adjacentUnbounded.hasMatch(pattern);
+}
 
 /// 封面尺寸规则。纯字符串变换，但正则会跑在接口返回的地址上，同样要过
 /// 安全启发式（拒绝嵌套量词），并限制替换串长度。
@@ -1336,6 +1350,19 @@ void _checkHttps(
   if (value.isEmpty) {
     if (allowEmpty) return;
     throw PlatformApiImportException('$field 不能为空。');
+  }
+  if (allowPlaceholder) {
+    final schemeIdx = value.indexOf('://');
+    if (schemeIdx > 0) {
+      final afterScheme = value.substring(schemeIdx + 3);
+      final pathStart = afterScheme.indexOf(RegExp(r'[/?#]'));
+      final authority = pathStart < 0
+          ? afterScheme
+          : afterScheme.substring(0, pathStart);
+      if (_placeholderPattern.hasMatch(authority)) {
+        throw PlatformApiImportException('$field 的域名部分不允许包含占位符。');
+      }
+    }
   }
   // 先把占位符换成普通字符再解析：`{albumId}` 在 Uri 里不是合法路径段。
   final probe = allowPlaceholder

@@ -17,4 +17,38 @@ void main() {
       expect(UpdateService.compareVersions('4.1.9', '4.2.0'), lessThan(0));
     });
   });
+
+  group('发行包地址校验', () {
+    test('允许受信任的 GitHub HTTPS 地址', () {
+      expect(
+        UpdateService.isTrustedReleaseUrl(
+          'https://github.com/kiseding/Koyze/releases/download/v7.1.3/Koyze-7.1.3.apk',
+        ),
+        isTrue,
+      );
+      expect(
+        UpdateService.isTrustedReleaseUrl(
+          'https://objects.githubusercontent.com/github-production-release-asset/app.apk',
+        ),
+        isTrue,
+      );
+    });
+
+    test('拒绝明文 HTTP、非白名单域名和带凭据的 URL', () {
+      expect(
+        UpdateService.isTrustedReleaseUrl(
+          'http://github.com/kiseding/Koyze/releases/download/v7.1.3/Koyze-7.1.3.apk',
+        ),
+        isFalse,
+      );
+      expect(
+        UpdateService.isTrustedReleaseUrl('https://evil.com/app.apk'),
+        isFalse,
+      );
+      expect(
+        UpdateService.isTrustedReleaseUrl('https://u:p@github.com/app.apk'),
+        isFalse,
+      );
+    });
+  });
 }
