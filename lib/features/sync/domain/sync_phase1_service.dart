@@ -396,7 +396,7 @@ final class SyncPhase1Service {
 
   String? _accountScope(String? accountId) {
     if (accountId == null || accountId.isEmpty) return null;
-    final rawBase = api.baseUrl.trim();
+    final rawBase = (api.baseUrl ?? '').trim();
     if (rawBase.isEmpty) return accountId;
     var origin = rawBase.toLowerCase();
     try {
