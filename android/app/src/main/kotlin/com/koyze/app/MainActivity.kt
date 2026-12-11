@@ -590,20 +590,7 @@ class MainActivity : AudioServiceActivity() {
         val segments = relative.split('/').filter { it.isNotEmpty() }
         var current = DocumentsContract.getTreeDocumentId(tree)
         for (segment in segments) {
-            val children = DocumentsContract.buildChildDocumentsUriUsingTree(
-                tree, current,
-            )
-            contentResolver.query(
-                children,
-                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-                "${DocumentsContract.Document.COLUMN_DISPLAY_NAME} = ?",
-                arrayOf(segment),
-                null,
-            )?.use { cursor ->
-                if (!cursor.moveToFirst()) return false
-                current = cursor.getString(0)
-            } ?: return false
+            current = findTreeChildId(tree, current, segment) ?: return false
         }
         val document = DocumentsContract.buildDocumentUriUsingTree(tree, current)
         contentResolver.openFileDescriptor(document, "rwt")?.use { descriptor ->
@@ -626,21 +613,31 @@ class MainActivity : AudioServiceActivity() {
         val segments = relative.split('/').filter { it.isNotEmpty() }
         var current = DocumentsContract.getTreeDocumentId(tree)
         for (segment in segments) {
-            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, current)
-            contentResolver.query(
-                children,
-                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-                "${DocumentsContract.Document.COLUMN_DISPLAY_NAME} = ?",
-                arrayOf(segment),
-                null,
-            )?.use { cursor ->
-                if (!cursor.moveToFirst()) return null
-                current = cursor.getString(0)
-            } ?: return null
+            current = findTreeChildId(tree, current, segment) ?: return null
         }
         val document = DocumentsContract.buildDocumentUriUsingTree(tree, current)
         return contentResolver.openInputStream(document)?.use { it.readBytes() }
+    }
+
+    private fun findTreeChildId(tree: Uri, parentId: String, name: String): String? {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+        contentResolver.query(
+            children,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            ),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                if (!cursor.isNull(0) && !cursor.isNull(1) && cursor.getString(1) == name) {
+                    return cursor.getString(0)
+                }
+            }
+        }
+        return null
     }
 }
 

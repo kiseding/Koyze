@@ -24,6 +24,8 @@
 #pragma warning(pop)
 
 #include <algorithm>
+#include <atomic>
+#include <memory>
 #include <string>
 
 namespace {
@@ -38,6 +40,16 @@ struct SmtcState {
   winrt::Windows::Media::SystemMediaTransportControls controls{nullptr};
   winrt::Windows::Media::SystemMediaTransportControlsDisplayUpdater updater{
       nullptr};
+  winrt::event_token button_pressed_token{};
+  bool has_button_pressed_token = false;
+};
+
+enum class MediaButtonCommand : WPARAM {
+  kPlay = 1,
+  kPause = 2,
+  kNext = 3,
+  kPrevious = 4,
+  kStop = 5,
 };
 
 SmtcState* StateOf(void* raw) { return static_cast<SmtcState*>(raw); }
@@ -86,19 +98,24 @@ DesktopMedia::DesktopMedia(flutter::BinaryMessenger* messenger, HWND window)
 }
 
 DesktopMedia::~DesktopMedia() {
+  alive_->store(false, std::memory_order_release);
+  // 先解绑再释放：SMTC 在窗口销毁后仍持有回调，顺序反了会在进程退出时崩。
+  ReleaseSmtcObjects();
   if (channel_) {
     channel_->SetMethodCallHandler(nullptr);
     channel_.reset();
   }
-  // 先解绑再释放：SMTC 在窗口销毁后仍持有回调，顺序反了会在进程退出时崩。
-  ReleaseSmtcObjects();
 }
 
 void DesktopMedia::ReleaseSmtcObjects() {
+  alive_->store(false, std::memory_order_release);
   if (state_ != nullptr) {
     auto* state = StateOf(state_);
     try {
-      state->controls.ButtonPressed(nullptr);
+      if (state->has_button_pressed_token) {
+        state->controls.ButtonPressed(state->button_pressed_token);
+        state->has_button_pressed_token = false;
+      }
       state->controls.IsEnabled(false);
     } catch (...) {
       // 释放阶段不关心失败。
@@ -142,36 +159,48 @@ bool DesktopMedia::EnsureInitialized() {
     controls.PlaybackStatus(
         winrt::Windows::Media::MediaPlaybackStatus::Closed);
 
-    // 按钮事件从系统线程回到这里，必须切回 UI 线程再碰 channel。
-    controls.ButtonPressed(
-        [this](const winrt::Windows::Media::SystemMediaTransportControls&,
-               const winrt::Windows::Media::SystemMediaTransportControlsButtonPressedEventArgs&
-                   args) {
-          switch (args.Button()) {
-            case winrt::Windows::Media::SystemMediaTransportControlsButton::Play:
-              SendCommand("play");
-              break;
-            case winrt::Windows::Media::SystemMediaTransportControlsButton::Pause:
-              SendCommand("pause");
-              break;
-            case winrt::Windows::Media::SystemMediaTransportControlsButton::Next:
-              SendCommand("next");
-              break;
-            case winrt::Windows::Media::SystemMediaTransportControlsButton::Previous:
-              SendCommand("previous");
-              break;
-            case winrt::Windows::Media::SystemMediaTransportControlsButton::Stop:
-              SendCommand("stop");
-              break;
-            default:
-              break;
-          }
-        });
-
-    auto* state = new SmtcState;
+    auto state = std::make_unique<SmtcState>();
     state->controls = controls;
     state->updater = controls.DisplayUpdater();
-    state_ = state;
+
+    // 按钮事件从系统线程回到这里，只投递 Win32 消息到 UI 线程，避免跨线程触碰 channel_。
+    auto alive = alive_;
+    const HWND hwnd = window_;
+    state->button_pressed_token = controls.ButtonPressed(
+        [alive, hwnd](
+            const winrt::Windows::Media::SystemMediaTransportControls&,
+            const winrt::Windows::Media::
+                SystemMediaTransportControlsButtonPressedEventArgs& args) {
+          if (!alive->load(std::memory_order_acquire) || hwnd == nullptr) {
+            return;
+          }
+          MediaButtonCommand command{};
+          switch (args.Button()) {
+            case winrt::Windows::Media::SystemMediaTransportControlsButton::Play:
+              command = MediaButtonCommand::kPlay;
+              break;
+            case winrt::Windows::Media::SystemMediaTransportControlsButton::
+                Pause:
+              command = MediaButtonCommand::kPause;
+              break;
+            case winrt::Windows::Media::SystemMediaTransportControlsButton::Next:
+              command = MediaButtonCommand::kNext;
+              break;
+            case winrt::Windows::Media::SystemMediaTransportControlsButton::
+                Previous:
+              command = MediaButtonCommand::kPrevious;
+              break;
+            case winrt::Windows::Media::SystemMediaTransportControlsButton::Stop:
+              command = MediaButtonCommand::kStop;
+              break;
+            default:
+              return;
+          }
+          ::PostMessageW(hwnd, kMediaCommandMessage,
+                         static_cast<WPARAM>(command), 0);
+        });
+    state->has_button_pressed_token = true;
+    state_ = state.release();
     available_ = true;
   } catch (const winrt::hresult_error& error) {
     ::OutputDebugStringW(
@@ -294,6 +323,30 @@ void DesktopMedia::LoadThumbnail(const std::wstring& path) {
   } catch (const winrt::hresult_error&) {
     // 封面读不到就只是没有封面，不要连元数据一起放弃。
   }
+}
+
+bool DesktopMedia::HandleWindowMessage(UINT message, WPARAM wparam) {
+  if (message != kMediaCommandMessage) return false;
+  switch (static_cast<MediaButtonCommand>(wparam)) {
+    case MediaButtonCommand::kPlay:
+      SendCommand("play");
+      break;
+    case MediaButtonCommand::kPause:
+      SendCommand("pause");
+      break;
+    case MediaButtonCommand::kNext:
+      SendCommand("next");
+      break;
+    case MediaButtonCommand::kPrevious:
+      SendCommand("previous");
+      break;
+    case MediaButtonCommand::kStop:
+      SendCommand("stop");
+      break;
+    default:
+      break;
+  }
+  return true;
 }
 
 void DesktopMedia::SendCommand(const std::string& command) {

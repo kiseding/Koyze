@@ -175,4 +175,40 @@ void main() {
       ),
     );
   });
+
+  test('native executor returns 3xx redirects without following them', () async {
+    var followedRedirect = false;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((httpRequest) async {
+      if (httpRequest.uri.path == '/redirected') {
+        followedRedirect = true;
+        httpRequest.response.statusCode = HttpStatus.ok;
+        await httpRequest.response.close();
+        return;
+      }
+      httpRequest.response.statusCode = HttpStatus.movedTemporarily;
+      httpRequest.response.headers.set('location', '/redirected');
+      await httpRequest.response.close();
+    });
+
+    final transport = SourcePinnedTransport();
+    final response = await transport(
+      ValidatedSourceRequest(
+        uri: Uri.parse('http://source.example:${server.port}/start'),
+        addresses: [InternetAddress.loopbackIPv4],
+        method: 'GET',
+        headers: const {},
+        body: null,
+        timeout: const Duration(seconds: 2),
+      ),
+      SourceRequestCancellation(),
+    );
+    await response.body.drain<void>();
+    response.close();
+
+    expect(response.statusCode, HttpStatus.movedTemporarily);
+    expect(response.singleHeader('location'), '/redirected');
+    expect(followedRedirect, isFalse);
+  });
 }

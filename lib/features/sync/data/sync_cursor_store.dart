@@ -7,13 +7,18 @@ final class SyncCursorStore {
   static const _key = 'sync_server_cursor_v1';
   final Future<SharedPreferences> Function() _preferences;
 
-  Future<int> read() async => (await _preferences()).getInt(_key) ?? 0;
+  String _storageKey(String? scope) =>
+      (scope == null || scope.isEmpty) ? _key : '${_key}_$scope';
 
-  Future<void> write(int cursor) async {
+  Future<int> read({String? scope}) async =>
+      (await _preferences()).getInt(_storageKey(scope)) ?? 0;
+
+  Future<void> write(int cursor, {String? scope}) async {
     if (cursor < 0) throw ArgumentError.value(cursor, 'cursor');
-    final ok = await (await _preferences()).setInt(_key, cursor);
+    final ok = await (await _preferences()).setInt(_storageKey(scope), cursor);
     if (!ok) throw StateError('Unable to persist sync cursor');
   }
 
-  Future<void> clear() async => (await _preferences()).remove(_key);
+  Future<void> clear({String? scope}) async =>
+      (await _preferences()).remove(_storageKey(scope));
 }

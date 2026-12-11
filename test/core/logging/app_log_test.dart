@@ -33,4 +33,19 @@ void main() {
     log.clear();
     expect(log.entries.value, isEmpty);
   });
+
+  test('ignores re-entrant record calls inside entries listener', () {
+    final log = AppLog(maximumEntries: 10, startRecording: true);
+    var listenerCalls = 0;
+    log.entries.addListener(() {
+      listenerCalls++;
+      log.record('reentrant', 'nested message');
+    });
+
+    log.record('outer', 'first message');
+
+    expect(listenerCalls, 1);
+    expect(log.entries.value, hasLength(1));
+    expect(log.entries.value.single.message, 'first message');
+  });
 }

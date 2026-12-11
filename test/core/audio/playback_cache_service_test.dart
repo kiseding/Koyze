@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/audio/playback_cache_service.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
 import 'package:koyze/core/music_source/platform/platform_api_config.dart';
+import 'package:koyze/core/network/play_url_result.dart';
 import 'package:koyze/core/network/source_media_transport.dart';
 import 'package:koyze/core/network/source_request_policy.dart';
 
@@ -2488,6 +2489,69 @@ void main() {
     expect(persisted, hasLength(1));
     expect(persisted.single['path'], second);
   });
+
+  test(
+    'PlaybackUrlResolver forwards trustedNetwork even when headers are empty',
+    () async {
+      bool? acquireTrusted;
+      bool? validateTrusted;
+      final resolver = PlaybackUrlResolver<String>(
+        resolvePlayableUrl: (song, {required preferredQuality}) async =>
+            const PlayUrlResult(
+              url: 'http://192.168.1.10:4533/rest/stream?id=1',
+              requestedQuality: '320k',
+              actualQuality: '320k',
+              platform: 'subsonic',
+              headers: {},
+              trustedNetwork: true,
+            ),
+        acquireOrDownload: ({
+          required String remoteUrl,
+          required String platform,
+          required String songId,
+          required String quality,
+        }) async => fail('must not drop trustedNetwork via acquireOrDownload'),
+        acquireOrDownloadWithHeaders: ({
+          required String remoteUrl,
+          required String platform,
+          required String songId,
+          required String quality,
+          required Map<String, String> headers,
+          bool fromCustomSource = false,
+          bool trustedNetwork = false,
+        }) async {
+          acquireTrusted = trustedNetwork;
+          return null;
+        },
+        validateStream: ({
+          required String remoteUrl,
+          required String platform,
+          required String quality,
+        }) async => fail('must not drop trustedNetwork via validateStream'),
+        validateStreamWithHeaders: ({
+          required String remoteUrl,
+          required String platform,
+          required String quality,
+          required Map<String, String> headers,
+          bool fromCustomSource = false,
+          bool trustedNetwork = false,
+        }) async {
+          validateTrusted = trustedNetwork;
+          return true;
+        },
+        songIdFor: (id) => id,
+      );
+
+      final resolved = await resolver.resolve(
+        '1',
+        preferredQuality: '320k',
+      );
+
+      expect(resolved, isNotNull);
+      expect(acquireTrusted, isTrue);
+      expect(validateTrusted, isTrue);
+    },
+  );
 }
 
 Map<String, Object> _entryJson({required String key, required String path}) => {

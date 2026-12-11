@@ -1420,13 +1420,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         final value = storage.get(setting.key);
         if (value != null) additional[setting.key] = value;
       }
-      additional['local_music_dirs_v1'] = storage.getStringList(
-        'local_music_dirs_v1',
-      );
-      additional['local_music_download_dir_v1'] = storage.getString(
-        'local_music_download_dir_v1',
-      );
-      additional['custom_sources'] = storage.getString('custom_sources');
+      final localDirs = storage.getStringList('local_music_dirs_v1');
+      if (localDirs.isNotEmpty) {
+        additional['local_music_dirs_v1'] = localDirs;
+      }
+      final downloadDir = storage.getString('local_music_download_dir_v1');
+      if (downloadDir != null && downloadDir.isNotEmpty) {
+        additional['local_music_download_dir_v1'] = downloadDir;
+      }
+      final customSourcesRaw = storage.getString('custom_sources');
+      if (customSourcesRaw != null && customSourcesRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(customSourcesRaw);
+          if (decoded is List && decoded.isNotEmpty) {
+            additional['custom_sources'] = decoded;
+          } else if (decoded is! List) {
+            additional['custom_sources'] = customSourcesRaw;
+          }
+        } catch (_) {
+          additional['custom_sources'] = customSourcesRaw;
+        }
+      }
       backup['additional_settings'] = additional;
 
       // 用户内容：评分、导入平台、AI 定时、推荐调校、播放历史、可播放曲目、

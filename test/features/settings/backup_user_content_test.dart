@@ -244,6 +244,108 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('null additional_settings entries do not wipe local sources or dirs',
+      () async {
+    await storage.setStringList('local_music_dirs_v1', ['/music']);
+    await storage.setString('custom_sources', '[{"id":"s1"}]');
+    final data = decodeBackup(
+      jsonEncode({
+        'version': 1,
+        'playlists': jsonDecode(
+          const PlaylistSnapshotCodec().encode(_emptyPlaylists()),
+        ),
+        'additional_settings': {
+          'local_music_dirs_v1': null,
+          'custom_sources': null,
+        },
+      }),
+    );
+
+    await coordinator((_) {}).restore(data);
+
+    expect(storage.getStringList('local_music_dirs_v1'), ['/music']);
+    expect(storage.getString('custom_sources'), '[{"id":"s1"}]');
+  });
+
+  test('type-mismatched additional_settings rolls back restore atomically',
+      () async {
+    await storage.setDouble('glass_surface_blur', 0.5);
+    final data = decodeBackup(
+      jsonEncode({
+        'version': 1,
+        'playlists': jsonDecode(
+          const PlaylistSnapshotCodec().encode(_emptyPlaylists()),
+        ),
+        'additional_settings': {'glass_surface_blur': 'not-a-number'},
+      }),
+    );
+
+    await expectLater(
+      coordinator((_) {}).restore(data),
+      throwsFormatException,
+    );
+    expect(storage.getDouble('glass_surface_blur'), 0.5);
+  });
+
+  test('validates custom_sources over 64KB, forces disabled, and rejects unsafe loops',
+      () async {
+    final longScript = 'const x = "${'a' * 70000}";';
+    final validEncoded = jsonEncode([
+      {
+        'id': 'big-src',
+        'name': 'Big Source',
+        'description': '',
+        'version': '1.0.0',
+        'author': 'test',
+        'script': longScript,
+        'createdAt': '2026-01-01T00:00:00.000Z',
+        'updatedAt': '2026-01-01T00:00:00.000Z',
+        'isEnabled': true,
+      },
+    ]);
+    final data = decodeBackup(
+      jsonEncode({
+        'version': 1,
+        'playlists': jsonDecode(
+          const PlaylistSnapshotCodec().encode(_emptyPlaylists()),
+        ),
+        'additional_settings': {'custom_sources': validEncoded},
+      }),
+    );
+
+    await coordinator((_) {}).restore(data);
+
+    final restored = jsonDecode(storage.getString('custom_sources')!) as List;
+    expect(restored, hasLength(1));
+    expect((restored.single as Map)['isEnabled'], isFalse);
+
+    expect(
+      () => decodeBackup(
+        jsonEncode({
+          'version': 1,
+          'playlists': jsonDecode(
+            const PlaylistSnapshotCodec().encode(_emptyPlaylists()),
+          ),
+          'additional_settings': {
+            'custom_sources': [
+              {
+                'id': 'evil',
+                'name': 'Evil',
+                'description': '',
+                'version': '1.0.0',
+                'author': 'test',
+                'script': 'while(true){}',
+                'createdAt': '2026-01-01T00:00:00.000Z',
+                'updatedAt': '2026-01-01T00:00:00.000Z',
+              },
+            ],
+          },
+        }),
+      ),
+      throwsFormatException,
+    );
+  });
 }
 
 final class _MemoryRepository implements PlaylistRepository {

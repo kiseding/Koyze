@@ -143,6 +143,9 @@ class SourcePinnedTransport {
       final httpRequest = await client
           .openUrl(request.method, request.uri)
           .timeout(request.timeout);
+      httpRequest
+        ..followRedirects = false
+        ..maxRedirects = 0;
       request.headers.forEach((name, value) {
         httpRequest.headers.set(name, value);
       });

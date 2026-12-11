@@ -145,4 +145,33 @@ void main() {
     expect(requests.last.headers, isNot(contains('X-Api-Key')));
     expect(requests.last.headers, isNot(contains('X-Custom')));
   });
+
+  test('rejects truncated identity download and removes partial file',
+      () async {
+    final transport = client(
+      (request, cancellation) async => SourceTransportResponse(
+        statusCode: 200,
+        headers: const {
+          'content-length': ['100'],
+        },
+        body: Stream.value([1, 2, 3, 4]),
+      ),
+      maximumBytes: 1024,
+    );
+    final destination = '${tempDir.path}/truncated.part';
+
+    await expectLater(
+      transport.download(
+        'http://media.example/song.mp3',
+        destination,
+        headers: const {},
+      ),
+      throwsA(
+        isA<MediaTransferIncompleteException>()
+            .having((e) => e.received, 'received', 4)
+            .having((e) => e.expected, 'expected', 100),
+      ),
+    );
+    expect(File(destination).existsSync(), isFalse);
+  });
 }

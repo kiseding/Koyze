@@ -291,6 +291,7 @@ class _SubsonicSettingsScreenState
     );
     if (result == null || !mounted) return;
     setState(() {
+      _usernameController.clear();
       _passwordController.text = result.token;
       _plexClientId = result.clientId;
     });

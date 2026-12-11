@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../monitoring/debug_probe.dart';
@@ -55,6 +56,8 @@ final class AppLog with WidgetsBindingObserver {
   bool Function(Object error, StackTrace stackTrace)? _previousPlatformError;
   bool _hooksInstalled = false;
   bool _collecting;
+  bool _recording = false;
+  bool _notifyScheduled = false;
 
   /// 是否正在记录。诊断面板打开期间为 true。
   bool get isActive => _collecting;
@@ -113,22 +116,47 @@ final class AppLog with WidgetsBindingObserver {
     AppLogLevel level = AppLogLevel.info,
     StackTrace? stackTrace,
   }) {
-    if (!_collecting) return;
-    var text = _redact(message?.toString() ?? '');
-    if (text.length > 8000) {
-      text = '${text.substring(0, 8000)}\n… message truncated';
+    if (!_collecting || _recording) return;
+    _recording = true;
+    try {
+      var text = _redact(message?.toString() ?? '');
+      if (text.length > 8000) {
+        text = '${text.substring(0, 8000)}\n… message truncated';
+      }
+      _items.add(
+        AppLogEntry(
+          timestamp: DateTime.now(),
+          level: level,
+          category: category,
+          message: text,
+          stackTrace: stackTrace == null ? null : _redact(stackTrace.toString()),
+        ),
+      );
+      if (_items.length > maximumEntries) {
+        _items.removeRange(0, _items.length - maximumEntries);
+      }
+      _publishEntries();
+    } finally {
+      _recording = false;
     }
-    _items.add(
-      AppLogEntry(
-        timestamp: DateTime.now(),
-        level: level,
-        category: category,
-        message: text,
-        stackTrace: stackTrace == null ? null : _redact(stackTrace.toString()),
-      ),
-    );
-    if (_items.length > maximumEntries) {
-      _items.removeRange(0, _items.length - maximumEntries);
+  }
+
+  void _publishEntries() {
+    SchedulerPhase? phase;
+    try {
+      phase = SchedulerBinding.instance.schedulerPhase;
+    } catch (_) {
+      phase = null;
+    }
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks) {
+      if (_notifyScheduled) return;
+      _notifyScheduled = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _notifyScheduled = false;
+        entries.value = List.unmodifiable(_items);
+      });
+      return;
     }
     entries.value = List.unmodifiable(_items);
   }
@@ -136,7 +164,8 @@ final class AppLog with WidgetsBindingObserver {
   void clear() {
     if (_items.isEmpty) return;
     _items.clear();
-    entries.value = const [];
+    _notifyScheduled = false;
+    _publishEntries();
   }
 
   String exportText() => _items.map((entry) => entry.text).join('\n\n');

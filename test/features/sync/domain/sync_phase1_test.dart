@@ -475,7 +475,7 @@ void main() {
   );
 
   test(
-    'device-level first login used prevents bootstrap when account id changes',
+    'switching account isolates local favorites and bootstraps new account cleanly',
     () async {
       final cloud = _song('cloud-keep', 'Cloud Keep');
       final later = _song('local-keep', 'Keep Local');
@@ -489,16 +489,29 @@ void main() {
       expect(await harness.identity.hasUsedFirstLogin(), isTrue);
       await harness.phase1.logout();
       await harness.playlists.addSongToPlaylist('favorites', later);
+
+      final acct2Cloud = _song('acct2-cloud', 'Account 2 Cloud');
       harness.api.resolvedAccountId = 'acct_2';
+      harness.api.snapshot = _favoriteSnapshot([acct2Cloud], cursor: 30);
       harness.api.snapshotCalls = 0;
+      harness.api.pushedEvents.clear();
       await harness.phase1.sync();
 
-      expect(harness.api.snapshotCalls, 0);
+      expect(harness.api.snapshotCalls, 1);
+      expect(
+        harness.api.pushedEvents.where(
+          (event) =>
+              event['eventType'] == 'favorite.add' &&
+              (event['entityId'] == cloud.identityKey ||
+                  event['entityId'] == later.identityKey),
+        ),
+        isEmpty,
+      );
       expect(
         (await harness.playlists.getAllSongs(
           'favorites',
         )).map((song) => song.id),
-        containsAll(['cloud-keep', 'local-keep']),
+        ['acct2-cloud'],
       );
     },
   );
@@ -943,7 +956,7 @@ final class _FirstLoginCloudApi extends CloudApiClient {
   });
 
   final Map<String, dynamic> status;
-  final Map<String, dynamic> snapshot;
+  Map<String, dynamic> snapshot;
   String? resolvedAccountId;
   String? resolvedUsername;
   final pushedEvents = <Map<String, dynamic>>[];

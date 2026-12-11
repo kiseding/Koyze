@@ -235,7 +235,7 @@ async function applySyncEvent(
       String(s.songmid ?? s.id ?? '').slice(0, 256), String(s.album ?? '').slice(0, 256),
       String(s.artwork ?? '').slice(0, 512), String(s.duration ?? 0),
       String(s.hash ?? '').slice(0, 256), JSON.stringify(s.meta ?? {}),
-       playlistId, userId, playlistId, userId, event.entityId,
+       playlistId, userId, event.entityId, playlistId, userId,
     ).run();
     return;
   }

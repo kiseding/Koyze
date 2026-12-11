@@ -21,6 +21,20 @@ final class MediaTransferHttpException implements Exception {
   final int statusCode;
 }
 
+final class MediaTransferIncompleteException implements Exception {
+  const MediaTransferIncompleteException({
+    required this.received,
+    required this.expected,
+  });
+
+  final int received;
+  final int expected;
+
+  @override
+  String toString() =>
+      'Media response truncated ($received of $expected bytes received)';
+}
+
 final class SourceMediaTransport {
   SourceMediaTransport({
     SourceStreamSandbox? sandbox,
@@ -90,6 +104,18 @@ final class SourceMediaTransport {
         }
         received += chunk.length;
         await output.writeFrom(chunk);
+      }
+      final encoding = response.header('content-encoding')?.trim().toLowerCase();
+      final identityTransfer =
+          encoding == null || encoding.isEmpty || encoding == 'identity';
+      if (identityTransfer &&
+          declared != null &&
+          declared > 0 &&
+          received < declared) {
+        throw MediaTransferIncompleteException(
+          received: received,
+          expected: declared,
+        );
       }
       await output.flush();
       completed = true;

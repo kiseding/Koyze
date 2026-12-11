@@ -1109,7 +1109,10 @@ class ScrubCoordinator {
   static const pauseBudget = Duration(seconds: 2);
   static const seekBudget = Duration(seconds: 3);
 
-  ScrubCoordinator(this._playback, this._position);
+  final Duration _pauseBudget;
+
+  ScrubCoordinator(this._playback, this._position, {Duration? pauseBudget})
+    : _pauseBudget = pauseBudget ?? ScrubCoordinator.pauseBudget;
 
   Future<int> begin() async {
     final previousTransactions = _transactions.values.toList();
@@ -1135,17 +1138,49 @@ class ScrubCoordinator {
     final resumeOnRelease =
         _playback.playing ||
         pauseHeldByPrevious.any((transaction) => transaction.resumeOnRelease);
-    final pauseFuture = shouldPause
-        ? _playback
-              .pauseForScrub(
-                sourceGeneration: sourceGeneration,
-                userIntentGeneration: userIntentGeneration,
-                stillOwnsScrub: () => generation == _generation,
-              )
-              // 暂停迟迟不返回时不再等：null 等于「没拿到暂停所有权」，
-              // 后面的 seek 与解冻照常进行。
-              .timeout(pauseBudget, onTimeout: () => null)
-        : Future<PreservingPauseOwner?>.value();
+    Future<PreservingPauseOwner?> pauseFuture;
+    if (shouldPause) {
+      var pauseTimedOut = false;
+      final rawPauseFuture = _playback.pauseForScrub(
+        sourceGeneration: sourceGeneration,
+        userIntentGeneration: userIntentGeneration,
+        stillOwnsScrub: () => !pauseTimedOut && generation == _generation,
+      );
+      unawaited(
+        rawPauseFuture.then(
+          (lateOwner) {
+            if (pauseTimedOut && lateOwner != null) {
+              unawaited(
+                _playback
+                    .releaseAfterScrub(
+                      lateOwner,
+                      resumeAfter: resumeOnRelease,
+                      sourceGeneration: sourceGeneration,
+                      userIntentGeneration: userIntentGeneration,
+                      interruptionGeneration: interruptionGeneration,
+                      startBlockGeneration: startBlockGeneration,
+                    )
+                    .catchError((Object _, StackTrace __) {}),
+              );
+            }
+          },
+          onError: (Object _, StackTrace __) {},
+        ),
+      );
+      pauseFuture = rawPauseFuture
+          // 暂停迟迟不返回时不再等：null 等于「没拿到暂停所有权」，
+          // 后面的 seek 与解冻照常进行；若底层稍后才返回 owner，上面会自动回收，
+          // 防止 PreservingPauseOwner 永久泄漏导致播放死锁。
+          .timeout(
+            _pauseBudget,
+            onTimeout: () {
+              pauseTimedOut = true;
+              return null;
+            },
+          );
+    } else {
+      pauseFuture = Future<PreservingPauseOwner?>.value();
+    }
     // Don't freeze if a synchronous backend read or pause dispatch throws.
     _position.freeze();
     _transactions[generation] = _ScrubTransaction(
@@ -1256,7 +1291,7 @@ class ScrubCoordinator {
             confirmed != null &&
             transaction.resumeOnRelease &&
             transaction.owns(_playback),
-      ).timeout(pauseBudget, onTimeout: () {});
+      ).timeout(_pauseBudget, onTimeout: () {});
     }
   }
 
@@ -1273,7 +1308,7 @@ class ScrubCoordinator {
       transaction,
       // 手势被打断 = 什么都没发生，回到它来之前的状态。
       resumeAfter: transaction.resumeOnRelease,
-    ).timeout(pauseBudget, onTimeout: () {});
+    ).timeout(_pauseBudget, onTimeout: () {});
   }
 
   Future<void> cancelAll() async {
@@ -1291,7 +1326,7 @@ class ScrubCoordinator {
           resumeAfter: transaction.resumeOnRelease,
         ),
       ),
-    ).timeout(pauseBudget, onTimeout: () => const <void>[]);
+    ).timeout(_pauseBudget, onTimeout: () => const <void>[]);
   }
 
   Future<void> _releaseTransaction(

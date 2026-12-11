@@ -153,7 +153,7 @@ class NasService {
     _config = next;
     _secrets = NasSecrets(
       password: incoming.hasPassword ? password : null,
-      token: incoming.hasToken ? (ping.token ?? incoming.token) : null,
+      token: ping.token ?? incoming.token,
     );
     await _store.saveConfig(next);
     await _store.saveSecrets(normalized, _secrets);

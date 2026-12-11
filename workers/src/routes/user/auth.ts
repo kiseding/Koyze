@@ -52,7 +52,7 @@ async function enforceAccountWriteLimit(
   try {
     const result = await limiter.check(
       subject,
-      [{ key: 'write', max, windowSeconds }],
+      [{ key: 'account', max, windowSeconds }],
       `auth-write:${subject}`,
     );
     return result.allowed ? null : tooManyRequestsResponse(result.resetAt);

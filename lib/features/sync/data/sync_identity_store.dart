@@ -15,6 +15,7 @@ final class SyncIdentityStore {
   static const _favoriteBaselinePrefix = 'sync_favorite_baseline_v1_';
   static const _firstLoginPrefix = 'sync_first_login_completed_v1_';
   static const _firstLoginUsedKey = 'sync_first_login_used_v1';
+  static const _lastSyncedAccountKey = 'sync_last_synced_account_v1';
 
   final Future<SharedPreferences> Function() _preferences;
   final Uuid _uuid = const Uuid();
@@ -109,6 +110,18 @@ final class SyncIdentityStore {
   Future<void> markFirstLoginUsed() async {
     final ok = await (await _preferences()).setBool(_firstLoginUsedKey, true);
     if (!ok) throw StateError('Unable to persist first login usage');
+  }
+
+  Future<String?> lastSyncedAccount() async {
+    return (await _preferences()).getString(_lastSyncedAccountKey);
+  }
+
+  Future<void> markLastSyncedAccount(String scope) async {
+    final ok = await (await _preferences()).setString(
+      _lastSyncedAccountKey,
+      scope,
+    );
+    if (!ok) throw StateError('Unable to persist last synced account');
   }
 
   Future<String> _createAndStore(

@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import '../../../core/io/bounded_input.dart';
 import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/storage/storage_service.dart';
+import '../../custom_source/domain/custom_source.dart';
+import '../../custom_source/domain/custom_source_service.dart';
+import '../../custom_source/domain/source_script_safety.dart' as script_safety;
 import '../../nas/domain/nas_url.dart';
 import '../../playlist/data/playlist_repository.dart';
 import '../../playlist/domain/playlist.dart';
@@ -158,7 +161,7 @@ BackupData decodeBackup(
   } on FormatException {
     rethrow;
   }
-  validateJsonBudget(decoded, limits.jsonBudget);
+  _validateBackupJsonBudget(decoded, limits.jsonBudget);
   if (decoded is! Map) {
     throw const FormatException('backup root must be an object');
   }
@@ -552,31 +555,183 @@ final class BackupRestoreCoordinator {
   }
 
   Future<void> _writeAdditionalSetting(String key, Object? value) async {
-    if (value == null) {
-      await _storage.remove(key);
-    } else if (value is bool) {
-      await _storage.setBool(key, value);
-    } else if (value is int) {
-      await _storage.setInt(key, value);
-    } else if (value is double) {
-      // 虚化、不透明度、歌词字号这些档位都是 double。缺这一支会让一份正常
-      // 备份在恢复时抛 `unsupported additional setting`，整份回滚。
-      await _storage.setDouble(key, value);
-    } else if (value is String) {
-      await _storage.setString(key, value);
-    } else if (value is Map) {
-      // 手写/改过的备份可能把 JSON 设置直接写成对象。存回时统一编码成
-      // 字符串，与 `setJson` 的落盘形态一致。
-      await _storage.setJson(key, Map<String, dynamic>.from(value));
-    } else if (value is List && value.every((item) => item is Map)) {
-      await _storage.setJsonList(
-        key,
-        value.map((item) => Map<String, dynamic>.from(item as Map)).toList(),
-      );
-    } else if (value is List && value.every((item) => item is String)) {
-      await _storage.setStringList(key, value.cast<String>());
-    } else {
-      throw FormatException('unsupported additional setting: $key');
+    if (value == null) return;
+    final syncable = _syncableSettingByKey[key];
+    if (syncable != null) {
+      await _writeValidatedSyncableSetting(key, syncable, value);
+      return;
+    }
+    switch (key) {
+      case 'leaderboard_layout_order_version':
+        if (value is! int) {
+          throw FormatException('invalid additional setting: $key');
+        }
+        await _storage.setInt(key, value);
+      case 'local_music_dirs_v1':
+        if (value is! List ||
+            !value.every(
+              (item) =>
+                  item is String && item.isNotEmpty && !item.contains('\x00'),
+            )) {
+          throw FormatException('invalid additional setting: $key');
+        }
+        await _storage.setStringList(key, value.cast<String>());
+      case 'local_music_download_dir_v1':
+        if (value is! String || value.isEmpty || value.contains('\x00')) {
+          throw FormatException('invalid additional setting: $key');
+        }
+        await _storage.setString(key, value);
+      case 'custom_sources':
+        final sanitized = _decodeAndValidateCustomSources(value);
+        await _storage.setString(key, jsonEncode(sanitized));
+      default:
+        throw FormatException('unsupported additional setting: $key');
     }
   }
+
+  static final Map<String, SyncableSetting> _syncableSettingByKey = {
+    for (final setting in kSyncableSettings) setting.key: setting,
+  };
+
+  static const Set<String> _intChoiceKeys = {
+    'audio_quality',
+    'download_quality',
+  };
+
+  static const Set<String> _intNumberKeys = {
+    'app_accent_color',
+    'lyric_single_line_animation',
+    'precache_recent_count',
+  };
+
+  Future<void> _writeValidatedSyncableSetting(
+    String key,
+    SyncableSetting setting,
+    Object value,
+  ) async {
+    switch (setting.kind) {
+      case SyncSettingKind.toggle:
+        if (value is! bool) {
+          throw FormatException('invalid additional setting: $key');
+        }
+        await _storage.setBool(key, value);
+      case SyncSettingKind.choice:
+        if (_intChoiceKeys.contains(key)) {
+          if (value is! int ||
+              value < 0 ||
+              value >= AudioQualityOption.values.length) {
+            throw FormatException('invalid additional setting: $key');
+          }
+          await _storage.setInt(key, value);
+        } else {
+          if (value is! String) {
+            throw FormatException('invalid additional setting: $key');
+          }
+          final trimmed = value.trim();
+          final allowed = setting.allowedValues;
+          if (trimmed.isEmpty ||
+              (allowed != null && !allowed.contains(trimmed))) {
+            throw FormatException('invalid additional setting: $key');
+          }
+          await _storage.setString(key, trimmed);
+        }
+      case SyncSettingKind.number:
+        if (_intNumberKeys.contains(key)) {
+          if (value is! int) {
+            throw FormatException('invalid additional setting: $key');
+          }
+          await _storage.setInt(key, value);
+        } else {
+          if (value is! num || !value.isFinite) {
+            throw FormatException('invalid additional setting: $key');
+          }
+          await _storage.setDouble(key, value.toDouble());
+        }
+      case SyncSettingKind.json:
+        if (value is Map) {
+          await _storage.setJson(key, Map<String, dynamic>.from(value));
+        } else if (value is List && value.every((item) => item is Map)) {
+          await _storage.setJsonList(
+            key,
+            value.map((item) => Map<String, dynamic>.from(item as Map)).toList(),
+          );
+        } else if (value is String && value.trim().isNotEmpty) {
+          jsonDecode(value);
+          await _storage.setString(key, value);
+        } else {
+          throw FormatException('invalid additional setting: $key');
+        }
+    }
+  }
+}
+
+void _validateBackupJsonBudget(Object? decoded, JsonBudget budget) {
+  if (decoded is Map) {
+    final additional = decoded['additional_settings'];
+    if (additional is Map && additional.containsKey('custom_sources')) {
+      final rawSources = additional['custom_sources'];
+      if (rawSources != null) {
+        validateJsonBudget(
+          rawSources,
+          JsonBudget(
+            maximumDepth: budget.maximumDepth,
+            maximumStringLength: CustomSourceService.maximumScriptBytes,
+            maximumCollectionItems: budget.maximumCollectionItems,
+          ),
+        );
+        _decodeAndValidateCustomSources(rawSources);
+      }
+      final trimmedAdditional = Map<Object?, Object?>.from(additional)
+        ..remove('custom_sources');
+      final trimmedRoot = Map<Object?, Object?>.from(decoded)
+        ..['additional_settings'] = trimmedAdditional;
+      validateJsonBudget(trimmedRoot, budget);
+      return;
+    }
+  }
+  validateJsonBudget(decoded, budget);
+}
+
+List<Map<String, dynamic>> _decodeAndValidateCustomSources(Object raw) {
+  final Object? listObj;
+  if (raw is String) {
+    if (utf8.encode(raw).length > CustomSourceService.maximumScriptBytes * 8) {
+      throw const FormatException('custom_sources exceeds size limit');
+    }
+    listObj = jsonDecode(raw);
+  } else {
+    listObj = raw;
+  }
+  if (listObj is! List) {
+    throw const FormatException('custom_sources must be a JSON list');
+  }
+  if (listObj.length > 50) {
+    throw const FormatException('custom_sources exceeds maximum count');
+  }
+  final result = <Map<String, dynamic>>[];
+  for (final item in listObj) {
+    if (item is! Map) {
+      throw const FormatException('custom_sources entry must be an object');
+    }
+    final CustomSource parsed;
+    try {
+      parsed = CustomSource.fromJson(Map<String, dynamic>.from(item));
+    } catch (_) {
+      throw const FormatException('invalid custom_sources entry');
+    }
+    if (parsed.id.trim().isEmpty ||
+        parsed.name.trim().isEmpty ||
+        parsed.script.trim().isEmpty) {
+      throw const FormatException('custom_sources entry missing required field');
+    }
+    if (utf8.encode(parsed.script).length >
+        CustomSourceService.maximumScriptBytes) {
+      throw const FormatException('custom_sources script exceeds size limit');
+    }
+    if (script_safety.hasUnsafeSynchronousLoop(parsed.script)) {
+      throw const FormatException('custom_sources script contains unsafe loop');
+    }
+    result.add(parsed.copyWith(isEnabled: false).toJson());
+  }
+  return result;
 }

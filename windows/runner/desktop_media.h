@@ -10,6 +10,7 @@
 #include <flutter/standard_method_codec.h>
 #include <windows.h>
 
+#include <atomic>
 #include <memory>
 #include <string>
 
@@ -28,6 +29,10 @@ class DesktopMedia {
 
   DesktopMedia(const DesktopMedia&) = delete;
   DesktopMedia& operator=(const DesktopMedia&) = delete;
+
+  static constexpr UINT kMediaCommandMessage = WM_APP + 0x4B;
+
+  bool HandleWindowMessage(UINT message, WPARAM wparam);
 
  private:
   void HandleMethodCall(
@@ -56,6 +61,8 @@ class DesktopMedia {
   // 对象放进一个普通结构体，再对那层壳分配。
   void* state_ = nullptr;
   HWND window_ = nullptr;
+  std::shared_ptr<std::atomic<bool>> alive_ =
+      std::make_shared<std::atomic<bool>>(true);
 
   bool initialized_ = false;
   bool available_ = false;

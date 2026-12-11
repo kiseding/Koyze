@@ -571,7 +571,8 @@ class PlaybackUrlResolver<T> {
           ? acquireCustomOrDownload ?? acquireOrDownload
           : acquireOrDownload;
       final acquireWithHeaders = acquireOrDownloadWithHeaders;
-      if (acquireWithHeaders != null && result.headers.isNotEmpty) {
+      if (acquireWithHeaders != null &&
+          (result.headers.isNotEmpty || result.trustedNetwork)) {
         lease = await acquireWithHeaders(
           remoteUrl: result.url,
           platform: result.platform,
@@ -607,7 +608,9 @@ class PlaybackUrlResolver<T> {
           ? validateCustomStreamWithHeaders ?? validateStreamWithHeaders
           : validateStreamWithHeaders;
       if (!_mayStream(qualityKey)) return null;
-      final valid = result.headers.isNotEmpty && validatorWithHeaders != null
+      final valid =
+          (result.headers.isNotEmpty || result.trustedNetwork) &&
+              validatorWithHeaders != null
           ? await validatorWithHeaders(
               remoteUrl: result.url,
               platform: result.platform,
@@ -1820,6 +1823,21 @@ class PlaybackCacheService {
         }
         received += chunk.length;
         await output.writeFrom(chunk);
+      }
+      final encoding = response.headers
+          .value('content-encoding')
+          ?.trim()
+          .toLowerCase();
+      final identityTransfer =
+          encoding == null || encoding.isEmpty || encoding == 'identity';
+      if (identityTransfer &&
+          declared != null &&
+          declared > 0 &&
+          received < declared) {
+        throw MediaTransferIncompleteException(
+          received: received,
+          expected: declared,
+        );
       }
       await output.flush();
     } finally {

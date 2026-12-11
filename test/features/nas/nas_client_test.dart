@@ -567,4 +567,55 @@ void main() {
     expect(asSong.meta?['codec'], 'mp3');
     expect(asSong.meta?['container'], 'mp3');
   });
+
+  test('NasService.connect persists negotiated token from password login',
+      () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    StorageService.resetInstanceForTesting();
+    final storage = await StorageService.instance;
+    final tokenStore = _MemoryTokenStore();
+    final client = EmbyNasClient(
+      dio: _okDio((options) {
+        if (options.path.endsWith('/Users/AuthenticateByName')) {
+          return {
+            'AccessToken': 'emby-negotiated-token',
+            'User': {'Id': 'user-1'},
+          };
+        }
+        if (options.path.contains('/System/Info/Public')) {
+          return {'Version': '4.8.0'};
+        }
+        expect(options.headers['X-Emby-Token'], 'emby-negotiated-token');
+        return {
+          'Items': [
+            {'Id': 'pl-1', 'Name': 'Favorites', 'ChildCount': 1},
+          ],
+        };
+      }),
+    );
+    addTearDown(client.dispose);
+
+    final store = NasStore(
+      kind: NasKind.emby,
+      storage: () async => storage,
+      tokenStore: tokenStore,
+    );
+    final service = NasService(
+      kind: NasKind.emby,
+      client: client,
+      store: store,
+    );
+    final result = await service.connect(
+      baseUrl: 'http://192.168.1.8:8096',
+      username: 'alice',
+      password: 'secret-password',
+    );
+    expect(result.ok, isTrue);
+
+    final savedSecrets = await store.loadSecrets('http://192.168.1.8:8096');
+    expect(savedSecrets.token, 'emby-negotiated-token');
+
+    final playlists = await service.getPlaylists();
+    expect(playlists.single.id, 'pl-1');
+  });
 }

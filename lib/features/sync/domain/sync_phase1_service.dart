@@ -230,13 +230,20 @@ final class SyncPhase1Service {
   Future<List<SyncEvent>> push() async {
     final account = await identity.load();
     if (!api.isLoggedIn) return const [];
+    final activeAccountId = account.accountId ?? api.accountId ?? api.username;
+    final activeScope = _accountScope(activeAccountId);
+    final previousScope = await identity.lastSyncedAccount();
+    final allowAnonymous =
+        previousScope == null ||
+        activeScope == null ||
+        previousScope == activeScope;
     final events = await outbox.load();
     final eligible = events
         .where((event) {
           if (event.accountId == account.accountId) return true;
           // Anonymous events are the only local events eligible for the first
-          // merge into a newly authenticated account.
-          return event.accountId == null;
+          // merge into a newly authenticated account, never across account switches.
+          return allowAnonymous && event.accountId == null;
         })
         .toList(growable: false);
     if (eligible.isEmpty) return const [];
@@ -387,15 +394,40 @@ final class SyncPhase1Service {
     );
   }
 
+  String? _accountScope(String? accountId) {
+    if (accountId == null || accountId.isEmpty) return null;
+    final rawBase = api.baseUrl.trim();
+    if (rawBase.isEmpty) return accountId;
+    var origin = rawBase.toLowerCase();
+    try {
+      final parsed = Uri.parse(rawBase);
+      if (parsed.hasScheme && parsed.host.isNotEmpty) {
+        origin = parsed.origin.toLowerCase();
+      }
+    } catch (_) {}
+    final originHash = sha256
+        .convert(utf8.encode(origin))
+        .toString()
+        .substring(0, 16);
+    return '${originHash}_$accountId';
+  }
+
   Future<SyncReport?> sync() async {
     if (!api.isLoggedIn) return null;
     var account = await identity.load();
     final accountId = account.accountId ?? api.accountId ?? api.username;
-    final deviceFirstLoginUsed = await identity.hasUsedFirstLogin();
+    final accountScope = _accountScope(accountId);
+    final previousAccountScope = await identity.lastSyncedAccount();
+    final accountSwitched =
+        accountScope != null &&
+        previousAccountScope != null &&
+        previousAccountScope != accountScope;
     var firstLoginCompleted =
-        deviceFirstLoginUsed ||
-        (accountId != null && await identity.hasCompletedFirstLogin(accountId));
+        !accountSwitched &&
+        accountId != null &&
+        await identity.hasCompletedFirstLogin(accountId);
     if (!firstLoginCompleted &&
+        !accountSwitched &&
         accountId != null &&
         (account.state == SyncAccountState.synced ||
             account.lastSyncAt != null)) {
@@ -422,6 +454,24 @@ final class SyncPhase1Service {
     }
     await identity.setState(account, SyncAccountState.merging);
     try {
+      if (accountSwitched) {
+        // Switching accounts on the same device must not leak the previous
+        // account's local favorites, playlists, ratings, or pending outbox.
+        final pending = await outbox.load();
+        final foreignIds = [
+          for (final event in pending)
+            if (event.accountId != accountId) event.eventId,
+        ];
+        if (foreignIds.isNotEmpty) {
+          await outbox.removeProcessed(foreignIds);
+        }
+        await _playlists?.withoutSyncRecording(
+          () => _playlists!.clearSyncableData(),
+        );
+        await _clearLocalFavorites();
+        await _ratings?.clear();
+        await cursor.clear(scope: accountScope);
+      }
       final status = await api.fetchSyncAccountStatus();
       final cloudFavoriteCount =
           (status['favoriteCount'] as num?)?.toInt() ?? 0;
@@ -445,6 +495,7 @@ final class SyncPhase1Service {
         onProgress?.call('下载云端数据');
         await _bootstrapFromSnapshot(
           preserveLocalFavoritesIfCloudEmpty: !cloudHasFavorites,
+          cursorScope: accountScope,
         );
       }
       await identity.setState(account, SyncAccountState.syncing);
@@ -459,10 +510,13 @@ final class SyncPhase1Service {
           )) {
         await identity.markFavoriteBaseline(accountId);
       }
-      await _pullAll();
+      await _pullAll(cursorScope: accountScope);
       await identity.markSynced(account);
       if (accountId != null) {
         await identity.markFirstLoginCompleted(accountId);
+      }
+      if (accountScope != null) {
+        await identity.markLastSyncedAccount(accountScope);
       }
       await identity.markFirstLoginUsed();
       return await SyncReport.fromCurrentState(
@@ -542,7 +596,13 @@ final class SyncPhase1Service {
 
   Future<void> _bootstrapFromSnapshot({
     bool preserveLocalFavoritesIfCloudEmpty = false,
+    String? cursorScope,
   }) async {
+    final scope =
+        cursorScope ??
+        _accountScope(
+          (await identity.load()).accountId ?? api.accountId ?? api.username,
+        );
     final snapshot = await api.fetchSyncSnapshot();
     await _applySnapshot(
       snapshot,
@@ -550,9 +610,9 @@ final class SyncPhase1Service {
     );
     final snapshotCursor = (snapshot['cursor'] as num?)?.toInt();
     if (snapshotCursor != null && snapshotCursor >= 0) {
-      await cursor.write(snapshotCursor);
+      await cursor.write(snapshotCursor, scope: scope);
     } else {
-      await cursor.clear();
+      await cursor.clear(scope: scope);
     }
   }
 
@@ -676,10 +736,10 @@ final class SyncPhase1Service {
     }
   }
 
-  Future<List<Map<String, dynamic>>> _pullAll() async {
+  Future<List<Map<String, dynamic>>> _pullAll({String? cursorScope}) async {
     final all = <Map<String, dynamic>>[];
     while (true) {
-      final result = await pull();
+      final result = await pull(cursorScope: cursorScope);
       if (result['events'] is List) {
         all.addAll(
           (result['events'] as List).whereType<Map>().map(
@@ -696,6 +756,9 @@ final class SyncPhase1Service {
     bool Function()? stillCurrent,
   }) async {
     final account = await identity.load();
+    final scope = _accountScope(
+      account.accountId ?? api.accountId ?? api.username,
+    );
     if (stillCurrent != null && !stillCurrent()) return;
     if (clearLocalData) {
       if (stillCurrent != null && !stillCurrent()) return;
@@ -706,17 +769,24 @@ final class SyncPhase1Service {
       await _ratings?.clear();
     }
     if (stillCurrent != null && !stillCurrent()) return;
-    await cursor.clear();
+    await cursor.clear(scope: scope);
     await identity.returnToAnonymous(account);
   }
 
-  Future<Map<String, dynamic>> pull() async {
+  Future<Map<String, dynamic>> pull({String? cursorScope}) async {
     if (!api.isLoggedIn) return const {};
-    final result = await api.pullSyncEvents(cursor: await cursor.read());
+    final scope =
+        cursorScope ??
+        _accountScope(
+          (await identity.load()).accountId ?? api.accountId ?? api.username,
+        );
+    final result = await api.pullSyncEvents(
+      cursor: await cursor.read(scope: scope),
+    );
     final applied = await applyPulledEvents(result['events']);
     if (!applied) throw StateError('同步数据尚未准备好，Cursor 未推进');
     final next = (result['cursor'] as num?)?.toInt();
-    if (next != null) await cursor.write(next);
+    if (next != null) await cursor.write(next, scope: scope);
     return result;
   }
 

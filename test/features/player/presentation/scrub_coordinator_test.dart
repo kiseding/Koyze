@@ -761,6 +761,46 @@ void main() {
     expect(playback.resumeCalls, 0, reason: 'seek 没确认就不该恢复播放');
   });
 
+  test('pause 超过 pauseBudget 后迟到返回仍能释放 PreservingPauseOwner 不死锁',
+      () async {
+    final pauseGate = _Gate();
+    final player = _CoordinatorAudioPlayer(pauseGate)..setPlayingState(true);
+    final handler = LxAudioHandler(player: player);
+    addTearDown(player.dispose);
+    await handler.setPlaylist([
+      const MediaItem(
+        id: 'A',
+        title: 'A',
+        extras: {
+          'url': 'file:///tmp/A.mp3',
+          'requestedQuality': '320k',
+        },
+      ),
+    ]);
+    await pumpEventQueue();
+    final coordinator = ScrubCoordinator(
+      _RealHandlerScrubPlayback(handler),
+      _FakeScrubPosition(),
+      pauseBudget: const Duration(milliseconds: 20),
+    );
+
+    final generation = await coordinator.begin();
+    await pauseGate.started.future;
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+
+    // Even if finish runs before pauseGate releases (pauseFuture timed out to null),
+    // releasing pauseGate afterwards must not leave a leaked owner blocking play().
+    await coordinator.finish(
+      generation,
+      const Duration(seconds: 30),
+      resumeAfter: true,
+    );
+    pauseGate.release.complete();
+    await pumpEventQueue();
+
+    await handler.play();
+    expect(player.playing, isTrue);
+  });
 }
 
 class _FakeScrubPlayback implements ScrubPlayback {

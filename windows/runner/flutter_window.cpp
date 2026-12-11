@@ -118,6 +118,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
+  if (desktop_media_ && desktop_media_->HandleWindowMessage(message, wparam)) {
+    return 0;
+  }
+
   if (message == WM_SIZE && window_channel_) {
     const bool maximized = wparam == SIZE_MAXIMIZED;
     window_channel_->InvokeMethod(

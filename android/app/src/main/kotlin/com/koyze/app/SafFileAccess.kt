@@ -347,11 +347,15 @@ internal class SafFileAccess(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             ),
-            "${DocumentsContract.Document.COLUMN_DISPLAY_NAME} = ?",
-            arrayOf(name),
+            null,
+            null,
             null,
         )?.use { cursor ->
-            if (cursor.moveToFirst()) return cursor.getString(0)
+            while (cursor.moveToNext()) {
+                if (!cursor.isNull(0) && !cursor.isNull(1) && cursor.getString(1) == name) {
+                    return cursor.getString(0)
+                }
+            }
         }
         return null
     }

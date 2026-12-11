@@ -100,4 +100,22 @@ describe('RateLimiterDO', () => {
       expect(await state.storage.getAlarm()).toBeNull();
     });
   });
+
+  it('accepts account write limit rules on auth-write shards', async () => {
+    const limiter = new RateLimiter(env.RATE_LIMITER);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const result = await limiter.check(
+        'user:1',
+        [{ key: 'account', max: 5, windowSeconds: 60 }],
+        'auth-write:user:1',
+      );
+      expect(result.allowed).toBe(true);
+    }
+    const denied = await limiter.check(
+      'user:1',
+      [{ key: 'account', max: 5, windowSeconds: 60 }],
+      'auth-write:user:1',
+    );
+    expect(denied).toMatchObject({ allowed: false, limitedBy: 'account' });
+  });
 });
