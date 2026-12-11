@@ -88,6 +88,7 @@ class _SearchFieldBarState extends State<SearchFieldBar> {
     final muted = AppColors.mutedText(context);
     final primary = AppColors.onScaffold(context);
     final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     final radius = BorderRadius.circular(widget.height / 2);
     // 输入行的底子直接画在这层玻璃上，不再套第二个 BackdropFilter：
     // 两层模糊叠在一起会把面板的层次糊平，聚焦时还会出现"环套环"。
@@ -128,7 +129,7 @@ class _SearchFieldBarState extends State<SearchFieldBar> {
                   Icon(
                     Icons.search_rounded,
                     size: 17,
-                    color: _focused ? accent : muted,
+                    color: _focused ? accentText : muted,
                   ),
                   const SizedBox(width: 9),
                   Expanded(
@@ -192,6 +193,7 @@ class _SearchFieldBarState extends State<SearchFieldBar> {
                                 _CircleAction(
                                   tooltip: widget.clearTooltip ?? '',
                                   size: 20,
+                                  hitSize: 36,
                                   background: primary.withValues(alpha: 0.10),
                                   icon: Icon(
                                     Icons.close_rounded,
@@ -201,17 +203,16 @@ class _SearchFieldBarState extends State<SearchFieldBar> {
                                   onTap: widget.onClear,
                                 ),
                                 if (widget.inlineSubmit) ...[
-                                  const SizedBox(width: 6),
+                                  const SizedBox(width: 4),
                                   _CircleAction(
                                     tooltip: widget.submitTooltip ?? '',
                                     size: 28,
+                                    hitSize: 36,
                                     background: accent,
                                     icon: Icon(
                                       Icons.arrow_forward_rounded,
                                       size: 16,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onPrimary,
+                                      color: AppColors.onAccentOf(context),
                                     ),
                                     onTap: () =>
                                         widget.onSubmit(widget.controller.text),
@@ -221,7 +222,7 @@ class _SearchFieldBarState extends State<SearchFieldBar> {
                             ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 6),
                 ],
               ),
             ),
@@ -243,6 +244,7 @@ class _CircleAction extends StatelessWidget {
   const _CircleAction({
     required this.tooltip,
     required this.size,
+    this.hitSize,
     required this.background,
     required this.icon,
     required this.onTap,
@@ -250,22 +252,35 @@ class _CircleAction extends StatelessWidget {
 
   final String tooltip;
   final double size;
+  final double? hitSize;
   final Color background;
   final Widget icon;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final targetExtent = hitSize ?? size;
     final button = Material(
-      color: background,
+      type: MaterialType.transparency,
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
-          width: size,
-          height: size,
-          child: Center(child: icon),
+          width: targetExtent,
+          height: targetExtent,
+          child: Center(
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: background,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: icon,
+            ),
+          ),
         ),
       ),
     );

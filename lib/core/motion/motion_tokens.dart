@@ -19,17 +19,17 @@ class MotionDuration {
   /// 大型页面转场（普通全屏页面）。
   static const Duration page = Duration(milliseconds: 480);
 
-  /// 弹窗进场：压暗、模糊和面板弹出共用一条时间线。
-  static const Duration dialog = Duration(milliseconds: 320);
+  /// 弹窗进场：压暗和面板弹出共用一条时间线，干脆利落。
+  static const Duration dialog = Duration(milliseconds: 280);
 
   /// 弹窗退场比进场快，避免关闭时拖沓。
   static const Duration dialogReverse = Duration(milliseconds: 180);
 
-  /// 底部弹窗进场。比普通过渡慢，留给面板滑动和内容淡入。
-  static const Duration sheet = Duration(milliseconds: 420);
+  /// 底部弹窗进场：贴近原生 iOS sheet 的流畅节奏。
+  static const Duration sheet = Duration(milliseconds: 320);
 
-  /// 底部弹窗退场。
-  static const Duration sheetReverse = Duration(milliseconds: 260);
+  /// 底部弹窗退场：比进场更利落。
+  static const Duration sheetReverse = Duration(milliseconds: 220);
 
   /// iOS 风格播放器展开/收起。比普通页面慢，给封面、背景和内容 stagger 留足时间。
   static const Duration player = Duration(milliseconds: 720);

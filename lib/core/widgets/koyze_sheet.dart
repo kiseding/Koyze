@@ -37,125 +37,153 @@ Future<T?> showKoyzeSheet<T>({
   // 弹层不铺满左右：贴边的面板读起来像一次页面跳转，而不是浮在当前页
   // 之上。手机留 12pt，宽屏由下面 constraints 的 640 上限自动居中留白。
   final side = MediaQuery.sizeOf(context).width >= 700 ? 0.0 : _sideGap;
-  return showModalBottomSheet<T>(
-    context: context,
-    // 壳层迷你栏画在分支导航之上。默认走根导航；需要在当前
-    // nested navigator 内关闭的调用点可显式关闭它。
-    useRootNavigator: useRootNavigator,
-    backgroundColor: Colors.transparent,
-    // iOS 的 sheet 只压住背景，不把页面压成一整块黑/灰。
-    barrierColor: Colors.black.withValues(alpha: isDark ? 0.26 : 0.12),
-    isScrollControlled: true,
-    // 拖拽由面板里的 [KoyzeDragToDismiss] 接管：系统弹层的拖拽会被面板里的
-    // 滚动组件抢走，按在列表或选项上只能滚内容，面板不动。
-    enableDrag: false,
-    requestFocus: false,
-    useSafeArea: true,
-    constraints: BoxConstraints(maxWidth: 640, maxHeight: maxHeight),
-    // 圆角交给里面的 GlassSurface 画：面板左右也离屏了，四角必须都是圆的，
-    // 只倒上面两个角会留下两条直边贴着页面。
-    shape: const RoundedRectangleBorder(),
-    sheetAnimationStyle: effectsAnimationStyle(
-      duration: MotionDuration.sheet,
-      reverseDuration: MotionDuration.sheetReverse,
-      curve: MotionCurve.sheetIn,
-      reverseCurve: MotionCurve.easeIn,
-    ),
-    builder: (context) {
-      final built = builder(context);
-      // 弹窗里的选项行统一一套排版：默认的 ListTile 是 16/56 的 Material
-      // 尺寸，放在玻璃里偏松散；收紧到 15 号字、18pt 内边距后与设置页分组
-      // 单元格一致。调用方显式写了样式的仍以自己为准。
-      final baseTheme = Theme.of(context);
-      final rowsTheme = baseTheme.copyWith(
-        listTileTheme: ListTileThemeData(
-          iconColor: AppColors.mutedText(context),
-          textColor: AppColors.onScaffold(context),
-          titleTextStyle: baseTheme.textTheme.titleSmall?.copyWith(
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
-            color: AppColors.onScaffold(context),
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final localizations = MaterialLocalizations.of(context);
+  return navigator.push<T>(
+    _KoyzeSheetRoute<T>(
+      capturedThemes: InheritedTheme.capture(
+        from: context,
+        to: navigator.context,
+      ),
+      barrierLabel: localizations.scrimLabel,
+      barrierOnTapHint: localizations.scrimOnTapHint(
+        localizations.bottomSheetLabel,
+      ),
+      backgroundColor: Colors.transparent,
+      // iOS 的 sheet 只压住背景，不把页面压成一整块黑/灰。
+      modalBarrierColor: Colors.black.withValues(alpha: isDark ? 0.26 : 0.12),
+      isScrollControlled: true,
+      // 拖拽由面板里的 [KoyzeDragToDismiss] 接管：系统弹层的拖拽会被面板里的
+      // 滚动组件抢走，按在列表或选项上只能滚内容，面板不动。
+      enableDrag: false,
+      requestFocus: false,
+      useSafeArea: true,
+      constraints: BoxConstraints(maxWidth: 640, maxHeight: maxHeight),
+      // 圆角交给里面的 GlassSurface 画：面板左右也离屏了，四角必须都是圆的，
+      // 只倒上面两个角会留下两条直边贴着页面。
+      shape: const RoundedRectangleBorder(),
+      sheetAnimationStyle: effectsAnimationStyle(
+        duration: MotionDuration.sheet,
+        reverseDuration: MotionDuration.sheetReverse,
+        curve: MotionCurve.sheetIn,
+        reverseCurve: MotionCurve.easeOut,
+      ),
+      builder: (context) {
+        final built = builder(context);
+        // 弹窗里的选项行统一一套排版：默认的 ListTile 是 16/56 的 Material
+        // 尺寸，放在玻璃里偏松散；收紧到 15 号字、18pt 内边距后与设置页分组
+        // 单元格一致。调用方显式写了样式的仍以自己为准。
+        final baseTheme = Theme.of(context);
+        final rowsTheme = baseTheme.copyWith(
+          listTileTheme: ListTileThemeData(
+            iconColor: AppColors.mutedText(context),
+            textColor: AppColors.onScaffold(context),
+            titleTextStyle: baseTheme.textTheme.titleSmall?.copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+              color: AppColors.onScaffold(context),
+            ),
+            subtitleTextStyle: baseTheme.textTheme.bodySmall?.copyWith(
+              fontSize: 12,
+              color: AppColors.mutedText(context),
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 18),
+            minVerticalPadding: 10,
           ),
-          subtitleTextStyle: baseTheme.textTheme.bodySmall?.copyWith(
-            fontSize: 12,
-            color: AppColors.mutedText(context),
+          dividerTheme: DividerThemeData(
+            color: AppColors.cardBorder(context),
+            thickness: 0.6,
+            space: 1,
           ),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 18),
-          minVerticalPadding: 10,
-        ),
-        dividerTheme: DividerThemeData(
-          color: AppColors.cardBorder(context),
-          thickness: 0.6,
-          space: 1,
-        ),
-      );
-      final content = TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: motionDuration(context, MotionDuration.normal),
-        curve: MotionCurve.iosSpring,
-        builder: (context, t, child) => Opacity(
-          opacity: t.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, 12 * (1 - t)),
-            child: child,
-          ),
-        ),
-        child: compactMenu ? _CompactSheet(child: built) : built,
-      );
-      final themed = Theme(
-        data: rowsTheme,
-        // 弹层里的滚动区一律关掉 iOS 的橡皮筋。
-        //
-        // 面板本身已经跟着手指走了，如果列表再弹一下，内容相对面板还会多
-        // 跑一段（实测 100px 的手指位移：面板 80、内容 118），松手时列表要
-        // 用弹簧模拟慢慢缩回——两段运动叠在一起就是那股"弹簧味"。
-        // 换成 Clamping 后内容不再拉伸，下滑的位移全部交给面板。
-        child: ScrollConfiguration(
-          behavior: const SheetScrollBehavior(),
-          child: content,
-        ),
-      );
-      Widget panel = themed;
-      if (useGlass) {
-        final radius = BorderRadius.circular(koyzeSheetRadius);
-        final foreground = ClipRRect(borderRadius: radius, child: themed);
-        final surface = GlassSurface(
-          // Sheet uses a transparent iOS material: the backdrop is the
-          // visual fill, while this layer only lifts contrast slightly.
-          style: AppGlassStyle.sheet,
-          borderRadius: radius,
-          color: backgroundColor,
-          emphasized: true,
-          boxShadow: const <BoxShadow>[],
-          child: separateGlassBackdrop ? const SizedBox.expand() : foreground,
         );
-        panel = separateGlassBackdrop
-            ? Stack(
-                children: [
-                  Positioned.fill(child: surface),
-                  foreground,
-                ],
-              )
-            : surface;
-      }
-      // 底部也留 10pt：只缩左右会让面板像被两条边夹住，底部贴边反而不像
-      // 悬浮层。留出这一条后四角都是圆的，与搜索面板同一套「浮层」语言。
-      return Padding(
-        padding: EdgeInsets.fromLTRB(side, 0, side, _bottomGap),
-        // 弹窗路由给的是松散约束（Align + ConstrainedBox），面板必须自己撑满
-        // 可用宽度。否则内容本身不拉伸的弹层（只有一行文字的菜单）会缩成
-        // 贴着屏幕中间的一条窄带。
-        child: SizedBox(
-          width: double.infinity,
-          child: KoyzeDragToDismiss(
-            enabled: enableDrag,
-            bottomGap: _bottomGap,
-            child: panel,
+        // 去掉整块内容二次透明淡入，面板从第一帧即完整承载标题与选项平滑升起，
+        // 避免先看到一块空玻璃框再延迟浮字。
+        final content = compactMenu ? _CompactSheet(child: built) : built;
+        final themed = Theme(
+          data: rowsTheme,
+          // 弹层里的滚动区一律关掉 iOS 的橡皮筋。
+          //
+          // 面板本身已经跟着手指走了，如果列表再弹一下，内容相对面板还会多
+          // 跑一段（实测 100px 的手指位移：面板 80、内容 118），松手时列表要
+          // 用弹簧模拟慢慢缩回——两段运动叠在一起就是那股"弹簧味"。
+          // 换成 Clamping 后内容不再拉伸，下滑的位移全部交给面板。
+          child: ScrollConfiguration(
+            behavior: const SheetScrollBehavior(),
+            child: content,
           ),
-        ),
-      );
-    },
+        );
+        Widget panel = themed;
+        if (useGlass) {
+          final radius = BorderRadius.circular(koyzeSheetRadius);
+          final foreground = ClipRRect(borderRadius: radius, child: themed);
+          final surface = GlassSurface(
+            // Sheet uses a transparent iOS material: the backdrop is the
+            // visual fill, while this layer only lifts contrast slightly.
+            style: AppGlassStyle.sheet,
+            borderRadius: radius,
+            color: backgroundColor,
+            emphasized: true,
+            boxShadow: const <BoxShadow>[],
+            child: separateGlassBackdrop ? const SizedBox.expand() : foreground,
+          );
+          panel = separateGlassBackdrop
+              ? Stack(
+                  children: [
+                    Positioned.fill(child: surface),
+                    foreground,
+                  ],
+                )
+              : surface;
+        }
+        // 底部也留 10pt：只缩左右会让面板像被两条边夹住，底部贴边反而不像
+        // 悬浮层。留出这一条后四角都是圆的，与搜索面板同一套「浮层」语言。
+        return Padding(
+          padding: EdgeInsets.fromLTRB(side, 0, side, _bottomGap),
+          // 弹窗路由给的是松散约束（Align + ConstrainedBox），面板必须自己撑满
+          // 可用宽度。否则内容本身不拉伸的弹层（只有一行文字的菜单）会缩成
+          // 贴着屏幕中间的一条窄带。
+          child: SizedBox(
+            width: double.infinity,
+            child: KoyzeDragToDismiss(
+              enabled: enableDrag,
+              bottomGap: _bottomGap,
+              child: panel,
+            ),
+          ),
+        );
+      },
+    ),
   );
+}
+
+/// 底部弹层专用路由：下滑手势把面板完整拖出屏幕后再 pop 时，把反向时长清零，
+/// 避免不可见遮罩继续滞留并拦截底层点击。
+class _KoyzeSheetRoute<T> extends ModalBottomSheetRoute<T> {
+  _KoyzeSheetRoute({
+    required super.builder,
+    super.capturedThemes,
+    super.barrierLabel,
+    super.barrierOnTapHint,
+    super.backgroundColor,
+    super.shape,
+    super.constraints,
+    super.modalBarrierColor,
+    super.enableDrag,
+    required super.isScrollControlled,
+    super.requestFocus,
+    super.useSafeArea,
+    super.sheetAnimationStyle,
+  });
+
+  bool dismissLocked = false;
+
+  @override
+  bool didPop(T? result) {
+    if (dismissLocked) {
+      controller?.reverseDuration = Duration.zero;
+    }
+    return super.didPop(result);
+  }
 }
 
 /// 弹层圆角。与对话框（26）保持一致，切换弹窗类型时圆角不跳。
@@ -710,7 +738,13 @@ class _KoyzeDragToDismissState extends State<KoyzeDragToDismiss>
       _dy = target;
       _settle.reset();
     });
-    if (pop) Navigator.of(context).pop();
+    if (pop) {
+      final route = ModalRoute.of(context);
+      if (route is _KoyzeSheetRoute) {
+        route.dismissLocked = true;
+      }
+      Navigator.of(context).pop();
+    }
   }
 
   bool _onScroll(ScrollNotification notification) {

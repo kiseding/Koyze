@@ -442,4 +442,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(panelTop(), closeTo(home, 0.5));
   });
+
+  testWidgets('dialog uses faster reverse transition duration than entrance', (
+    tester,
+  ) async {
+    ModalRoute<dynamic>? pushedRoute;
+    final observer = _CaptureRouteObserver((route) => pushedRoute = route);
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorObservers: [observer],
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showKoyzeDialog<void>(
+              context: context,
+              builder: (_) => const KoyzeDialog(title: Text('Confirm')),
+            ),
+            child: const Text('open-dialog'),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open-dialog'));
+    await tester.pumpAndSettle();
+
+    expect(pushedRoute, isA<TransitionRoute<dynamic>>());
+    final route = pushedRoute! as TransitionRoute<dynamic>;
+    expect(
+      route.reverseTransitionDuration,
+      lessThan(route.transitionDuration),
+    );
+    expect(route.reverseTransitionDuration, const Duration(milliseconds: 180));
+  });
+}
+
+class _CaptureRouteObserver extends NavigatorObserver {
+  _CaptureRouteObserver(this.onPush);
+
+  final ValueChanged<ModalRoute<dynamic>> onPush;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is ModalRoute<dynamic>) onPush(route);
+    super.didPush(route, previousRoute);
+  }
 }

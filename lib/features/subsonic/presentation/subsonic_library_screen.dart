@@ -12,6 +12,7 @@ import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/loading_widget.dart';
+import '../../../core/widgets/pressable.dart';
 import '../../local_music/domain/local_music_scraper.dart';
 import '../../local_music/presentation/local_music_provider.dart';
 import '../../local_music/presentation/scrape_provider.dart';
@@ -308,25 +309,28 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
               final coverRadius = BorderRadius.circular(AppSong.coverRadius);
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: GlassSurface(
-                  style: AppGlassStyle.regular,
-                  backdrop: false,
-                  solidBehind: true,
+                child: Pressable(
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.fromBorderSide(
-                    AppGlass.hairline(context, emphasized: false),
-                  ),
-                  child: ListTile(
-                    minTileHeight: 62,
-                    minVerticalPadding: 4,
-                    horizontalTitleGap: 12,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                  captureExpandRect: true,
+                  onTap: () =>
+                      context.push('/subsonic/collection', extra: collection),
+                  child: GlassSurface(
+                    style: AppGlassStyle.regular,
+                    backdrop: false,
+                    solidBehind: true,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.fromBorderSide(
+                      AppGlass.hairline(context, emphasized: false),
                     ),
-                    contentPadding: const EdgeInsets.fromLTRB(12, 0, 10, 0),
-                    onTap: () =>
-                        context.push('/subsonic/collection', extra: collection),
-                    leading: Container(
+                    child: ListTile(
+                      minTileHeight: 62,
+                      minVerticalPadding: 4,
+                      horizontalTitleGap: 12,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      contentPadding: const EdgeInsets.fromLTRB(12, 0, 10, 0),
+                      leading: Container(
                       width: 46,
                       height: 46,
                       foregroundDecoration: BoxDecoration(
@@ -378,10 +382,11 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
                         fontFeatures: AppText.tabular,
                       ),
                     ),
-                    trailing: Icon(
-                      Icons.chevron_right_rounded,
-                      color: muted,
-                      size: 20,
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        color: muted,
+                        size: 20,
+                      ),
                     ),
                   ),
                 ),

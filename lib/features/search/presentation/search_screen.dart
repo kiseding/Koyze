@@ -29,6 +29,7 @@ import '../../../core/widgets/koyze_song_tile.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/pressable.dart';
 import '../../../core/widgets/route_entrance_gate.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 
@@ -648,10 +649,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       .floor()
                       .clamp(2, 4),
                   mainAxisExtent: MediaQuery.sizeOf(context).height < 500
-                      ? 62
-                      : 72,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 0,
+                      ? 66
+                      : 74,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 8,
                 ),
                 itemCount: songsTotal,
                 itemBuilder: (context, index) => index < localMatches.length
@@ -912,23 +913,28 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
     final playing = _isNowPlaying(local);
     return _ResultRowShell(
-      showDivider: divider,
+      playing: playing,
       child: KoyzeSongPlayFeedback(
+        borderRadius: BorderRadius.circular(16),
         onPlay: play,
         child: (context, triggerPlay) => ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: _searchContentInset,
+          minTileHeight: 62,
+          minVerticalPadding: 4,
+          horizontalTitleGap: 10,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
           ),
-          minVerticalPadding: 7,
+          contentPadding: const EdgeInsets.fromLTRB(10, 0, 12, 0),
           onTap: triggerPlay,
           onLongPress: () => _showSongMenu(local, localMatches),
           leading: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               _ResultIndex(index: index, playing: playing),
+              const SizedBox(width: 4),
               _ArtworkTile(
                 artwork: local.artwork,
-                size: 46,
+                size: AppSong.coverExtent,
                 fallbackIcon: Icons.audiotrack_rounded,
               ),
             ],
@@ -949,29 +955,28 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           // 歌手名只是行内信息，不再是第二个跳转入口：结果行的点击已经
           // 是「播放这首」，副标题再抢一次点击只会让人误触。副题开头带
           // 强调色「本地」，和在线曲目区分开。
-          subtitle: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: S.of(context).localTag,
-                    style: TextStyle(
-                      color: AppColors.accentTextOf(context),
-                      fontWeight: FontWeight.w600,
-                    ),
+          subtitle: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: S.of(context).localTag,
+                  style: TextStyle(
+                    color: AppColors.accentTextOf(context),
+                    fontWeight: FontWeight.w600,
                   ),
-                  if (local.singer.trim().isNotEmpty)
-                    TextSpan(text: ' · ${local.singer}'),
-                ],
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: AppColors.secondaryText(context),
-                fontSize: 12,
-                height: 1.3,
-              ),
+                ),
+                if (local.singer.trim().isNotEmpty)
+                  TextSpan(text: ' · ${local.singer}'),
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: playing
+                  ? AppColors.secondaryText(context)
+                  : AppColors.mutedText(context),
+              fontSize: 12,
+              height: 1.3,
             ),
           ),
           trailing: _DurationLabel(duration: local.duration),
@@ -1033,30 +1038,36 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         isSonglist: isSonglist,
         isFavorite: isFavoriteMusic(item, favoriteSongs),
         showFavorite: !isSonglist,
+        playing: _isNowPlaying(item),
         onTap: open,
         onMore: menu,
       );
     }
     final playing = _isNowPlaying(item);
     return _ResultRowShell(
-      showDivider: divider,
+      playing: playing,
       child: KoyzeSongPlayFeedback(
         enabled: !isSonglist,
+        borderRadius: BorderRadius.circular(16),
         onPlay: open,
         child: (context, triggerPlay) => ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: _searchContentInset,
+          minTileHeight: 62,
+          minVerticalPadding: 4,
+          horizontalTitleGap: 10,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
           ),
-          minVerticalPadding: 7,
+          contentPadding: EdgeInsets.fromLTRB(10, 0, isSonglist ? 10 : 4, 0),
           onTap: triggerPlay,
           onLongPress: menu,
           leading: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               _ResultIndex(index: index, playing: playing),
+              const SizedBox(width: 4),
               _ArtworkTile(
                 artwork: item.artwork,
-                size: 46,
+                size: AppSong.coverExtent,
                 // 歌单不是「一首歌」，补封面链路按单曲 id 问详情，别拿歌单 id 去打。
                 song: isSonglist ? null : item,
                 fallbackIcon: isSonglist
@@ -1084,22 +1095,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: AppColors.secondaryText(context),
+                    color: AppColors.mutedText(context),
                     fontSize: 12,
                     height: 1.3,
                   ),
                 )
-              : Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text(
-                    '${item.singer}${item.album.isNotEmpty ? ' · ${item.album}' : ''}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppColors.secondaryText(context),
-                      fontSize: 12,
-                      height: 1.3,
-                    ),
+              : Text(
+                  '${item.singer}${item.album.isNotEmpty ? ' · ${item.album}' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: playing
+                        ? AppColors.secondaryText(context)
+                        : AppColors.mutedText(context),
+                    fontSize: 12,
+                    height: 1.3,
                   ),
                 ),
           trailing: isSonglist
@@ -1186,13 +1196,24 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           horizontal: 8,
                           vertical: 4,
                         ),
-                        child: Text(
-                          S.of(context).clearHistory,
-                          style: TextStyle(
-                            color: AppColors.secondaryText(context),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.delete_outline_rounded,
+                              size: 14,
+                              color: AppColors.secondaryText(context),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              S.of(context).clearHistory,
+                              style: TextStyle(
+                                color: AppColors.secondaryText(context),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -1216,7 +1237,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 const SizedBox(height: 22),
               ],
               _buildSectionHeader(context, S.of(context).hotSearch),
-              const SizedBox(height: 2),
+              const SizedBox(height: 8),
               hotAsync.when(
                 loading: () => Padding(
                   padding: const EdgeInsets.symmetric(vertical: 18),
@@ -1229,19 +1250,88 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ),
                 ),
                 error: (_, _) => const SizedBox.shrink(),
-                data: (hots) => Column(
-                  children: [
-                    for (var i = 0; i < hots.length; i++)
-                      _HotRow(
-                        index: i,
-                        label: hots[i],
-                        onTap: () {
-                          _searchController.text = hots[i];
-                          _onSearch(hots[i]);
-                        },
-                      ),
-                  ],
-                ),
+                data: (hots) {
+                  if (hots.isEmpty) return const SizedBox.shrink();
+                  final twoCols = MediaQuery.sizeOf(context).width >= 600;
+                  return GlassSurface(
+                    style: AppGlassStyle.regular,
+                    backdrop: false,
+                    solidBehind: true,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.fromBorderSide(
+                      AppGlass.hairline(context, emphasized: false),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    child: twoCols
+                        ? Column(
+                            children: [
+                              for (var i = 0; i < hots.length; i += 2) ...[
+                                if (i > 0)
+                                  Divider(
+                                    height: 0.6,
+                                    thickness: 0.6,
+                                    indent: 10,
+                                    endIndent: 10,
+                                    color: AppColors.hairline(context),
+                                  ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _HotRow(
+                                        index: i,
+                                        label: hots[i],
+                                        onTap: () {
+                                          _searchController.text = hots[i];
+                                          _onSearch(hots[i]);
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: i + 1 < hots.length
+                                          ? _HotRow(
+                                              index: i + 1,
+                                              label: hots[i + 1],
+                                              onTap: () {
+                                                _searchController.text =
+                                                    hots[i + 1];
+                                                _onSearch(hots[i + 1]);
+                                              },
+                                            )
+                                          : const SizedBox.shrink(),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          )
+                        : Column(
+                            children: [
+                              for (var i = 0; i < hots.length; i++) ...[
+                                if (i > 0)
+                                  Divider(
+                                    height: 0.6,
+                                    thickness: 0.6,
+                                    indent: 40,
+                                    endIndent: 10,
+                                    color: AppColors.hairline(context),
+                                  ),
+                                _HotRow(
+                                  index: i,
+                                  label: hots[i],
+                                  onTap: () {
+                                    _searchController.text = hots[i];
+                                    _onSearch(hots[i]);
+                                  },
+                                ),
+                              ],
+                            ],
+                          ),
+                  );
+                },
               ),
             ],
           ),
@@ -1342,16 +1432,16 @@ class _ResultIndex extends StatelessWidget {
         child: playing
             ? Icon(
                 Icons.graphic_eq_rounded,
-                size: 14,
-                color: AppColors.accentOf(context),
+                size: 16,
+                color: AppColors.accentTextOf(context),
               )
             : Text(
                 '${index + 1}',
                 style: TextStyle(
-                  color: AppColors.mutedText(context).withValues(alpha: 0.85),
-                  fontSize: 11,
+                  color: AppColors.mutedText(context),
+                  fontSize: 12,
                   height: 1.0,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w600,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -1450,27 +1540,73 @@ class _AlbumGroup {
   String get source => songs.isEmpty ? '' : songs.first.source;
 }
 
-/// 结果行的分隔线外壳。线从封面右侧起笔，和 iOS 分组列表一致。
+/// 结果行的统一圆角玻璃卡片外壳，与全应用歌单/榜单/推荐列表视觉保持一致。
 class _ResultRowShell extends StatelessWidget {
-  const _ResultRowShell({required this.child, required this.showDivider});
+  const _ResultRowShell({required this.child, this.playing = false});
 
   final Widget child;
-  final bool showDivider;
+  final bool playing;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        child,
-        if (showDivider)
-          Divider(
-            height: 0.6,
-            thickness: 0.6,
-            indent: _searchContentInset + 26 + AppSong.coverExtent + 12,
-            endIndent: _searchContentInset,
-            color: AppColors.hairline(context),
-          ),
-      ],
+    final accent = AppColors.accentOf(context);
+    final isDark = AppColors.isDark(context);
+    const radius = BorderRadius.all(Radius.circular(16));
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: _searchContentInset,
+        vertical: 4,
+      ),
+      child: GlassSurface(
+        style: AppGlassStyle.regular,
+        backdrop: false,
+        solidBehind: true,
+        borderRadius: radius,
+        border: playing
+            ? Border.all(
+                color: accent.withValues(alpha: isDark ? 0.38 : 0.26),
+                width: 0.9,
+              )
+            : Border.fromBorderSide(
+                AppGlass.hairline(context, emphasized: false),
+              ),
+        child: Stack(
+          children: [
+            if (playing)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: isDark ? 0.13 : 0.08),
+                      borderRadius: radius,
+                    ),
+                  ),
+                ),
+              ),
+            child,
+            if (playing)
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      width: 3,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        borderRadius: const BorderRadius.horizontal(
+                          right: Radius.circular(3),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1571,15 +1707,26 @@ class _HistoryChip extends StatelessWidget {
               width: 0.7,
             ),
           ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: primary.withValues(alpha: 0.88),
-              fontSize: 13,
-              height: 1.0,
-              fontWeight: FontWeight.w500,
-              letterSpacing: -0.1,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.history_rounded,
+                size: 13.5,
+                color: AppColors.mutedText(context),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  color: primary.withValues(alpha: 0.88),
+                  fontSize: 13,
+                  height: 1.0,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: -0.1,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1603,19 +1750,17 @@ class _HotRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = AppColors.onScaffold(context);
-    final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     final top = index < 3;
-    // 不加分隔线：十条通栏细线会把热搜压成一张表格。序号列本身就是节奏，
-    // 行高留足、按压时整行浮起一层浅色就够了。
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: SizedBox(
-          height: 48,
+          height: 46,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Row(
               children: [
                 SizedBox(
@@ -1624,7 +1769,7 @@ class _HotRow extends StatelessWidget {
                     '${index + 1}',
                     textAlign: TextAlign.left,
                     style: TextStyle(
-                      color: top ? accent : primary.withValues(alpha: 0.66),
+                      color: top ? accentText : primary.withValues(alpha: 0.62),
                       fontSize: top ? 15 : 14,
                       height: 1.0,
                       fontWeight: top ? FontWeight.w800 : FontWeight.w600,
@@ -1632,7 +1777,7 @@ class _HotRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     label,
@@ -1649,8 +1794,8 @@ class _HotRow extends StatelessWidget {
                 ),
                 Icon(
                   Icons.north_east_rounded,
-                  size: 13,
-                  color: AppColors.mutedText(context).withValues(alpha: 0.5),
+                  size: 14,
+                  color: AppColors.mutedText(context).withValues(alpha: 0.6),
                 ),
               ],
             ),
@@ -1676,6 +1821,7 @@ class _CompactResultTile extends StatelessWidget {
     required this.onTap,
     required this.onMore,
     this.localTag = false,
+    this.playing = false,
   });
 
   final MusicItem item;
@@ -1688,146 +1834,156 @@ class _CompactResultTile extends StatelessWidget {
 
   /// 本地曲目：副题前加强调色「本地」，和同一节里的在线结果分开。
   final bool localTag;
+  final bool playing;
 
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
+    final isDark = AppColors.isDark(context);
     final subtitle = isSonglist
         ? item.singer
         : '${item.singer}${item.album.isNotEmpty ? ' · ${item.album}' : ''}';
-    return KoyzeSongPlayFeedback(
-      enabled: !isSonglist,
-      borderRadius: BorderRadius.circular(12),
-      onPlay: onTap,
-      child: (context, triggerPlay) => InkWell(
-        onTap: triggerPlay,
-        onLongPress: onMore,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: AppColors.cardBorder(context).withValues(alpha: 0.22),
-              width: 0.6,
+    const radius = BorderRadius.all(Radius.circular(14));
+    return GlassSurface(
+      style: AppGlassStyle.regular,
+      backdrop: false,
+      solidBehind: true,
+      borderRadius: radius,
+      border: playing
+          ? Border.all(
+              color: accent.withValues(alpha: isDark ? 0.38 : 0.26),
+              width: 0.9,
+            )
+          : Border.fromBorderSide(
+              AppGlass.hairline(context, emphasized: false),
+            ),
+      child: KoyzeSongPlayFeedback(
+        enabled: !isSonglist,
+        borderRadius: radius,
+        onPlay: onTap,
+        child: (context, triggerPlay) => InkWell(
+          onTap: triggerPlay,
+          onLongPress: onMore,
+          borderRadius: radius,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+            child: Row(
+              children: [
+                _ArtworkTile(
+                  artwork: item.artwork,
+                  size: 42,
+                  song: isSonglist ? null : item,
+                  fallbackIcon: isSonglist
+                      ? Icons.queue_music_rounded
+                      : Icons.music_note_rounded,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _HighlightedText(
+                        text: item.name,
+                        query: query,
+                        style: TextStyle(
+                          color: playing
+                              ? accentText
+                              : AppColors.onScaffold(context),
+                          fontSize: 13.5,
+                          height: 1.2,
+                          fontWeight: playing ? FontWeight.w700 : FontWeight.w600,
+                          letterSpacing: -0.1,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      // 副标题不再单独做跳转：整行点击就是播放，行内再套一层
+                      // 可点区域会把点击分成两个含义。
+                      localTag
+                          ? Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: S.of(context).localTag,
+                                    style: TextStyle(
+                                      color: accentText,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (subtitle.isNotEmpty)
+                                    TextSpan(text: ' · $subtitle'),
+                                ],
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.mutedText(context),
+                                fontSize: 12,
+                                height: 1.25,
+                              ),
+                            )
+                          : Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.mutedText(context),
+                                fontSize: 12,
+                                height: 1.25,
+                              ),
+                            ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: _compactActionWidth,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (isSonglist)
+                        const SizedBox(width: 48)
+                      else if (showFavorite)
+                        SizedBox(
+                          width: 48,
+                          child: FavoriteButton(
+                            song: item,
+                            isFavorite: isFavorite,
+                            iconSize: 20,
+                          ),
+                        )
+                      else
+                        const SizedBox(width: 48),
+                      SizedBox(
+                        width: 48,
+                        child: isSonglist
+                            ? Center(
+                                child: Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18,
+                                  color: AppColors.mutedText(context),
+                                ),
+                              )
+                            : FxIconButton(
+                                tooltip: S.of(context).moreActions,
+                                padding: const EdgeInsets.all(6),
+                                icon: Icon(
+                                  Icons.more_vert_rounded,
+                                  color: AppColors.mutedText(context),
+                                  size: 18,
+                                ),
+                                onPressed: onMore,
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          children: [
-            _ArtworkTile(
-              artwork: item.artwork,
-              size: 40,
-              song: isSonglist ? null : item,
-              fallbackIcon: isSonglist
-                  ? Icons.queue_music_rounded
-                  : Icons.music_note_rounded,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _HighlightedText(
-                    text: item.name,
-                    query: query,
-                    style: TextStyle(
-                      color: AppColors.onScaffold(context),
-                      fontSize: 13.5,
-                      height: 1.2,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: -0.1,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  // 副标题不再单独做跳转：整行点击就是播放，行内再套一层
-                  // 可点区域会把点击分成两个含义。
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: localTag
-                        ? Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: S.of(context).localTag,
-                                  style: TextStyle(
-                                    color: AppColors.accentOf(context),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                if (subtitle.isNotEmpty)
-                                  TextSpan(text: ' · $subtitle'),
-                              ],
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: AppColors.secondaryText(context),
-                              fontSize: 11,
-                              height: 1.2,
-                            ),
-                          )
-                        : Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: AppColors.secondaryText(context),
-                              fontSize: 11,
-                              height: 1.2,
-                            ),
-                          ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(
-              width: _compactActionWidth,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  if (isSonglist)
-                    const SizedBox(width: 48)
-                  else if (showFavorite)
-                    SizedBox(
-                      width: 48,
-                      child: FavoriteButton(
-                        song: item,
-                        isFavorite: isFavorite,
-                        iconSize: 20,
-                      ),
-                    )
-                  else
-                    const SizedBox(width: 48),
-                  SizedBox(
-                    width: 48,
-                    child: isSonglist
-                        ? Center(
-                            child: Icon(
-                              Icons.chevron_right_rounded,
-                              size: 18,
-                              color: AppColors.mutedText(context),
-                            ),
-                          )
-                        : FxIconButton(
-                            tooltip: S.of(context).moreActions,
-                            padding: const EdgeInsets.all(6),
-                            icon: Icon(
-                              Icons.more_vert_rounded,
-                              color: AppColors.mutedText(context),
-                              size: 18,
-                            ),
-                            onPressed: onMore,
-                          ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
-    ),
     );
   }
 }
@@ -1864,7 +2020,7 @@ class _HighlightedText extends StatelessWidget {
         style: style,
       );
     }
-    final accent = AppColors.accentOf(context);
+    final accent = AppColors.accentTextOf(context);
     final spans = <TextSpan>[];
     var cursor = 0;
     while (cursor < text.length) {
@@ -2092,32 +2248,25 @@ class _SearchStatePanel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 56,
-              height: 56,
+              width: 68,
+              height: 68,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    accent.withValues(alpha: 0.18),
-                    accent.withValues(alpha: 0.04),
-                  ],
+                color: accent.withValues(
+                  alpha: AppColors.isDark(context) ? 0.14 : 0.10,
                 ),
                 border: Border.all(
-                  color: accent.withValues(alpha: 0.22),
-                  width: 0.8,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: accent.withValues(alpha: 0.10),
-                    blurRadius: 18,
-                    spreadRadius: -6,
-                    offset: const Offset(0, 6),
+                  color: accent.withValues(
+                    alpha: AppColors.isDark(context) ? 0.24 : 0.18,
                   ),
-                ],
+                  width: 1,
+                ),
               ),
-              child: Icon(icon, size: 25, color: accent.withValues(alpha: 0.9)),
+              child: Icon(
+                icon,
+                size: 30,
+                color: tone ?? AppColors.accentTextOf(context),
+              ),
             ),
             const SizedBox(height: 14),
             Text(
@@ -2221,6 +2370,7 @@ class _FeedSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     final isDark = AppColors.isDark(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -2246,14 +2396,14 @@ class _FeedSectionHeader extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: accent.withValues(alpha: isDark ? 0.18 : 0.13),
+                color: accent.withValues(alpha: isDark ? 0.18 : 0.12),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
                 '$count',
                 style: TextStyle(
-                  color: accent,
-                  fontSize: 11.5,
+                  color: accentText,
+                  fontSize: 12,
                   height: 1.1,
                   fontWeight: FontWeight.w700,
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -2266,21 +2416,28 @@ class _FeedSectionHeader extends StatelessWidget {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onViewAll,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    S.of(context).viewAll,
-                    style: TextStyle(
-                      color: accent,
-                      fontSize: 12.5,
-                      height: 1.0,
-                      fontWeight: FontWeight.w600,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      S.of(context).viewAll,
+                      style: TextStyle(
+                        color: accentText,
+                        fontSize: 12.5,
+                        height: 1.0,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 2),
-                  Icon(Icons.arrow_forward_rounded, size: 15, color: accent),
-                ],
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 15,
+                      color: accentText,
+                    ),
+                  ],
+                ),
               ),
             ),
         ],
@@ -2302,6 +2459,7 @@ class _FeedLoadMoreButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
     final isDark = AppColors.isDark(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -2317,7 +2475,7 @@ class _FeedLoadMoreButton extends StatelessWidget {
           child: AnimatedContainer(
             duration: motionDuration(context, MotionDuration.micro),
             curve: MotionCurve.easeOutQuart,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
             decoration: BoxDecoration(
               color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
               borderRadius: BorderRadius.circular(999),
@@ -2330,7 +2488,10 @@ class _FeedLoadMoreButton extends StatelessWidget {
                 ? SizedBox(
                     width: 16,
                     height: 16,
-                    child: AppLoadingIndicator(strokeWidth: 2, color: accent),
+                    child: AppLoadingIndicator(
+                      strokeWidth: 2,
+                      color: accentText,
+                    ),
                   )
                 : Row(
                     mainAxisSize: MainAxisSize.min,
@@ -2338,7 +2499,7 @@ class _FeedLoadMoreButton extends StatelessWidget {
                       Text(
                         S.of(context).loadMore,
                         style: TextStyle(
-                          color: accent,
+                          color: accentText,
                           fontSize: 13,
                           height: 1.0,
                           fontWeight: FontWeight.w600,
@@ -2346,7 +2507,11 @@ class _FeedLoadMoreButton extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      Icon(Icons.expand_more_rounded, size: 16, color: accent),
+                      Icon(
+                        Icons.expand_more_rounded,
+                        size: 16,
+                        color: accentText,
+                      ),
                     ],
                   ),
           ),
@@ -2380,11 +2545,11 @@ class _ArtistRail extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 16),
         itemBuilder: (context, index) {
           final group = groups[index];
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          return Pressable(
             onTap: () => onTap(group),
+            borderRadius: BorderRadius.circular(14),
             child: SizedBox(
-              width: 76,
+              width: 78,
               child: Column(
                 children: [
                   ClipOval(
@@ -2399,8 +2564,9 @@ class _ArtistRail extends StatelessWidget {
                     text: group.name,
                     query: query,
                     style: TextStyle(
-                      color: AppColors.secondaryText(context),
-                      fontSize: 12,
+                      color: AppColors.onScaffold(context),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
                       height: 1.2,
                     ),
                   ),
@@ -2430,52 +2596,64 @@ class _AlbumRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 150,
+      height: 168,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: _searchContentInset),
         itemCount: groups.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 14),
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
           final group = groups[index];
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          const cardRadius = BorderRadius.all(Radius.circular(14));
+          return Pressable(
             onTap: () => onTap(group),
-            child: SizedBox(
-              width: 104,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _ArtworkTile(
-                    artwork: group.artwork,
-                    size: 104,
-                    fallbackIcon: Icons.album_rounded,
-                  ),
-                  const SizedBox(height: 8),
-                  _HighlightedText(
-                    text: group.name,
-                    query: query,
-                    style: TextStyle(
-                      color: AppColors.onScaffold(context),
-                      fontSize: 12.5,
-                      height: 1.2,
-                      fontWeight: FontWeight.w600,
+            borderRadius: cardRadius,
+            captureExpandRect: true,
+            child: GlassSurface(
+              style: AppGlassStyle.regular,
+              backdrop: false,
+              solidBehind: true,
+              borderRadius: cardRadius,
+              border: Border.fromBorderSide(
+                AppGlass.hairline(context, emphasized: false),
+              ),
+              padding: const EdgeInsets.all(8),
+              child: SizedBox(
+                width: 104,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _ArtworkTile(
+                      artwork: group.artwork,
+                      size: 104,
+                      fallbackIcon: Icons.album_rounded,
                     ),
-                  ),
-                  if (group.artist.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      group.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    const SizedBox(height: 8),
+                    _HighlightedText(
+                      text: group.name,
+                      query: query,
                       style: TextStyle(
-                        color: AppColors.mutedText(context),
-                        fontSize: 11,
+                        color: AppColors.onScaffold(context),
+                        fontSize: 12.5,
                         height: 1.2,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (group.artist.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        group.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.mutedText(context),
+                          fontSize: 12,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           );

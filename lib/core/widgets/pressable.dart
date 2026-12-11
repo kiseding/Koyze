@@ -99,26 +99,32 @@ class _PressableState extends State<Pressable> {
         child: AnimatedOpacity(
           opacity: _pressed ? 0.92 : 1,
           duration: motionDuration(context, widget.duration),
-          child: widget.borderRadius == null
-              ? widget.child
-              : ClipRRect(
-                  borderRadius: widget.borderRadius!,
-                  child: widget.child,
-                ),
+          child: widget.captureExpandRect
+              ? RepaintBoundary(
+                  key: _expandAnchorKey,
+                  child: widget.borderRadius == null
+                      ? widget.child
+                      : ClipRRect(
+                          borderRadius: widget.borderRadius!,
+                          child: widget.child,
+                        ),
+                )
+              : (widget.borderRadius == null
+                    ? widget.child
+                    : ClipRRect(
+                        borderRadius: widget.borderRadius!,
+                        child: widget.child,
+                      )),
         ),
       ),
     );
 
-    final anchoredChild = widget.captureExpandRect
-        ? RepaintBoundary(key: _expandAnchorKey, child: interactiveChild)
-        : interactiveChild;
-
     final visibleChild = widget.captureExpandRect
         ? CardExpandSourceVisibility(
             sourceKey: _expandAnchorKey,
-            child: anchoredChild,
+            child: interactiveChild,
           )
-        : anchoredChild;
+        : interactiveChild;
 
     return Semantics(
       label: widget.semanticLabel,

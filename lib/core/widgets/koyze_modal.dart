@@ -25,73 +25,137 @@ Future<T?> showKoyzeDialog<T>({
   final scrim = (isDark ? Colors.black : const Color(0xFF11131A)).withValues(
     alpha: isDark ? 0.26 : 0.12,
   );
-  return showGeneralDialog<T>(
-    context: context,
-    useRootNavigator: true,
-    barrierDismissible: barrierDismissible,
-    barrierLabel:
-        barrierLabel ??
-        MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: Colors.transparent,
-    transitionDuration: reduce ? Duration.zero : MotionDuration.dialog,
-    // 这里必须自己补一层 Material。`showGeneralDialog` 不会给页面包
-    // Material，而 `MaterialApp` 装在根部的是 debug 用的 `_errorTextStyle`
-    // ——红色等宽字，外加一条黄色双下划线。弹窗内容只要没自带 Material，
-    // 这套兜底样式就会 merge 到每一行文字上。歌词分享卡片导出成 PNG 时那组
-    // 黄色双下划线，以及侧边栏（见 22c8eb2）当初的症状，都是这个原因。
-    pageBuilder: (context, _, _) =>
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final capturedThemes = InheritedTheme.capture(
+    from: context,
+    to: navigator.context,
+  );
+  return navigator.push<T>(
+    _KoyzeDialogRoute<T>(
+      barrierDismissible: barrierDismissible,
+      barrierLabel:
+          barrierLabel ??
+          MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      scrim: scrim,
+      reduce: reduce,
+      // 这里必须自己补一层 Material。`RawDialogRoute` 不会给页面包
+      // Material，而 `MaterialApp` 装在根部的是 debug 用的 `_errorTextStyle`
+      // ——红色等宽字，外加一条黄色双下划线。弹窗内容只要没自带 Material，
+      // 这套兜底样式就会 merge 到每一行文字上。
+      pageBuilder: (context, _, _) => capturedThemes.wrap(
         Material(type: MaterialType.transparency, child: builder(context)),
-    transitionBuilder: (context, animation, _, child) {
-      if (reduce) {
+      ),
+    ),
+  );
+}
+
+/// 居中对话框专用路由：支持独立 280ms 轻弹入场与 180ms 干脆收起，
+/// 并复用缓存曲线避免逐帧重建泄漏 `CurvedAnimation`。
+class _KoyzeDialogRoute<T> extends RawDialogRoute<T> {
+  _KoyzeDialogRoute({
+    required super.pageBuilder,
+    required super.barrierDismissible,
+    required super.barrierLabel,
+    required this.scrim,
+    required this.reduce,
+  }) : super(
+         barrierColor: Colors.transparent,
+         transitionDuration: reduce ? Duration.zero : MotionDuration.dialog,
+       );
+
+  final Color scrim;
+  final bool reduce;
+
+  Animation<double>? _cachedParent;
+  CurvedAnimation? _pop;
+  CurvedAnimation? _veil;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      reduce ? Duration.zero : MotionDuration.dialogReverse;
+
+  void _ensureCurves(Animation<double> parent) {
+    if (identical(_cachedParent, parent) && _pop != null && _veil != null) {
+      return;
+    }
+    _pop?.dispose();
+    _veil?.dispose();
+    _cachedParent = parent;
+    _pop = CurvedAnimation(
+      parent: parent,
+      curve: MotionCurve.dialogIn,
+      reverseCurve: MotionCurve.easeOut,
+    );
+    _veil = CurvedAnimation(
+      parent: parent,
+      curve: const Interval(0, 0.55, curve: Curves.easeOut),
+      reverseCurve: MotionCurve.easeOut,
+    );
+  }
+
+  @override
+  void dispose() {
+    _pop?.dispose();
+    _veil?.dispose();
+    _pop = null;
+    _veil = null;
+    _cachedParent = null;
+    super.dispose();
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (reduce) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [scrimLayer(scrim), child],
+      );
+    }
+    _ensureCurves(animation);
+    final pop = _pop!;
+    final veil = _veil!;
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) {
+        final t = pop.value;
+        final f = veil.value.clamp(0.0, 1.0);
+        final reversing = animation.status == AnimationStatus.reverse;
+        final scale = reversing ? 0.94 + 0.06 * t : 0.92 + 0.08 * t;
+        final dy = (reversing ? 10.0 : 16.0) * (1 - t);
         return Stack(
           fit: StackFit.expand,
-          children: [scrimLayer(scrim), child],
+          children: [
+            // 只用透明度：遮罩已经负责压暗背景，再去糊一层只是每帧多一次
+            // 全屏离屏采样。全 App 只有播放器保留背景模糊。
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ColoredBox(
+                  color: scrim.withValues(alpha: scrim.a * f),
+                ),
+              ),
+            ),
+            Opacity(
+              opacity: f,
+              child: Transform.translate(
+                offset: Offset(0, dy),
+                child: Transform.scale(
+                  scale: scale,
+                  alignment: Alignment.center,
+                  child: child,
+                ),
+              ),
+            ),
+          ],
         );
-      }
-      final pop = CurvedAnimation(
-        parent: animation,
-        curve: MotionCurve.dialogIn,
-        reverseCurve: MotionCurve.easeIn,
-      );
-      final veil = CurvedAnimation(
-        parent: animation,
-        curve: const Interval(0, 0.55, curve: Curves.easeOut),
-        reverseCurve: Curves.easeIn,
-      );
-      return AnimatedBuilder(
-        animation: pop,
-        builder: (context, _) {
-          final t = pop.value;
-          final f = veil.value.clamp(0.0, 1.0);
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              // 只用透明度：遮罩已经负责压暗背景，再去糊一层只是每帧多一次
-              // 全屏离屏采样。全 App 只有播放器保留背景模糊。
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: ColoredBox(
-                    color: scrim.withValues(alpha: scrim.a * f),
-                  ),
-                ),
-              ),
-              Opacity(
-                opacity: f.clamp(0.0, 1.0),
-                child: Transform.translate(
-                  offset: Offset(0, 16 * (1 - t)),
-                  child: Transform.scale(
-                    scale: 0.92 + 0.08 * t,
-                    alignment: Alignment.center,
-                    child: child,
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      );
-    },
-  );
+      },
+    );
+  }
 }
 
 Widget scrimLayer(Color scrim) => Positioned.fill(

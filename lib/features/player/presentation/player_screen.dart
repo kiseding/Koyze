@@ -348,11 +348,11 @@ class _PlayerProgress extends ConsumerWidget {
     }
 
     // 10Hz 进度更新只重绘进度条自身，避免波及整页（封面/阴影/遮罩）。
-    // 粗进度条铺满整行宽度，时间胶囊紧贴下方左右两端，大幅提升手机拇指拖动手感。
+    // 时间保持在粗进度条两侧对齐，中间 16→20px 粗胶囊条 + 44px 触控热区兼顾紧凑布局与手机拇指手感。
     final baseTimeStyle = TextStyle(
       color: AppColors.mutedText(context),
       fontSize: 12,
-      height: 1.2,
+      height: 1.0,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final activeTimeStyle = baseTimeStyle.copyWith(
@@ -372,118 +372,123 @@ class _PlayerProgress extends ConsumerWidget {
             final ratio = hasDuration
                 ? (effectivePos.inMilliseconds / totalMs).clamp(0.0, 1.0)
                 : 0.0;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    // 轻点与拖动共用一条路径：按下即开始 scrub、抬起即提交。
-                    //
-                    // 这里必须用「按下就抢赢竞技场」的识别器。进度条嵌在
-                    // 播放器的横向 PageView 里，两边都是
-                    // HorizontalDragGestureRecognizer；用普通 GestureDetector
-                    // 时谁先判定胜利不确定，PageView 常在中途把后续事件抢
-                    // 走，拇指就变成走两下停一下、只能「一段一段」地拖。
-                    double ratioAt(Offset local) =>
-                        width <= 0 ? 0.0 : (local.dx / width).clamp(0.0, 1.0);
-                    final interactiveTrack = RawGestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      gestures: <Type, GestureRecognizerFactory>{
-                        _ScrubDragRecognizer:
-                            GestureRecognizerFactoryWithHandlers<
-                              _ScrubDragRecognizer
-                            >(
-                              () => _ScrubDragRecognizer(debugOwner: this),
-                              (recognizer) => recognizer
-                                // 起点取按下那一帧：拇指一落下就落到指尖
-                                // 下面，而不是等滑过 slop 才跳过去。
-                                ..dragStartBehavior = DragStartBehavior.down
-                                ..onStart = ((d) {
-                                  if (!hasDuration) return;
-                                  HapticFeedback.selectionClick();
-                                  onDragStart(ratioAt(d.localPosition));
-                                })
-                                ..onUpdate = ((d) {
-                                  if (!hasDuration) return;
-                                  onDragUpdate(ratioAt(d.localPosition));
-                                })
-                                ..onEnd = ((_) {
-                                  // 时长未知时没有可跳的目标，直接取消这次
-                                  // scrub（如果已经冻结了进度），别让 0ms
-                                  // 的 seek 把播放器打到开头。
-                                  if (!hasDuration) {
-                                    if (seeking) onSeekCancel();
-                                    return;
-                                  }
-                                  onSeekEnd(
-                                    Duration(milliseconds: totalMs.round()),
-                                  );
-                                })
-                                ..onCancel = onSeekCancel,
-                            ),
-                      },
-                      child: SizedBox(
-                        height: 44,
-                        child: Center(
-                          child: PlayerProgressBar(
-                            ratio: ratio,
-                            accentColor: AppColors.accentOf(context),
-                            trackColor: AppColors.onScaffold(context)
-                                .withValues(
-                                  alpha: AppColors.isDark(context)
-                                      ? 0.18
-                                      : 0.14,
-                                ),
-                            seeking: seeking,
-                            animationDuration: motionDuration(
-                              context,
-                              MotionDuration.micro,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 38),
+                  child: Text(
+                    _formatPlayerDuration(effectivePos),
+                    textAlign: TextAlign.right,
+                    style: seeking ? activeTimeStyle : baseTimeStyle,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth;
+                      // 轻点与拖动共用一条路径：按下即开始 scrub、抬起即提交。
+                      //
+                      // 这里必须用「按下就抢赢竞技场」的识别器。进度条嵌在
+                      // 播放器的横向 PageView 里，两边都是
+                      // HorizontalDragGestureRecognizer；用普通 GestureDetector
+                      // 时谁先判定胜利不确定，PageView 常在中途把后续事件抢
+                      // 走，拇指就变成走两下停一下、只能「一段一段」地拖。
+                      double ratioAt(Offset local) => width <= 0
+                          ? 0.0
+                          : (local.dx / width).clamp(0.0, 1.0);
+                      final interactiveTrack = RawGestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        gestures: <Type, GestureRecognizerFactory>{
+                          _ScrubDragRecognizer:
+                              GestureRecognizerFactoryWithHandlers<
+                                _ScrubDragRecognizer
+                              >(
+                                () => _ScrubDragRecognizer(debugOwner: this),
+                                (recognizer) => recognizer
+                                  // 起点取按下那一帧：拇指一落下就落到指尖
+                                  // 下面，而不是等滑过 slop 才跳过去。
+                                  ..dragStartBehavior = DragStartBehavior.down
+                                  ..onStart = ((d) {
+                                    if (!hasDuration) return;
+                                    HapticFeedback.selectionClick();
+                                    onDragStart(ratioAt(d.localPosition));
+                                  })
+                                  ..onUpdate = ((d) {
+                                    if (!hasDuration) return;
+                                    onDragUpdate(ratioAt(d.localPosition));
+                                  })
+                                  ..onEnd = ((_) {
+                                    // 时长未知时没有可跳的目标，直接取消这次
+                                    // scrub（如果已经冻结了进度），别让 0ms
+                                    // 的 seek 把播放器打到开头。
+                                    if (!hasDuration) {
+                                      if (seeking) onSeekCancel();
+                                      return;
+                                    }
+                                    onSeekEnd(
+                                      Duration(milliseconds: totalMs.round()),
+                                    );
+                                  })
+                                  ..onCancel = onSeekCancel,
+                              ),
+                        },
+                        child: SizedBox(
+                          height: 44,
+                          child: Center(
+                            child: PlayerProgressBar(
+                              ratio: ratio,
+                              accentColor: AppColors.accentOf(context),
+                              trackColor: AppColors.onScaffold(context)
+                                  .withValues(
+                                    alpha: AppColors.isDark(context)
+                                        ? 0.18
+                                        : 0.14,
+                                  ),
+                              seeking: seeking,
+                              animationDuration: motionDuration(
+                                context,
+                                MotionDuration.micro,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                    return Semantics(
-                      label: S.of(context).playbackProgress,
-                      slider: true,
-                      enabled: duration > Duration.zero,
-                      value:
-                          '${_formatPlayerDuration(effectivePos)} / ${_formatPlayerDuration(duration)}',
-                      increasedValue: _formatPlayerDuration(
-                        adjusted(effectivePos, 10),
-                      ),
-                      decreasedValue: _formatPlayerDuration(
-                        adjusted(effectivePos, -10),
-                      ),
-                      onIncrease: duration > Duration.zero
-                          ? () => ref.read(seekProvider)(
-                              adjusted(effectivePos, 10),
-                            )
-                          : null,
-                      onDecrease: duration > Duration.zero
-                          ? () => ref.read(seekProvider)(
-                              adjusted(effectivePos, -10),
-                            )
-                          : null,
-                      child: ExcludeSemantics(child: interactiveTrack),
-                    );
-                  },
+                      );
+                      return Semantics(
+                        label: S.of(context).playbackProgress,
+                        slider: true,
+                        enabled: duration > Duration.zero,
+                        value:
+                            '${_formatPlayerDuration(effectivePos)} / ${_formatPlayerDuration(duration)}',
+                        increasedValue: _formatPlayerDuration(
+                          adjusted(effectivePos, 10),
+                        ),
+                        decreasedValue: _formatPlayerDuration(
+                          adjusted(effectivePos, -10),
+                        ),
+                        onIncrease: duration > Duration.zero
+                            ? () => ref.read(seekProvider)(
+                                adjusted(effectivePos, 10),
+                              )
+                            : null,
+                        onDecrease: duration > Duration.zero
+                            ? () => ref.read(seekProvider)(
+                                adjusted(effectivePos, -10),
+                              )
+                            : null,
+                        child: ExcludeSemantics(child: interactiveTrack),
+                      );
+                    },
+                  ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        _formatPlayerDuration(effectivePos),
-                        style: seeking ? activeTimeStyle : baseTimeStyle,
-                      ),
-                      Text(
-                        _formatPlayerDuration(duration),
-                        style: baseTimeStyle,
-                      ),
-                    ],
+                const SizedBox(width: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 38),
+                  child: Text(
+                    _formatPlayerDuration(duration),
+                    textAlign: TextAlign.left,
+                    style: baseTimeStyle,
                   ),
                 ),
               ],
@@ -1813,17 +1818,34 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   }
                 },
                 onVerticalDragEnd: (d) {
+                  final velocity = d.primaryVelocity ?? 0;
                   final shouldClose =
-                      _dragOffset > dismissThreshold ||
-                      (d.primaryVelocity ?? 0) > 900;
+                      _dragOffset > dismissThreshold || velocity > 900;
+                  Duration settleFor(double target) {
+                    final remaining =
+                        (target - playerRouteProgress.value).abs().clamp(
+                          0.18,
+                          1.0,
+                        );
+                    final baseMs = target == 0 ? 220 : 240;
+                    final speedBoost = velocity.abs() > 900
+                        ? (900 / velocity.abs()).clamp(0.55, 1.0)
+                        : 1.0;
+                    return Duration(
+                      milliseconds: (baseMs * remaining * speedBoost)
+                          .round()
+                          .clamp(110, baseMs),
+                    );
+                  }
+
                   if (shouldClose) {
-                    // 从当前位置继续收拢到底（不再放大回去），到位后再 pop。
+                    // 从当前位置继续收拢到底（按剩余距离与甩动速度自适应时长），到位后再 pop。
                     _draggingDown = true;
                     _collapsing = true;
                     _settleRouteProgress(
                       target: 0,
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
+                      duration: settleFor(0),
+                      curve: MotionCurve.easeOutQuart,
                       onComplete: _completeDragDismiss,
                     );
                   } else {
@@ -1832,7 +1854,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     _collapsing = false;
                     _settleRouteProgress(
                       target: 1,
-                      duration: const Duration(milliseconds: 240),
+                      duration: settleFor(1),
                       curve: Curves.easeOutCubic,
                       onComplete: () {
                         if (mounted && !_draggingDown) {
@@ -1851,18 +1873,30 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   if (edgeDragActive) return;
                   _draggingDown = false;
                   if (playerRouteProgress.value <= 0.5) {
+                    final remaining = playerRouteProgress.value.clamp(
+                      0.18,
+                      1.0,
+                    );
                     _collapsing = true;
                     _settleRouteProgress(
                       target: 0,
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
+                      duration: Duration(
+                        milliseconds: (220 * remaining).round().clamp(110, 220),
+                      ),
+                      curve: MotionCurve.easeOutQuart,
                       onComplete: _completeDragDismiss,
                     );
                   } else {
+                    final remaining = (1 - playerRouteProgress.value).clamp(
+                      0.2,
+                      1.0,
+                    );
                     _collapsing = false;
                     _settleRouteProgress(
                       target: 1,
-                      duration: const Duration(milliseconds: 240),
+                      duration: Duration(
+                        milliseconds: (240 * remaining).round().clamp(130, 240),
+                      ),
                       curve: Curves.easeOutCubic,
                       onComplete: () {
                         if (mounted && !_draggingDown) {
