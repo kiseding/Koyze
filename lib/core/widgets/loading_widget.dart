@@ -163,7 +163,8 @@ class KoyzeSongListSkeleton extends StatelessWidget {
     final fill = AppColors.fill(context);
     final subtle = fill.withValues(alpha: fill.a * 0.72);
     return KoyzeShimmer(
-      child: Padding(
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
         padding: padding,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -250,7 +251,8 @@ class KoyzeChartSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final fill = AppColors.fill(context);
     return KoyzeShimmer(
-      child: Padding(
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
         padding: padding,
         child: Column(
           mainAxisSize: MainAxisSize.min,

@@ -8,11 +8,13 @@ import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/koyze_song_tile.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/root_shell_layout.dart';
-import '../../../core/widgets/song_artwork.dart';
 import '../../ai/presentation/ai_provider.dart';
+import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
+import '../../playlist/presentation/playlist_provider.dart';
 import '../domain/recommendation_tuning.dart';
 import 'recommendation_provider.dart';
 import '../../../core/widgets/adaptive_song_list.dart';
@@ -52,6 +54,8 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
         aiConfig.validate() == null &&
         aiApiKey.valueOrNull?.trim().isNotEmpty == true;
     final playProvider = ref.read(playerServiceProvider);
+    final favoriteSongs =
+        ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
 
     return Scaffold(
       backgroundColor: AppColors.scaffold(context),
@@ -130,106 +134,40 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
                       : AdaptiveSongList.builder(
                           padding: _listPadding(bodyContext),
                           physics: const AlwaysScrollableScrollPhysics(),
-                          landscapeItemExtent: 76,
+                          landscapeItemExtent: AppSong.rowExtent + 2,
                           itemCount: recommendations.length,
                           itemBuilder: (context, index) {
                             final rec = recommendations[index];
                             final rankColor = AppColors.isDark(context)
                                 ? kRecommendColor
                                 : _kRecommendColorLight;
-                            final accentText = AppColors.accentTextOf(context);
-                            return Consumer(
-                              builder: (context, ref, _) {
-                                final isPlaying = ref.watch(
-                                  currentMusicProvider.select(
-                                    (current) =>
-                                        current?.identityKey ==
-                                        rec.song.identityKey,
-                                  ),
-                                );
-                                return ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 2,
-                                  ),
-                                  leading: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      SizedBox(
-                                        width: 24,
-                                        child: isPlaying
-                                            ? Icon(
-                                                Icons.play_arrow_rounded,
-                                                size: 20,
-                                                color: accentText,
-                                              )
-                                            : Text(
-                                                '${index + 1}',
-                                                textAlign: TextAlign.center,
-                                                style: TextStyle(
-                                                  fontSize: 13.5,
-                                                  fontWeight: FontWeight.w800,
-                                                  fontFeatures: AppText.tabular,
-                                                  color: index < 3
-                                                      ? rankColor
-                                                      : AppColors.mutedText(
-                                                          context,
-                                                        ),
-                                                ),
-                                              ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(
-                                          AppSong.coverRadius,
-                                        ),
-                                        child: SizedBox(
-                                          width: AppSong.coverExtent,
-                                          height: AppSong.coverExtent,
-                                          child: SongArtwork(
-                                            rec.song,
-                                            width: AppSong.coverExtent,
-                                            height: AppSong.coverExtent,
-                                            cacheWidth: 132,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  title: Text(
-                                    rec.song.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppText.body(
-                                      isPlaying
-                                          ? accentText
-                                          : AppColors.onScaffold(context),
-                                    ).copyWith(
-                                      fontWeight: isPlaying
-                                          ? FontWeight.w600
-                                          : FontWeight.w500,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    rec.reasons.isEmpty
-                                        ? rec.song.singer
-                                        : '${rec.song.singer} · ${rec.reasons.join('、')}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppText.caption(
-                                      AppColors.mutedText(context),
-                                    ),
-                                  ),
-                                  trailing: FavoriteButton(song: rec.song),
-                                  onTap: () => playProvider.playPlaylist(
-                                    recommendations.map((r) => r.song).toList(),
-                                    index: index,
-                                    manualPlayName:
-                                        recommendations[index].song.name,
-                                  ),
-                                );
-                              },
+                            final subtitle = rec.reasons.isEmpty
+                                ? rec.song.singer
+                                : '${rec.song.singer} · ${rec.reasons.join('、')}';
+                            return KoyzeSongTile(
+                              song: rec.song,
+                              index: index,
+                              highlightTopThree: true,
+                              rankAccentColor: rankColor,
+                              subtitle: subtitle,
+                              margin: EdgeInsets.only(
+                                bottom: index == recommendations.length - 1
+                                    ? 0
+                                    : 8,
+                              ),
+                              trailing: FavoriteButton(
+                                song: rec.song,
+                                isFavorite: isFavoriteMusic(
+                                  rec.song,
+                                  favoriteSongs,
+                                ),
+                              ),
+                              onTap: () => playProvider.playPlaylist(
+                                recommendations.map((r) => r.song).toList(),
+                                index: index,
+                                manualPlayName:
+                                    recommendations[index].song.name,
+                              ),
                             );
                           },
                         ),

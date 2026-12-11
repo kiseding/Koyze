@@ -18,6 +18,7 @@ import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/platform_icon.dart';
 import '../../../core/widgets/song_artwork.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/koyze_song_tile.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
@@ -2269,23 +2270,29 @@ class LeaderboardDetailScreenById extends ConsumerWidget {
                 message: S.of(context).noSongData,
               );
             }
-            return AdaptiveSongList.builder(
-              cacheExtent: 420,
-              landscapeItemExtent: 82,
-              padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 16),
-              itemCount: songs.length,
-              itemBuilder: (context, index) => _LeaderboardSongRow(
-                song: songs[index],
-                index: index,
-                onTap: () {
-                  ref
-                      .read(playerServiceProvider)
-                      .setQueue(
-                        songs,
-                        startIndex: index,
-                        manualPlayName: songs[index].name,
-                      );
-                },
+            return ShellContentFrame(
+              child: AdaptiveSongList.builder(
+                cacheExtent: 420,
+                landscapeItemExtent: AppSong.rowExtent + 2,
+                padding: koyzeAppBarContentPadding(
+                  context,
+                  extra: 8,
+                  bottom: 24 + MediaQuery.paddingOf(context).bottom,
+                ),
+                itemCount: songs.length,
+                itemBuilder: (context, index) => _LeaderboardSongRow(
+                  song: songs[index],
+                  index: index,
+                  onTap: () {
+                    ref
+                        .read(playerServiceProvider)
+                        .setQueue(
+                          songs,
+                          startIndex: index,
+                          manualPlayName: songs[index].name,
+                        );
+                  },
+                ),
               ),
             );
           },
@@ -2308,121 +2315,19 @@ class _LeaderboardSongRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // 共享的收藏集合由 favoriteIdsProvider 缓存，行内直接查 Set。
+    // 共享的收藏集合由 favoriteSongsProvider 缓存，行内直接查 Set。
     final favoriteSongs =
         ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
-    final isPlaying = ref.watch(
-      currentMusicProvider.select(
-        (current) => current?.identityKey == song.identityKey,
-      ),
-    );
-    return RepaintBoundary(
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: GlassSurface(
-          style: AppGlassStyle.regular,
-          borderRadius: BorderRadius.circular(16),
-          // 每行都在同一块纯白页面底上，模糊前后是同一个颜色。榜单能有上百行，
-          // 一屏可见十来行——不改这一处，滚动时每帧要白跑十几次背景采样。
-          //
-          // solidBehind 是必须的：只写 backdrop: false 时，虚化档一开（出厂
-          // 即开）这些行又会重新采样，而这正是「引入虚化后滑动掉帧」的来源。
-          backdrop: false,
-          solidBehind: true,
-          border: Border.fromBorderSide(
-            AppGlass.hairline(context, emphasized: false),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 32,
-                    child: isPlaying
-                        ? Icon(
-                            Icons.play_arrow,
-                            size: 22,
-                            color: AppColors.accentOf(context),
-                          )
-                        : Text(
-                            '${index + 1}',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: index < 3
-                                  ? AppColors.accentOf(context)
-                                  : AppColors.mutedText(context),
-                              fontSize: 14,
-                              fontWeight: index < 3
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                              fontFeatures: AppText.tabular,
-                            ),
-                          ),
-                  ),
-                  const SizedBox(width: 12),
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.cardBorder(context)),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: SongArtwork(
-                        song,
-                        cacheWidth: 96,
-                        fit: BoxFit.cover,
-                        placeholder: Icon(
-                          Icons.music_note,
-                          color: AppColors.mutedText(context),
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          song.name,
-                          style: TextStyle(
-                            color: isPlaying
-                                ? AppColors.accentOf(context)
-                                : AppColors.onScaffold(context),
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          song.singer,
-                          style: TextStyle(
-                            color: AppColors.mutedText(context),
-                            fontSize: 12,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  FavoriteButton(
-                    song: song,
-                    isFavorite: isFavoriteMusic(song, favoriteSongs),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+    return KoyzeSongTile(
+      song: song,
+      index: index,
+      highlightTopThree: true,
+      showAlbum: true,
+      margin: const EdgeInsets.only(bottom: 8),
+      onTap: onTap,
+      trailing: FavoriteButton(
+        song: song,
+        isFavorite: isFavoriteMusic(song, favoriteSongs),
       ),
     );
   }

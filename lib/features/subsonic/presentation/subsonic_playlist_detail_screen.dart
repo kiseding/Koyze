@@ -6,15 +6,18 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/adaptive_song_list.dart';
 import '../../../core/widgets/app_notification.dart';
-import '../../../core/widgets/artwork_image.dart';
+import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/koyze_song_tile.dart';
+import '../../../core/widgets/loading_widget.dart';
+import '../../../core/widgets/root_shell_layout.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
+import '../../playlist/presentation/playlist_provider.dart';
 import 'subsonic_provider.dart';
-import '../../../core/widgets/loading_widget.dart';
 
 class SubsonicPlaylistDetailScreen extends ConsumerWidget {
   const SubsonicPlaylistDetailScreen({
@@ -29,7 +32,8 @@ class SubsonicPlaylistDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final songsAsync = ref.watch(subsonicPlaylistSongsProvider(playlistId));
-    final on = AppColors.onScaffold(context);
+    final favoriteSongs =
+        ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
     final title = playlistName?.trim().isNotEmpty == true
         ? playlistName!
         : S.of(context).nasPlaylistTitle('NAS');
@@ -57,87 +61,58 @@ class SubsonicPlaylistDetailScreen extends ConsumerWidget {
         ],
       ),
       body: songsAsync.when(
-        loading: () => const Center(child: AppLoadingIndicator()),
-        error: (error, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              '${S.of(context).loadFailed}: $error',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.mutedText(context)),
-            ),
+        loading: () => ShellContentFrame(
+          child: SingleChildScrollView(
+            physics: const NeverScrollableScrollPhysics(),
+            padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 24),
+            child: const KoyzeSongListSkeleton(),
+          ),
+        ),
+        error: (error, _) => KoyzeAppBarBody(
+          child: EmptyWidget(
+            icon: Icons.error_outline_rounded,
+            iconColor: AppColors.error,
+            message: S.of(context).loadFailed,
+            subtitle: '$error',
+            actionText: S.of(context).retry,
+            onAction: () =>
+                ref.invalidate(subsonicPlaylistSongsProvider(playlistId)),
           ),
         ),
         data: (songs) {
           if (songs.isEmpty) {
-            return Center(
-              child: Text(
-                S.of(context).playlistEmptyNas,
-                style: TextStyle(color: AppColors.mutedText(context)),
+            return KoyzeAppBarBody(
+              child: EmptyWidget(
+                icon: Icons.queue_music_rounded,
+                message: S.of(context).playlistEmptyNas,
               ),
             );
           }
-          return AdaptiveSongList.builder(
-            padding: koyzeAppBarContentPadding(
-              context,
-              extra: 8,
-              horizontal: 0,
-              bottom: 32,
+          return ShellContentFrame(
+            child: AdaptiveSongList.builder(
+              padding: koyzeAppBarContentPadding(
+                context,
+                extra: 8,
+                horizontal: AppSpace.pageHorizontal,
+                bottom: 32 + MediaQuery.paddingOf(context).bottom,
+              ),
+              landscapeItemExtent: AppSong.rowExtent + 2,
+              itemCount: songs.length,
+              itemBuilder: (context, index) {
+                final song = songs[index];
+                return KoyzeSongTile(
+                  song: song,
+                  showAlbum: true,
+                  showDuration: true,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  onTap: () => _play(context, ref, songs, index),
+                  trailing: FavoriteButton(
+                    song: song,
+                    isFavorite: isFavoriteMusic(song, favoriteSongs),
+                  ),
+                );
+              },
             ),
-            landscapeItemExtent: 82,
-            itemCount: songs.length,
-            itemBuilder: (context, index) {
-              final song = songs[index];
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: GlassSurface(
-                  style: AppGlassStyle.regular,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.fromBorderSide(
-                    AppGlass.hairline(context, emphasized: false),
-                  ),
-                  child: ListTile(
-                    onTap: () => _play(context, ref, songs, index),
-                    leading: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: song.artwork == null || song.artwork!.isEmpty
-                            ? Icon(
-                                Icons.music_note,
-                                color: AppColors.mutedText(context),
-                              )
-                            : ArtworkImage(
-                                song.artwork!,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Icon(
-                                  Icons.music_note,
-                                  color: AppColors.mutedText(context),
-                                ),
-                              ),
-                      ),
-                    ),
-                    title: Text(
-                      song.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: on, fontSize: 14),
-                    ),
-                    subtitle: Text(
-                      song.singer,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.mutedText(context),
-                        fontSize: 12,
-                      ),
-                    ),
-                    trailing: FavoriteButton(song: song),
-                  ),
-                ),
-              );
-            },
           );
         },
       ),

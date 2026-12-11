@@ -7,11 +7,11 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_notification.dart';
-import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/koyze_song_tile.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/route_entrance_gate.dart';
 import '../../local_music/domain/local_music_scraper.dart';
@@ -19,6 +19,7 @@ import '../../local_music/presentation/local_music_provider.dart';
 import '../../local_music/presentation/scrape_provider.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
+import '../../playlist/presentation/playlist_provider.dart';
 import '../domain/nas_kind.dart';
 import 'nas_provider.dart';
 
@@ -148,7 +149,12 @@ class _NasLibraryScreenState extends ConsumerState<NasLibraryScreen> {
                   );
                 }
                 return NasSongSliver(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpace.pageHorizontal,
+                    8,
+                    AppSpace.pageHorizontal,
+                    32 + MediaQuery.paddingOf(context).bottom,
+                  ),
                   songs: songs,
                   onPlay: (index) => _play(songs, index),
                 );
@@ -323,7 +329,7 @@ class NasLibraryScrollView extends StatelessWidget {
 }
 
 /// 自建音乐库和合集共享的歌曲列表，横屏保持双列、按行排序。
-class NasSongSliver extends StatelessWidget {
+class NasSongSliver extends ConsumerWidget {
   const NasSongSliver({
     super.key,
     required this.padding,
@@ -336,67 +342,45 @@ class NasSongSliver extends StatelessWidget {
   final ValueChanged<int> onPlay;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final favoriteSongs =
+        ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
     final size = MediaQuery.sizeOf(context);
     final physicalSize = View.of(context).physicalSize;
     final landscape =
         size.width > size.height || physicalSize.width > physicalSize.height;
+    Widget buildSong(BuildContext context, int index) {
+      final song = songs[index];
+      return KoyzeSongTile(
+        song: song,
+        showAlbum: true,
+        showDuration: true,
+        margin: const EdgeInsets.only(bottom: 8),
+        onTap: () => onPlay(index),
+        trailing: FavoriteButton(
+          song: song,
+          isFavorite: isFavoriteMusic(song, favoriteSongs),
+        ),
+      );
+    }
+
     return SliverPadding(
       padding: padding,
       sliver: landscape
           ? SliverGrid.builder(
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                mainAxisExtent: 82,
+                mainAxisExtent: AppSong.rowExtent + 2,
                 crossAxisSpacing: 8,
                 mainAxisSpacing: 4,
               ),
               itemCount: songs.length,
-              itemBuilder: _buildSong,
+              itemBuilder: buildSong,
             )
           : SliverList.builder(
               itemCount: songs.length,
-              itemBuilder: _buildSong,
+              itemBuilder: buildSong,
             ),
-    );
-  }
-
-  Widget _buildSong(BuildContext context, int index) {
-    final song = songs[index];
-    final muted = AppColors.mutedText(context);
-    return ListTile(
-      onTap: () => onPlay(index),
-      leading: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: song.artwork == null || song.artwork!.isEmpty
-              ? Icon(Icons.music_note, color: muted)
-              : ArtworkImage(
-                  song.artwork!,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) =>
-                      Icon(Icons.music_note, color: muted),
-                ),
-        ),
-      ),
-      title: Text(
-        song.name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: AppColors.onScaffold(context), fontSize: 14),
-      ),
-      subtitle: Text(
-        [
-          if (song.singer.trim().isNotEmpty) song.singer,
-          if (song.album.trim().isNotEmpty) song.album,
-        ].join(' · '),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: muted, fontSize: 12),
-      ),
-      trailing: FavoriteButton(song: song),
     );
   }
 }

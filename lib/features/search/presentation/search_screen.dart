@@ -25,6 +25,7 @@ import 'package:animations/animations.dart';
 import '../../../core/motion/motion_tokens.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/koyze_sheet.dart';
+import '../../../core/widgets/koyze_song_tile.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
@@ -912,64 +913,69 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final playing = _isNowPlaying(local);
     return _ResultRowShell(
       showDivider: divider,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: _searchContentInset,
-        ),
-        minVerticalPadding: 7,
-        onTap: play,
-        onLongPress: () => _showSongMenu(local, localMatches),
-        leading: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _ResultIndex(index: index, playing: playing),
-            _ArtworkTile(
-              artwork: local.artwork,
-              size: 46,
-              fallbackIcon: Icons.audiotrack_rounded,
-            ),
-          ],
-        ),
-        title: _HighlightedText(
-          text: local.name,
-          query: query,
-          style: TextStyle(
-            color: AppColors.onScaffold(context),
-            fontSize: 14.5,
-            height: 1.25,
-            fontWeight: FontWeight.w500,
-            letterSpacing: -0.1,
+      child: KoyzeSongPlayFeedback(
+        onPlay: play,
+        child: (context, triggerPlay) => ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: _searchContentInset,
           ),
-        ),
-        // 歌手名只是行内信息，不再是第二个跳转入口：结果行的点击已经
-        // 是「播放这首」，副标题再抢一次点击只会让人误触。副题开头带
-        // 强调色「本地」，和在线曲目区分开。
-        subtitle: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: S.of(context).localTag,
-                  style: TextStyle(
-                    color: AppColors.accentOf(context),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (local.singer.trim().isNotEmpty)
-                  TextSpan(text: ' · ${local.singer}'),
-              ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          minVerticalPadding: 7,
+          onTap: triggerPlay,
+          onLongPress: () => _showSongMenu(local, localMatches),
+          leading: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _ResultIndex(index: index, playing: playing),
+              _ArtworkTile(
+                artwork: local.artwork,
+                size: 46,
+                fallbackIcon: Icons.audiotrack_rounded,
+              ),
+            ],
+          ),
+          title: _HighlightedText(
+            text: local.name,
+            query: query,
             style: TextStyle(
-              color: AppColors.secondaryText(context),
-              fontSize: 12,
-              height: 1.3,
+              color: playing
+                  ? AppColors.accentTextOf(context)
+                  : AppColors.onScaffold(context),
+              fontSize: 14.5,
+              height: 1.25,
+              fontWeight: playing ? FontWeight.w700 : FontWeight.w600,
+              letterSpacing: -0.1,
             ),
           ),
+          // 歌手名只是行内信息，不再是第二个跳转入口：结果行的点击已经
+          // 是「播放这首」，副标题再抢一次点击只会让人误触。副题开头带
+          // 强调色「本地」，和在线曲目区分开。
+          subtitle: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: S.of(context).localTag,
+                    style: TextStyle(
+                      color: AppColors.accentTextOf(context),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (local.singer.trim().isNotEmpty)
+                    TextSpan(text: ' · ${local.singer}'),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppColors.secondaryText(context),
+                fontSize: 12,
+                height: 1.3,
+              ),
+            ),
+          ),
+          trailing: _DurationLabel(duration: local.duration),
         ),
-        trailing: _DurationLabel(duration: local.duration),
       ),
     );
   }
@@ -1034,54 +1040,47 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final playing = _isNowPlaying(item);
     return _ResultRowShell(
       showDivider: divider,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: _searchContentInset,
-        ),
-        minVerticalPadding: 7,
-        onTap: open,
-        onLongPress: menu,
-        leading: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _ResultIndex(index: index, playing: playing),
-            _ArtworkTile(
-              artwork: item.artwork,
-              size: 46,
-              // 歌单不是「一首歌」，补封面链路按单曲 id 问详情，别拿歌单 id 去打。
-              song: isSonglist ? null : item,
-              fallbackIcon: isSonglist
-                  ? Icons.queue_music_rounded
-                  : Icons.music_note_rounded,
-            ),
-          ],
-        ),
-        title: _HighlightedText(
-          text: item.name,
-          query: query,
-          style: TextStyle(
-            color: AppColors.onScaffold(context),
-            fontSize: 14.5,
-            height: 1.25,
-            fontWeight: FontWeight.w500,
-            letterSpacing: -0.1,
+      child: KoyzeSongPlayFeedback(
+        enabled: !isSonglist,
+        onPlay: open,
+        child: (context, triggerPlay) => ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: _searchContentInset,
           ),
-        ),
-        subtitle: isSonglist
-            ? Text(
-                item.singer,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: AppColors.secondaryText(context),
-                  fontSize: 12,
-                  height: 1.3,
-                ),
-              )
-            : Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text(
-                  '${item.singer}${item.album.isNotEmpty ? ' · ${item.album}' : ''}',
+          minVerticalPadding: 7,
+          onTap: triggerPlay,
+          onLongPress: menu,
+          leading: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _ResultIndex(index: index, playing: playing),
+              _ArtworkTile(
+                artwork: item.artwork,
+                size: 46,
+                // 歌单不是「一首歌」，补封面链路按单曲 id 问详情，别拿歌单 id 去打。
+                song: isSonglist ? null : item,
+                fallbackIcon: isSonglist
+                    ? Icons.queue_music_rounded
+                    : Icons.music_note_rounded,
+              ),
+            ],
+          ),
+          title: _HighlightedText(
+            text: item.name,
+            query: query,
+            style: TextStyle(
+              color: playing
+                  ? AppColors.accentTextOf(context)
+                  : AppColors.onScaffold(context),
+              fontSize: 14.5,
+              height: 1.25,
+              fontWeight: playing ? FontWeight.w700 : FontWeight.w600,
+              letterSpacing: -0.1,
+            ),
+          ),
+          subtitle: isSonglist
+              ? Text(
+                  item.singer,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -1089,43 +1088,56 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     fontSize: 12,
                     height: 1.3,
                   ),
+                )
+              : Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(
+                    '${item.singer}${item.album.isNotEmpty ? ' · ${item.album}' : ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.secondaryText(context),
+                      fontSize: 12,
+                      height: 1.3,
+                    ),
+                  ),
                 ),
-              ),
-        trailing: isSonglist
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _DurationLabel(duration: item.duration),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 20,
-                    color: AppColors.mutedText(context),
-                  ),
-                ],
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _DurationLabel(duration: item.duration),
-                  FavoriteButton(
-                    song: item,
-                    isFavorite: isFavoriteMusic(item, favoriteSongs),
-                  ),
-                  FxIconButton(
-                    tooltip: S.of(context).moreActions,
-                    padding: const EdgeInsets.all(8),
-                    icon: Icon(
-                      Icons.more_vert_rounded,
+          trailing: isSonglist
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _DurationLabel(duration: item.duration),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
                       color: AppColors.mutedText(context),
-                      size: 19,
                     ),
-                    onPressed: () => _showSongMenu(
-                      item,
-                      results.where((e) => e.isPlayable).toList(),
+                  ],
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _DurationLabel(duration: item.duration),
+                    FavoriteButton(
+                      song: item,
+                      isFavorite: isFavoriteMusic(item, favoriteSongs),
                     ),
-                  ),
-                ],
-              ),
+                    FxIconButton(
+                      tooltip: S.of(context).moreActions,
+                      padding: const EdgeInsets.all(8),
+                      icon: Icon(
+                        Icons.more_vert_rounded,
+                        color: AppColors.mutedText(context),
+                        size: 19,
+                      ),
+                      onPressed: () => _showSongMenu(
+                        item,
+                        results.where((e) => e.isPlayable).toList(),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -1682,11 +1694,15 @@ class _CompactResultTile extends StatelessWidget {
     final subtitle = isSonglist
         ? item.singer
         : '${item.singer}${item.album.isNotEmpty ? ' · ${item.album}' : ''}';
-    return InkWell(
-      onTap: onTap,
-      onLongPress: onMore,
+    return KoyzeSongPlayFeedback(
+      enabled: !isSonglist,
       borderRadius: BorderRadius.circular(12),
-      child: Container(
+      onPlay: onTap,
+      child: (context, triggerPlay) => InkWell(
+        onTap: triggerPlay,
+        onLongPress: onMore,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
@@ -1811,6 +1827,7 @@ class _CompactResultTile extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }

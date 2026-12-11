@@ -19,6 +19,7 @@ import '../../../core/storage/storage_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/app_notification.dart';
+import '../../../core/widgets/koyze_song_tile.dart';
 import '../../../core/widgets/song_artwork.dart';
 import '../../../core/widgets/auto_text_input.dart';
 import '../../../core/widgets/favorite_button.dart';
@@ -170,7 +171,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
-      const itemExtent = 72.0;
+      const itemExtent = AppSong.rowExtent;
       final position = _scrollController.position;
       final itemTop = (index % PageRange.defaultPageSize) * itemExtent;
       final offset = (itemTop - (position.viewportDimension - itemExtent) / 2)
@@ -750,21 +751,68 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
             itemBuilder: (context, index) {
               final entry = songs[index];
               final song = entry.song;
-              return ListTile(
+              return Padding(
                 key: ValueKey(entry.key),
-                leading: Icon(
-                  Icons.drag_handle,
-                  color: AppColors.mutedText(context),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.pageHorizontal,
+                  vertical: 4,
                 ),
-                title: Text(
-                  song.name,
-                  style: TextStyle(color: AppColors.onScaffold(context)),
-                ),
-                subtitle: Text(
-                  song.singer,
-                  style: TextStyle(
-                    color: AppColors.mutedText(context),
-                    fontSize: 12,
+                child: GlassSurface(
+                  style: AppGlassStyle.regular,
+                  backdrop: false,
+                  solidBehind: true,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.fromBorderSide(
+                    AppGlass.hairline(context, emphasized: false),
+                  ),
+                  child: ListTile(
+                    minTileHeight: 62,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                    leading: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.drag_handle_rounded,
+                          color: AppColors.mutedText(context),
+                        ),
+                        const SizedBox(width: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            AppSong.coverRadius,
+                          ),
+                          child: SizedBox(
+                            width: AppSong.coverExtent,
+                            height: AppSong.coverExtent,
+                            child: SongArtwork(
+                              song,
+                              width: AppSong.coverExtent,
+                              height: AppSong.coverExtent,
+                              cacheWidth: 96,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    title: Text(
+                      song.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.onScaffold(context),
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      song.singer,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.mutedText(context),
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                 ),
               );
@@ -828,7 +876,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
               key: PageStorageKey('playlist-${playlist.id}-${range.pageIndex}'),
               controller: _scrollController,
               itemExtent: AppSong.rowExtent,
-              landscapeItemExtent: AppSong.rowExtent + 8,
+              landscapeItemExtent: AppSong.rowExtent + 4,
               itemCount: songs.length,
               padding: EdgeInsets.only(
                 // 有页头时，顶栏那一截由页头让出来，这里只留页头下的呼吸量；
@@ -839,7 +887,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                     bottomInset +
                     (range.pageCount > 1
                         ? PageNavigationBar.listBottomPadding
-                        : 0),
+                        : 16),
               ),
               itemBuilder: (context, index) {
                 final song = songs[index];
@@ -848,146 +896,120 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                 final selected = _selectedFavoriteIds.contains(
                   song.identityKey,
                 );
-                return ListTile(
-                  // 底色交给 ListTile 自己画：外面再套一层 ColoredBox，
-                  // 它的底色会把水波纹（画在最近的 Material 上）压住，
-                  // debug 里还会触发 "ink splashes may be invisible" 断言。
-                  // tileColor 只在未选中时生效，选中时走 selectedTileColor。
-                  tileColor: focused
-                      ? AppColors.accentOf(context).withAlpha(28)
-                      : null,
+                return KoyzeSongTile(
+                  song: song,
+                  focused: focused,
                   selected: selected,
-                  selectedTileColor: AppColors.accentOf(context).withAlpha(34),
+                  showAlbum: true,
+                  showDuration: isFavorites && !isSelectionMode,
+                  playFeedbackOnTap: !isSelectionMode,
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.pageHorizontal,
+                    vertical: 4,
+                  ),
                   onLongPress: isFavorites
                       ? () => _toggleFavoriteSelection(song)
                       : null,
                   onTap: isSelectionMode
                       ? () => _toggleFavoriteSelection(song)
                       : () => _playSong(playerService, playlist, songIndex),
-                  leading: isSelectionMode
-                      ? Checkbox(
-                          value: selected,
-                          activeColor: AppColors.accentOf(context),
-                          onChanged: (_) => _toggleFavoriteSelection(song),
-                        )
-                      : ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            AppSong.coverRadius,
-                          ),
-                          child: SizedBox(
-                            width: AppSong.coverExtent,
-                            height: AppSong.coverExtent,
-                            child: SongArtwork(
-                              song,
-                              cacheWidth: 96,
-                              fit: BoxFit.cover,
-                              placeholder: Icon(
-                                Icons.music_note,
-                                color: AppColors.mutedText(context),
-                              ),
+                  leadingOverride: isSelectionMode
+                      ? SizedBox(
+                          width: AppSong.coverExtent,
+                          height: AppSong.coverExtent,
+                          child: Center(
+                            child: Checkbox(
+                              value: selected,
+                              activeColor: AppColors.accentOf(context),
+                              onChanged: (_) => _toggleFavoriteSelection(song),
                             ),
                           ),
-                        ),
-                  title: Text(
-                    song.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppColors.onScaffold(context),
-                      fontWeight: focused || selected
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                    ),
-                  ),
-                  subtitle: Text(
-                    song.singer,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppColors.mutedText(context),
-                      fontSize: 12,
-                    ),
-                  ),
+                        )
+                      : null,
                   trailing: isSelectionMode
                       ? null
                       : Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            // 收藏按钮与更多按钮分开，留出呼吸感避免误触。
+                            // 收藏按钮与更多按钮分开，留出呼吸感避免误触；
+                            // 收藏列表去掉行尾三点菜单，仅保留简洁的心形收藏按钮。
                             FavoriteButton(
                               song: song,
                               isFavorite: isFavorites
                                   ? true
                                   : isFavoriteMusic(song, favoriteSongs),
                             ),
-                            FxIconButton(
-                              tooltip: S.of(context).moreActions,
-                              icon: Icon(
-                                Icons.more_vert,
-                                color: AppColors.mutedText(context),
-                                size: 20,
-                              ),
-                              onPressed: () {
-                                showKoyzeSheet(
-                                  context: context,
-                                  isScrollControlled: true,
-                                  builder: (ctx) => SafeArea(
-                                    top: false,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        KoyzeSheetTitle(
-                                          title: S.of(context).moreActions,
-                                          onClose: () => Navigator.pop(ctx),
-                                        ),
-                                        KoyzeSheetAction(
-                                          icon: Icons.play_arrow_rounded,
-                                          label: S.of(context).play,
-                                          onTap: () {
-                                            Navigator.pop(ctx);
-                                            _playSong(
-                                              playerService,
-                                              playlist,
-                                              songIndex,
-                                            );
-                                          },
-                                        ),
-                                        KoyzeSheetAction(
-                                          icon: Icons.playlist_remove_rounded,
-                                          label: S
-                                              .of(context)
-                                              .removeFromPlaylist,
-                                          danger: true,
-                                          onTap: () async {
-                                            try {
-                                              await ref
-                                                  .read(playlistServiceProvider)
-                                                  .removeSongOccurrence(
-                                                    playlist.id,
-                                                    songIndex,
+                            if (!isFavorites)
+                              FxIconButton(
+                                tooltip: S.of(context).moreActions,
+                                icon: Icon(
+                                  Icons.more_vert,
+                                  color: AppColors.mutedText(context),
+                                  size: 20,
+                                ),
+                                onPressed: () {
+                                  showKoyzeSheet(
+                                    context: context,
+                                    isScrollControlled: true,
+                                    builder: (ctx) => SafeArea(
+                                      top: false,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          KoyzeSheetTitle(
+                                            title: S.of(context).moreActions,
+                                            onClose: () => Navigator.pop(ctx),
+                                          ),
+                                          KoyzeSheetAction(
+                                            icon: Icons.play_arrow_rounded,
+                                            label: S.of(context).play,
+                                            onTap: () {
+                                              Navigator.pop(ctx);
+                                              _playSong(
+                                                playerService,
+                                                playlist,
+                                                songIndex,
+                                              );
+                                            },
+                                          ),
+                                          KoyzeSheetAction(
+                                            icon: Icons.playlist_remove_rounded,
+                                            label: S
+                                                .of(context)
+                                                .removeFromPlaylist,
+                                            danger: true,
+                                            onTap: () async {
+                                              try {
+                                                await ref
+                                                    .read(
+                                                      playlistServiceProvider,
+                                                    )
+                                                    .removeSongOccurrence(
+                                                      playlist.id,
+                                                      songIndex,
+                                                    );
+                                              } catch (error) {
+                                                if (context.mounted) {
+                                                  _showMutationError(
+                                                    S.of(context).removeFailed,
+                                                    error,
                                                   );
-                                            } catch (error) {
-                                              if (context.mounted) {
-                                                _showMutationError(
-                                                  S.of(context).removeFailed,
-                                                  error,
-                                                );
+                                                }
+                                                return;
                                               }
-                                              return;
-                                            }
-                                            if (!ctx.mounted) return;
-                                            Navigator.pop(ctx);
-                                          },
-                                        ),
-                                        const SizedBox(height: 4),
-                                      ],
+                                              if (!ctx.mounted) return;
+                                              Navigator.pop(ctx);
+                                            },
+                                          ),
+                                          const SizedBox(height: 4),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                );
-                              },
-                            ),
+                                  );
+                                },
+                              ),
                           ],
                         ),
                 );

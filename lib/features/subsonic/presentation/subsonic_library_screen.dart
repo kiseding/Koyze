@@ -242,7 +242,12 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
     semanticChildCount: songs.length,
     slivers: [
       NasSongSliver(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
+        padding: EdgeInsets.fromLTRB(
+          AppSpace.pageHorizontal,
+          8,
+          AppSpace.pageHorizontal,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         songs: songs,
         onPlay: (index) => _play(songs, index),
       ),

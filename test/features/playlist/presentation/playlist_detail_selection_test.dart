@@ -242,6 +242,9 @@ void main() {
     expect(find.byTooltip('播放全部'), findsNothing);
     expect(find.byIcon(Icons.play_circle_fill), findsNothing);
     expect(find.byIcon(Icons.more_vert_rounded), findsOneWidget);
+    // 收藏列表歌曲行尾不再显示三点菜单按钮，仅保留顶栏三点菜单与行尾心形收藏。
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+    expect(find.byTooltip('更多操作'), findsNothing);
   });
 }
 

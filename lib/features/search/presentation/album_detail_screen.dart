@@ -9,6 +9,7 @@ import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/koyze_song_tile.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 import '../../../l10n/app_strings.dart';
@@ -376,7 +377,7 @@ class _AlbumSummary extends StatelessWidget {
   }
 }
 
-class _AlbumTrackRow extends ConsumerWidget {
+class _AlbumTrackRow extends StatelessWidget {
   const _AlbumTrackRow({
     required this.song,
     required this.index,
@@ -392,103 +393,35 @@ class _AlbumTrackRow extends ConsumerWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final playing = ref.watch(
-      currentMusicProvider.select(
-        (current) => current?.identityKey == song.identityKey,
-      ),
-    );
+  Widget build(BuildContext context) {
     final accentText = AppColors.accentTextOf(context);
-    final subtitle = song.singer.trim();
-    return InkWell(
+    final rawSinger = song.singer.trim();
+    final subtitle = rawSinger == '未知歌手' ? '' : rawSinger;
+    return KoyzeSongTile(
+      song: song,
+      index: index,
+      showArtwork: false,
+      style: KoyzeSongTileStyle.embedded,
+      subtitle: subtitle,
+      showDuration: true,
       onTap: busy ? null : onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 28,
-                child: busy
-                    ? Center(
-                        child: SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: AppLoadingIndicator(
-                            strokeWidth: 2,
-                            color: accentText,
-                          ),
-                        ),
-                      )
-                    : playing
-                    ? Icon(
-                        Icons.play_arrow_rounded,
-                        color: accentText,
-                        size: 20,
-                      )
-                    : Text(
-                        '${index + 1}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: AppColors.mutedText(context),
-                          fontSize: 12.5,
-                          fontFeatures: AppText.tabular,
-                        ),
-                      ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      song.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.body(
-                        playing ? accentText : AppColors.onScaffold(context),
-                      ).copyWith(
-                        fontWeight: playing ? FontWeight.w600 : FontWeight.w500,
-                      ),
-                    ),
-                    if (subtitle.isNotEmpty && subtitle != '未知歌手') ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.caption(
-                          AppColors.secondaryText(context),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (song.duration > Duration.zero) ...[
-                const SizedBox(width: 10),
-                Text(
-                  _formatDuration(song.duration),
-                  style: TextStyle(
-                    color: AppColors.mutedText(context),
-                    fontSize: 12,
-                    fontFeatures: AppText.tabular,
+      leadingOverride: busy
+          ? SizedBox(
+              width: 30,
+              height: 30,
+              child: Center(
+                child: SizedBox(
+                  width: 15,
+                  height: 15,
+                  child: AppLoadingIndicator(
+                    strokeWidth: 2,
+                    color: accentText,
                   ),
                 ),
-              ],
-              FavoriteButton(song: song, isFavorite: isFavorite),
-            ],
-          ),
-        ),
-      ),
+              ),
+            )
+          : null,
+      trailing: FavoriteButton(song: song, isFavorite: isFavorite),
     );
-  }
-
-  static String _formatDuration(Duration duration) {
-    final minutes = duration.inMinutes;
-    final seconds = duration.inSeconds.remainder(60);
-    return '$minutes:${seconds.toString().padLeft(2, '0')}';
   }
 }

@@ -24,8 +24,8 @@ abstract final class AppSpace {
 /// 平铺行统一到「72 行高 + 44 封面 + 10 圆角」，卡片类（榜单）只在外面
 /// 再套一层卡壳，内部仍是这套度量。
 abstract final class AppSong {
-  /// 平铺列表的行高（分页列表的 `itemExtent`）。
-  static const double rowExtent = 72;
+  /// 平铺列表的行高（分页列表的 `itemExtent`：68px 玻璃卡片 + 上下各 4px 间距）。
+  static const double rowExtent = 76;
 
   /// 行内封面边长。
   static const double coverExtent = 44;

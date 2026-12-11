@@ -18,6 +18,7 @@ import '../../../core/widgets/card_play_button.dart';
 import '../../../core/widgets/artwork_collage.dart';
 import '../../../core/widgets/artwork_image.dart';
 import '../../../core/widgets/empty_widget.dart';
+import '../../../core/widgets/koyze_song_tile.dart';
 import '../../../core/widgets/origo_chrome.dart';
 import '../domain/playlist.dart';
 import '../domain/m3u_import.dart';
@@ -631,67 +632,27 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
     int index,
     dynamic playerService,
   ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: GlassSurface(
-        style: AppGlassStyle.regular,
-        borderRadius: BorderRadius.circular(16),
-        // 每一行都铺在同一块纯色页面底上，模糊前后是同一个像素；这里每行都
-        // 采样一次纯属白烧 GPU，歌单一长就是每帧几十次。
-        //
-        // solidBehind 才是真正省掉采样的那个开关：只写 backdrop: false 时，
-        // 虚化档一开这些行又会重新采样，于是长歌单滚动立刻掉帧。
-        backdrop: false,
-        solidBehind: true,
-        border: Border.fromBorderSide(
-          AppGlass.hairline(context, emphasized: false),
+    final playlistLabel = S
+        .of(context)
+        .builtinPlaylistName(playlist.id, playlist.name);
+    final subtitle = song.singer.trim().isEmpty
+        ? playlistLabel
+        : '${song.singer} · $playlistLabel';
+    return KoyzeSongTile(
+      song: song,
+      subtitle: subtitle,
+      playFeedbackOnTap: false,
+      margin: const EdgeInsets.only(bottom: 8),
+      onTap: () => _openPlaylist(context, playlist, focusSongId: song.id),
+      trailing: FxIconButton(
+        tooltip: S.of(context).play,
+        icon: Icon(
+          Icons.play_arrow_rounded,
+          color: AppColors.accentTextOf(context),
         ),
-        child: ListTile(
-          onTap: () => _openPlaylist(context, playlist, focusSongId: song.id),
-          leading: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: song.artwork != null && song.artwork!.isNotEmpty
-                  ? ArtworkImage(
-                      song.artwork!,
-                      width: 44,
-                      height: 44,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          const ArtworkPlaceholder(extent: 44),
-                    )
-                  : const ArtworkPlaceholder(extent: 44),
-            ),
-          ),
-          title: Text(
-            song.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: AppColors.onScaffold(context),
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          subtitle: Text(
-            '${song.singer} · ${S.of(context).builtinPlaylistName(playlist.id, playlist.name)}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: AppColors.mutedText(context), fontSize: 12),
-          ),
-          trailing: FxIconButton(
-            tooltip: S.of(context).play,
-            icon: Icon(
-              Icons.play_arrow_rounded,
-              color: AppColors.accentTextOf(context),
-            ),
-            onPressed: () async {
-              await _playPlaylist(playerService, playlist, startIndex: index);
-            },
-          ),
-        ),
+        onPressed: () async {
+          await _playPlaylist(playerService, playlist, startIndex: index);
+        },
       ),
     );
   }

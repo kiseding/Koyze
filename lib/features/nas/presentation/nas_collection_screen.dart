@@ -120,7 +120,12 @@ class NasCollectionScreen extends ConsumerWidget {
             ),
           ),
           NasSongSliver(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 32),
+            padding: EdgeInsets.fromLTRB(
+              AppSpace.pageHorizontal,
+              0,
+              AppSpace.pageHorizontal,
+              32 + MediaQuery.paddingOf(context).bottom,
+            ),
             songs: songs,
             onPlay: (index) => _play(ref, songs, index),
           ),

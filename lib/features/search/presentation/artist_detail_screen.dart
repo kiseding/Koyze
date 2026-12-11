@@ -9,9 +9,9 @@ import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/koyze_song_tile.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/root_shell_layout.dart';
-import '../../../core/widgets/song_artwork.dart';
 import '../../../l10n/app_strings.dart';
 import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
@@ -493,7 +493,7 @@ class _AlbumHeader extends StatelessWidget {
   }
 }
 
-class _ArtistSongRow extends ConsumerWidget {
+class _ArtistSongRow extends StatelessWidget {
   const _ArtistSongRow({
     required this.song,
     required this.index,
@@ -507,92 +507,14 @@ class _ArtistSongRow extends ConsumerWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final playing = ref.watch(
-      currentMusicProvider.select(
-        (current) => current?.identityKey == song.identityKey,
-      ),
-    );
-    final accentText = AppColors.accentTextOf(context);
-    final durationLabel = song.duration > Duration.zero
-        ? '${song.duration.inMinutes}:${(song.duration.inSeconds % 60).toString().padLeft(2, '0')}'
-        : null;
-    return InkWell(
+  Widget build(BuildContext context) {
+    return KoyzeSongTile(
+      song: song,
+      index: index,
+      style: KoyzeSongTileStyle.embedded,
+      showDuration: true,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 28,
-              child: playing
-                  ? Icon(Icons.play_arrow_rounded, color: accentText, size: 21)
-                  : Text(
-                      '${index + 1}',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: AppColors.secondaryText(context),
-                        fontSize: 12,
-                        fontFeatures: AppText.tabular,
-                      ),
-                    ),
-            ),
-            const SizedBox(width: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppSong.coverRadius),
-              child: SizedBox(
-                width: AppSong.coverExtent,
-                height: AppSong.coverExtent,
-                child: SongArtwork(
-                  song,
-                  width: AppSong.coverExtent,
-                  height: AppSong.coverExtent,
-                  cacheWidth: 132,
-                  fit: BoxFit.cover,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    song.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.body(
-                      playing ? accentText : AppColors.onScaffold(context),
-                    ).copyWith(fontWeight: playing ? FontWeight.w600 : FontWeight.w500),
-                  ),
-                  if (song.singer.trim().isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      song.singer,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.caption(AppColors.mutedText(context)),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (durationLabel != null) ...[
-              const SizedBox(width: 8),
-              Text(
-                durationLabel,
-                style: TextStyle(
-                  color: AppColors.mutedText(context),
-                  fontSize: 12,
-                  fontFeatures: AppText.tabular,
-                ),
-              ),
-            ],
-            FavoriteButton(song: song, isFavorite: isFavorite),
-          ],
-        ),
-      ),
+      trailing: FavoriteButton(song: song, isFavorite: isFavorite),
     );
   }
 }
