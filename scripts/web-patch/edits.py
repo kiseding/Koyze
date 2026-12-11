@@ -324,27 +324,6 @@ EDITS = [
         ],
     ),
     (
-        'lib/core/widgets/koyze_sheet.dart',
-        '弹窗封面改用 ArtworkImage（Image.network 在 Web 上过不了 CORS/防盗链）',
-        [
-            (
-                "import '../motion/motion_tokens.dart';\n",
-                "import 'artwork_image.dart';\n"
-                "import '../motion/motion_tokens.dart';\n",
-            ),
-            (
-                "                  child: hasCover\n"
-                "                      ? Image.network(\n"
-                "                          artwork!,\n"
-                "                          fit: BoxFit.cover,\n",
-                "                  child: hasCover\n"
-                "                      ? ArtworkImage(\n"
-                "                          artwork!,\n"
-                "                          fit: BoxFit.cover,\n",
-            ),
-        ],
-    ),
-    (
         'lib/features/lyric/presentation/lyric_share_card.dart',
         '分享卡封面改用 ArtworkImage（Image.network 在 Web 上过不了 CORS/防盗链）',
         [
