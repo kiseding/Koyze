@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../motion/motion_tokens.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
+import 'artwork_image.dart';
 import 'sheet_scroll_behavior.dart';
 
 /// 统一的底部弹窗：从底部进入 + 轻微淡入/上浮 + scrim 平滑出现。
@@ -472,10 +473,14 @@ class KoyzeSheetHeader extends StatelessWidget {
                   height: 40,
                   color: AppColors.accentOf(context).withValues(alpha: 0.16),
                   child: hasCover
-                      ? Image.network(
+                      ? ArtworkImage(
                           artwork!,
+                          width: 40,
+                          height: 40,
+                          cacheWidth: 120,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Icon(
+                          deferDuringEntrance: false,
+                          errorBuilder: (_, _, _) => Icon(
                             icon ?? Icons.music_note_rounded,
                             size: 19,
                             color: primary,
@@ -674,21 +679,30 @@ class _KoyzeDragToDismissState extends State<KoyzeDragToDismiss>
     final flick = velocity.abs() > 700;
     if (display > 0 && (flick || display > base * 0.32)) {
       _dismissing = true;
-      unawaited(_animateTo(_travel));
+      unawaited(_animateTo(_travel, velocity: velocity.abs()));
       return;
     }
-    if (display > 0) unawaited(_animateTo(0, pop: false));
+    if (display > 0) {
+      unawaited(_animateTo(0, pop: false, velocity: velocity.abs()));
+    }
   }
 
-  Future<void> _animateTo(double target, {bool pop = true}) async {
+  Future<void> _animateTo(
+    double target, {
+    bool pop = true,
+    double velocity = 0,
+  }) async {
     _from = _display;
     _to = target;
-    // 收尾时长跟着拖拽幅度走：只挪几像素时立刻归位，甩出去时才走满。
+    // 收尾时长跟着拖拽幅度与甩动速度走：快甩时顺势迅速离开，轻拖回弹也更干脆。
     final span = (_to - _from).abs();
     final ratio = _travel <= 0 ? 1.0 : (span / _travel).clamp(0.0, 1.0);
+    final speedFactor = velocity > 700
+        ? (700 / velocity).clamp(0.5, 1.0)
+        : 1.0;
     _settle.duration = motionDuration(
       context,
-      Duration(milliseconds: (110 + ratio * 130).round()),
+      Duration(milliseconds: ((110 + ratio * 130) * speedFactor).round()),
     );
     await _settle.forward(from: 0);
     if (!mounted) return;

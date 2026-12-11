@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/material.dart';
@@ -24,6 +23,7 @@ import '../../player/domain/music_item.dart';
 import '../../player/presentation/player_provider.dart';
 import '../../playlist/presentation/playlist_provider.dart';
 import 'leaderboard_provider.dart';
+import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/glass_config.dart';
@@ -116,53 +116,29 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                   children: [
                     Positioned.fill(
                       child: categoriesAsync.when(
-                        loading: () => Center(
-                          child: SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: AppLoadingIndicator(
-                              strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                AppColors.accentOf(context),
-                              ),
-                            ),
+                        loading: () => Padding(
+                          padding: EdgeInsets.only(
+                            top: FrostedTabHeader.extent(context) + 12,
+                          ),
+                          child: const SingleChildScrollView(
+                            physics: NeverScrollableScrollPhysics(),
+                            child: KoyzeChartSkeleton(),
                           ),
                         ),
-                        error: (error, _) => Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                Icons.error_outline,
-                                color: AppColors.error,
-                                size: 48,
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                '${S.of(context).loadSongsFailed}: $error',
-                                style: TextStyle(
-                                  color: AppColors.secondaryText(context),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              ElevatedButton(
-                                onPressed: () => ref.invalidate(
-                                  leaderboardCategoriesProvider,
-                                ),
-                                child: Text(S.of(context).retry),
-                              ),
-                            ],
-                          ),
+                        error: (error, _) => EmptyWidget(
+                          icon: Icons.error_outline_rounded,
+                          iconColor: AppColors.error,
+                          message: S.of(context).loadSongsFailed,
+                          subtitle: '$error',
+                          actionText: S.of(context).retry,
+                          onAction: () =>
+                              ref.invalidate(leaderboardCategoriesProvider),
                         ),
                         data: (categories) {
                           if (categories.isEmpty) {
-                            return Center(
-                              child: Text(
-                                S.of(context).noChartData,
-                                style: TextStyle(
-                                  color: AppColors.mutedText(context),
-                                ),
-                              ),
+                            return EmptyWidget(
+                              icon: Icons.leaderboard_outlined,
+                              message: S.of(context).noChartData,
                             );
                           }
                           // 等布局状态恢复并补齐新分类。
@@ -373,7 +349,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
           // cacheExtent），四十多个榜不会一进页面就发四十多个请求——旧实现
           // 用 SliverToBoxAdapter + Column 一次性构建全段，正是担心的场景。
           SliverPadding(
-            // 顶部只留 2：胶囊下沿自带 8 的间距，再给 12 会空出一条断层。
             padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
             sliver: SliverList.builder(
               itemCount:
@@ -792,9 +767,11 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
 ///
 /// 别改用 `GlassSurface` 的 `blur: 0` 分支：那条路把透明度强制成 0.94
 /// （低内存模式的兜底），比歌单卡实一档，颜色就差了两个色阶。
+// 与 GlassSurface(solidBehind: true) 统一：以 cardSurface 为纸面基底，
+// 避免默认 0% 不透明度下榜单卡退化成与页面底色融为一体的纯线框。
 Color _leaderboardCardFill(BuildContext context) => Color.alphaBlend(
   AppGlass.fillColor(context, style: AppGlassStyle.chrome),
-  AppColors.scaffold(context),
+  AppColors.cardSurface(context),
 );
 
 /// 榜单卡封面。
@@ -930,12 +907,6 @@ class _HeroChartCard extends ConsumerWidget {
     final topSongs = songs == null
         ? const <MusicItem>[]
         : songs.take(3).toList(growable: false);
-    final songLine = topSongs.isEmpty
-        ? null
-        : [
-            for (var index = 0; index < topSongs.length; index++)
-              '${index + 1} ${topSongs[index].name}',
-          ].join('   ');
     final cardFill = _leaderboardCardFill(context);
     final brand = platformBrandColor(context, platform);
 
@@ -1007,26 +978,31 @@ class _HeroChartCard extends ConsumerWidget {
                               ),
                             ),
                             if (songs != null && songs.isNotEmpty) ...[
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 3),
                               Text(
                                 S.of(context).chartSongCount(songs.length),
                                 style: TextStyle(
                                   fontSize: 11,
                                   height: 1.2,
                                   color: AppColors.mutedText(context),
+                                  fontFeatures: AppText.tabular,
                                 ),
                               ),
                             ],
-                            if (songLine != null) ...[
-                              const SizedBox(height: 5),
+                            if (topSongs.isNotEmpty) ...[
+                              const SizedBox(height: 6),
                               Text(
-                                songLine,
+                                [
+                                  for (var i = 0; i < topSongs.length; i++)
+                                    '${i + 1} ${topSongs[i].name}',
+                                ].join('   '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 11.5,
-                                  height: 1.2,
+                                  fontSize: 12,
+                                  height: 1.3,
                                   color: AppColors.secondaryText(context),
+                                  fontFeatures: AppText.tabular,
                                 ),
                               ),
                             ],
@@ -1663,13 +1639,16 @@ class _TilePlayButton extends ConsumerWidget {
         return music != null && service.nowPlayingLeaderboardId == category.id;
       }),
     );
+    final isPlaying = isNowPlaying
+        ? (ref.watch(isPlayingProvider).valueOrNull ?? false)
+        : false;
     final onColor = AppColors.onScaffold(context);
     final accent = AppColors.accentOf(context);
     final background = isNowPlaying
         ? accent
         : onOverlay
-              ? Colors.black.withValues(alpha: 0.35)
-              : onColor.withValues(alpha: 0.06);
+        ? Colors.black.withValues(alpha: 0.35)
+        : onColor.withValues(alpha: 0.06);
     final iconColor = isNowPlaying || onOverlay ? Colors.white : onColor;
     return CardPlayButton(
       size: diameter,
@@ -1681,8 +1660,9 @@ class _TilePlayButton extends ConsumerWidget {
       onPressed: onPressed,
       icon: isNowPlaying
           ? _NowPlayingSpin(
+              spinning: isPlaying,
               child: Icon(
-                Icons.music_note,
+                Icons.music_note_rounded,
                 color: Colors.white,
                 size: diameter * 0.62,
               ),
@@ -1811,30 +1791,20 @@ class _PlatformTab extends StatelessWidget {
     // 不透明度和虚化是全局信号，改了不会让这一页重建——这里直接听，拖动
     // 设置里的滑杆时胶囊当帧跟着变。
     return ListenableBuilder(
-      listenable: Listenable.merge([
-        GlassEffectConfig.surfaceOpacityListenable,
-        GlassEffectConfig.surfaceBlurListenable,
-      ]),
+      listenable: GlassEffectConfig.surfaceOpacityListenable,
       builder: (context, _) => _buildPill(context),
     );
   }
 
   Widget _buildPill(BuildContext context) {
+    final isDark = AppColors.isDark(context);
     final fill = platformBrandFill(platform);
     final hue = platformBrandHue(platform);
     // 胶囊内容「图标优先」：有图标画图标 + 短名；没图标才上全名撑版面
     // ——宽底胶囊上只放两个字的短名显得空。全名也缺时退回短名。
     final hasIcon = iconUrl.isNotEmpty;
     final text = hasIcon || fullName.isEmpty ? label : fullName;
-    // 玻璃三件套全部来自设置：染色浓度是「界面不透明度」，背后采样按
-    // 「虚化」缩放，和导航栏、迷你播放器同一套。
-    final alpha = GlassEffectConfig.surfaceAlpha;
-    final sigma = GlassEffectConfig.userBlurEnabled
-        ? GlassEffectConfig.scaleSurfaceBlur(
-            AppGlass.blurFor(AppGlassStyle.regular),
-          )
-        : 0.0;
-    final tint = fill.withValues(alpha: alpha);
+    final tint = fill.withValues(alpha: GlassEffectConfig.surfaceAlpha);
     final onTint = _textOnTint(context, tint);
 
     return Pressable(
@@ -1847,10 +1817,15 @@ class _PlatformTab extends StatelessWidget {
         height: dense ? 30 : 34,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
-          // 未选中也保留轻量品牌边缘；底色仍完全透明。
+          // 未选中仅用极淡中性发丝边框，把视觉焦点留给当前选中的品牌胶囊。
           border: selected
               ? null
-              : Border.all(color: hue.withValues(alpha: 0.42), width: 1),
+              : Border.all(
+                  color: AppColors.cardBorder(
+                    context,
+                  ).withValues(alpha: isDark ? 0.55 : 0.75),
+                  width: 0.9,
+                ),
           // 光晕用的是品牌原色而不是压深后的填充色：填充色做投影只是一圈
           // 灰影，原色才看得出「这是哪一家」。原色在这里不承担文字对比。
           boxShadow: selected
@@ -1867,19 +1842,10 @@ class _PlatformTab extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           child: Stack(
             children: [
-              // 未选中不铺任何底色：四颗都带色底会平均分掉视线，只让当前
-              // 那一颗亮起来，"现在在哪一家"才是第一眼看到的。
+              // 胶囊已浮在毛玻璃吸顶栏上，直接用柔和染色 + 细边即可，不再嵌套一层
+              // BackdropFilter 引发三层叠加模糊。
               if (selected) ...[
-                if (sigma > 0)
-                  Positioned.fill(
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
                 Positioned.fill(child: ColoredBox(color: tint)),
-                // 淡到几乎看不见时，靠一圈同色发丝边把形状留住——玻璃面
-                // 在别处也都有这条边。
                 Positioned.fill(
                   child: IgnorePointer(
                     child: DecoratedBox(
@@ -1934,6 +1900,7 @@ class _PlatformTab extends StatelessWidget {
                               fontWeight: FontWeight.w800,
                               height: 1,
                               letterSpacing: 0,
+                              fontFeatures: AppText.tabular,
                               color: selected
                                   ? onTint
                                   : AppColors.mutedText(context),
@@ -2200,11 +2167,12 @@ class _LeaderboardPlaceholder extends StatelessWidget {
   }
 }
 
-/// 正在播放的榜单按钮：音符持续旋转（4s/圈），营造"正在播放"的灵动感。
+/// 正在播放的榜单按钮：音符仅在实际播放时旋转（4s/圈），暂停即停表。
 class _NowPlayingSpin extends StatefulWidget {
-  const _NowPlayingSpin({required this.child});
+  const _NowPlayingSpin({required this.child, this.spinning = true});
 
   final Widget child;
+  final bool spinning;
 
   @override
   State<_NowPlayingSpin> createState() => _NowPlayingSpinState();
@@ -2217,21 +2185,30 @@ class _NowPlayingSpinState extends State<_NowPlayingSpin>
     duration: const Duration(seconds: 4),
   );
 
-  @override
-  void initState() {
-    super.initState();
+  void _sync() {
+    final disabled =
+        !widget.spinning ||
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.maybeOf(context)?.accessibleNavigation == true;
+    if (disabled) {
+      _controller.stop();
+      if (!widget.spinning) return;
+      _controller.value = 0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context) ||
-        MediaQuery.maybeOf(context)?.accessibleNavigation == true) {
-      _controller.stop();
-      _controller.value = 0;
-    } else if (!_controller.isAnimating) {
-      _controller.repeat();
-    }
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _NowPlayingSpin oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.spinning != widget.spinning) _sync();
   }
 
   @override
@@ -2242,7 +2219,9 @@ class _NowPlayingSpinState extends State<_NowPlayingSpin>
 
   @override
   Widget build(BuildContext context) {
-    return RotationTransition(turns: _controller, child: widget.child);
+    return RepaintBoundary(
+      child: RotationTransition(turns: _controller, child: widget.child),
+    );
   }
 }
 
@@ -2270,22 +2249,24 @@ class LeaderboardDetailScreenById extends ConsumerWidget {
         extendBodyBehindAppBar: true,
         appBar: KoyzePageAppBar(title: name),
         body: songsAsync.when(
-          loading: () => Center(
-            child: AppLoadingIndicator(color: AppColors.accentOf(context)),
+          loading: () => SingleChildScrollView(
+            physics: const NeverScrollableScrollPhysics(),
+            padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 16),
+            child: const KoyzeSongListSkeleton(showIndex: true),
           ),
-          error: (e, _) => Center(
-            child: Text(
-              '${S.of(context).loadSongsFailed}: $e',
-              style: TextStyle(color: AppColors.mutedText(context)),
-            ),
+          error: (e, _) => EmptyWidget(
+            icon: Icons.error_outline_rounded,
+            iconColor: AppColors.error,
+            message: S.of(context).loadSongsFailed,
+            subtitle: '$e',
+            actionText: S.of(context).retry,
+            onAction: () => ref.invalidate(leaderboardSongsProvider(id)),
           ),
           data: (songs) {
             if (songs.isEmpty) {
-              return Center(
-                child: Text(
-                  S.of(context).noSongData,
-                  style: TextStyle(color: AppColors.mutedText(context)),
-                ),
+              return EmptyWidget(
+                icon: Icons.music_off_rounded,
+                message: S.of(context).noSongData,
               );
             }
             return AdaptiveSongList.builder(

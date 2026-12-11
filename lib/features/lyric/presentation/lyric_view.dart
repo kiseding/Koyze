@@ -242,7 +242,8 @@ class _LyricViewState extends ConsumerState<LyricView> {
       if (currentLineIndex < 0) return base;
       final distance = (index - currentLineIndex).abs();
       if (distance <= 1) return base;
-      final factor = (1.0 - (distance - 1) * 0.2).clamp(0.2, 1.0);
+      // 远处歌词自然淡出，省去包裹整屏列表的高开销 ShaderMask saveLayer。
+      final factor = (1.0 - (distance - 1) * 0.22).clamp(0.12, 1.0);
       return base.withValues(alpha: base.a * factor);
     }
 
@@ -277,74 +278,75 @@ class _LyricViewState extends ConsumerState<LyricView> {
           amount: blurAmount,
         );
 
+        // 原文与译文合并进单个 RepaintBoundary + 单次 lyricBlurred，
+        // 将每行离屏模糊层减半，并让非当前行免受逐字 KTV 刷新牵连。
         final lineContent = Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            // 必须 stretch：Column 默认 center 会让子项按内容宽度收缩，
-            // TextAlign / WrapAlignment 在没有富余宽度时完全不起作用，
-            // 设置里切换靠左/居中/靠右在真机上就看不到任何变化。
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 整行套一层动画样式，而不是给 Text 单独套：当前行放大时，逐字
-              // 歌词也要跟着同一个插值变大。分开套的话，切到 KTV 的那一帧
-              // 字号会直接跳到终值，看起来就是"闪一下"。
-              lyricBlurred(
-                AnimatedDefaultTextStyle(
-                  duration: MotionDuration.normal,
-                  curve: MotionCurve.easeOut,
-                  style: baseStyle.copyWith(
-                    color: lineColor,
-                    fontFamily: lyricFamily,
-                    fontSize: fontSize,
-                    fontWeight: weight,
-                    height: 1.15,
-                  ),
-                  child: isHighlighted && line.hasWordTiming
-                      ? _PositionedKtvLyricLine(
-                          line: line,
-                          lineIndex: index,
-                          lyrics: lyrics,
-                          activeColor: accent,
-                          dimColor: primary,
-                          textAlign: textAlign,
-                        )
-                      : Text(
-                          line.text,
-                          // 回拖到开唱之前时，未开唱的行立即恢复非高亮色。
-                          style: index > timedLineIndex
-                              ? TextStyle(color: lineColor)
-                              : null,
-                          textAlign: lyricTextAlignOf(textAlign),
-                          maxLines: isCurrent && widget.isFullScreen ? 2 : 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                ),
-                blur,
-              ),
-              if (showTranslation &&
-                  line.translation != null &&
-                  line.translation!.isNotEmpty)
-                lyricBlurred(
+          child: RepaintBoundary(
+            child: lyricBlurred(
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                // 必须 stretch：Column 默认 center 会让子项按内容宽度收缩，
+                // TextAlign / WrapAlignment 在没有富余宽度时完全不起作用，
+                // 设置里切换靠左/居中/靠右在真机上就看不到任何变化。
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 整行套一层动画样式，而不是给 Text 单独套：当前行放大时，逐字
+                  // 歌词也要跟着同一个插值变大。分开套的话，切到 KTV 的那一帧
+                  // 字号会直接跳到终值，看起来就是"闪一下"。
                   AnimatedDefaultTextStyle(
                     duration: MotionDuration.normal,
                     curve: MotionCurve.easeOut,
                     style: baseStyle.copyWith(
-                      color: transColor,
+                      color: lineColor,
                       fontFamily: lyricFamily,
-                      fontSize: (isCurrent ? 13.0 : 11.0) * scale,
+                      fontSize: fontSize,
+                      fontWeight: weight,
                       height: 1.15,
                     ),
-                    child: Text(
-                      line.translation!,
-                      textAlign: lyricTextAlignOf(textAlign),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: isHighlighted && line.hasWordTiming
+                        ? _PositionedKtvLyricLine(
+                            line: line,
+                            lineIndex: index,
+                            lyrics: lyrics,
+                            activeColor: accent,
+                            dimColor: primary,
+                            textAlign: textAlign,
+                          )
+                        : Text(
+                            line.text,
+                            // 回拖到开唱之前时，未开唱的行立即恢复非高亮色。
+                            style: index > timedLineIndex
+                                ? TextStyle(color: lineColor)
+                                : null,
+                            textAlign: lyricTextAlignOf(textAlign),
+                            maxLines: isCurrent && widget.isFullScreen ? 2 : 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                   ),
-                  blur,
-                ),
-            ],
+                  if (showTranslation &&
+                      line.translation != null &&
+                      line.translation!.isNotEmpty)
+                    AnimatedDefaultTextStyle(
+                      duration: MotionDuration.normal,
+                      curve: MotionCurve.easeOut,
+                      style: baseStyle.copyWith(
+                        color: transColor,
+                        fontFamily: lyricFamily,
+                        fontSize: (isCurrent ? 13.0 : 11.0) * scale,
+                        height: 1.15,
+                      ),
+                      child: Text(
+                        line.translation!,
+                        textAlign: lyricTextAlignOf(textAlign),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+              ),
+              blur,
+            ),
           ),
         );
 
@@ -408,6 +410,9 @@ class _LyricViewState extends ConsumerState<LyricView> {
                             start: interlude.start,
                             end: interlude.end,
                             position: () => ref.read(lyricPositionProvider),
+                            playing:
+                                ref.watch(isPlayingProvider).valueOrNull ??
+                                false,
                             color: accent.withValues(alpha: 0.85),
                             dotSize: widget.isFullScreen ? 4.5 : 3.5,
                           ),
@@ -429,24 +434,9 @@ class _LyricViewState extends ConsumerState<LyricView> {
       // State，playKey 那条路径永远走不到。首屏有页面转场，不再叠一次动画；
       // 之后每次重新挂载都意味着换了歌，交给动画。
       playOnMount: playEntranceOnMount,
-      // 全屏歌词上下边界加柔和渐隐遮罩，避免滚动时穿透顶部页码点与底部控制栏。
-      child: widget.isFullScreen
-          ? ShaderMask(
-              shaderCallback: (rect) => const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: [0.0, 0.09, 0.90, 1.0],
-                colors: [
-                  Colors.transparent,
-                  Colors.white,
-                  Colors.white,
-                  Colors.transparent,
-                ],
-              ).createShader(rect),
-              blendMode: BlendMode.dstIn,
-              child: lyricStack,
-            )
-          : lyricStack,
+      // 使用零 saveLayer 的 ClipRect 裁剪边界，配合按行距渐隐，避免整屏
+      // ShaderMask(BlendMode.dstIn) 在 KTV 逐字刷新时每帧离屏全屏合成。
+      child: widget.isFullScreen ? ClipRect(child: lyricStack) : lyricStack,
     );
 
     return Semantics(
@@ -569,7 +559,7 @@ class _LyricViewState extends ConsumerState<LyricView> {
   }
 }
 
-class _PositionedKtvLyricLine extends ConsumerWidget {
+class _PositionedKtvLyricLine extends ConsumerStatefulWidget {
   final LyricLine line;
   final int lineIndex;
   final Lyrics lyrics;
@@ -587,21 +577,57 @@ class _PositionedKtvLyricLine extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // 读的是歌词时间轴（已叠加用户校准偏移），不是原始播放进度。
-    final position = ref.watch(lyricPositionProvider);
+  ConsumerState<_PositionedKtvLyricLine> createState() =>
+      _PositionedKtvLyricLineState();
+}
+
+class _PositionedKtvLyricLineState
+    extends ConsumerState<_PositionedKtvLyricLine> {
+  late Duration _anchorPosition;
+  late DateTime _anchorTime;
+
+  @override
+  void initState() {
+    super.initState();
+    _anchorPosition = ref.read(lyricPositionProvider);
+    _anchorTime = DateTime.now();
+    // 仅在 seek / 跳转 / 暂停恢复等偏差 > 250ms 时才同步位置，不再每次进度流
+    // 更新都整行重建（逐字动画本身由 _KtvLyricLine 本地 Ticker 推进）。
+    ref.listenManual<Duration>(lyricPositionProvider, (prev, next) {
+      final playing = ref.read(isPlayingProvider).valueOrNull ?? false;
+      final estimated = playing
+          ? _anchorPosition + DateTime.now().difference(_anchorTime)
+          : _anchorPosition;
+      if (!playing || (next - estimated).abs() > const Duration(milliseconds: 250)) {
+        _anchorPosition = next;
+        _anchorTime = DateTime.now();
+        if (mounted) setState(() {});
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _PositionedKtvLyricLine oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.line != widget.line || oldWidget.lyrics != widget.lyrics) {
+      _anchorPosition = ref.read(lyricPositionProvider);
+      _anchorTime = DateTime.now();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final playing = ref.watch(isPlayingProvider).valueOrNull ?? false;
-    // 10Hz 逐字进度只重绘当前行，避免整列表反复离屏合成。
     return RepaintBoundary(
       child: _KtvLyricLine(
-        line: line,
-        lineIndex: lineIndex,
-        lyrics: lyrics,
-        position: position,
-        activeColor: activeColor,
-        dimColor: dimColor,
+        line: widget.line,
+        lineIndex: widget.lineIndex,
+        lyrics: widget.lyrics,
+        position: _anchorPosition,
+        activeColor: widget.activeColor,
+        dimColor: widget.dimColor,
         playing: playing,
-        textAlign: textAlign,
+        textAlign: widget.textAlign,
       ),
     );
   }
@@ -705,11 +731,19 @@ class _KtvLyricLineState extends State<_KtvLyricLine>
     super.dispose();
   }
 
+  static const Duration _ktvFrameInterval = Duration(milliseconds: 32);
+  Duration _pendingDelta = Duration.zero;
+
   void _onTick(Duration elapsed) {
     final delta = elapsed - _lastElapsed;
     _lastElapsed = elapsed;
     if (!mounted) return;
-    setState(() => _local += delta);
+    _pendingDelta += delta;
+    // 限频到 ~30fps：逐字高亮人眼依旧丝滑，120Hz 高刷屏上省去 75% 重建与重绘。
+    if (_pendingDelta < _ktvFrameInterval) return;
+    final step = _pendingDelta;
+    _pendingDelta = Duration.zero;
+    setState(() => _local += step);
   }
 
   void _ensureTicking(bool shouldTick) {
@@ -717,10 +751,12 @@ class _KtvLyricLineState extends State<_KtvLyricLine>
       if (_ticking) return;
       _ticking = true;
       _lastElapsed = Duration.zero;
+      _pendingDelta = Duration.zero;
       _ticker ??= createTicker(_onTick);
       _ticker!.start();
     } else if (_ticking) {
       _ticking = false;
+      _pendingDelta = Duration.zero;
       _ticker?.stop();
     }
   }

@@ -546,9 +546,9 @@ class _QuickEntryCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // 快捷卡只用一个强调色：origo-x 的界面里没有第二套色相，每张卡各配一个
-    // 自定义颜色会把 M3 的单色板拆成一排彩虹色块。
-    final color = AppColors.accentOf(context);
+    // 启用各入口自带的语义柔和色徽章（与歌单页预设卡片色彩语言一致），
+    // 让 2×4 快捷网格一眼可辨，不再整排同色难以定位。
+    final color = entry.color;
     final isPageEntry = entry.action == null && entry.route.isNotEmpty;
     return Pressable(
       borderRadius: BorderRadius.circular(18),
@@ -790,12 +790,29 @@ class _SleepCountdown extends StatefulWidget {
 class _SleepCountdownState extends State<_SleepCountdown> {
   Timer? _ticker;
 
+  void _syncTimer() {
+    if (widget.state is SleepTimerRunning) {
+      _ticker ??= Timer.periodic(const Duration(seconds: 30), (_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      _ticker?.cancel();
+      _ticker = null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() {});
-    });
+    _syncTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SleepCountdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.runtimeType != widget.state.runtimeType) {
+      _syncTimer();
+    }
   }
 
   @override

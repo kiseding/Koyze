@@ -486,6 +486,8 @@ class PositionNotifier extends BuildlessNotifier<Duration>
   int? _activeOccurrenceId;
   bool _frozen = false;
   bool _trackingStarted = false;
+  bool _backgrounded = false;
+  bool _isPlaying = false;
   int _playerBindingGeneration = 0;
 
   @override
@@ -530,16 +532,31 @@ class PositionNotifier extends BuildlessNotifier<Duration>
     _syncPolling(handler.playbackState.value.playing);
   }
 
-  /// 按播放状态开关兜底轮询。暂停/停止就停表，恢复播放再续上。
+  /// 按播放状态和前后台切换兜底轮询频率：前台 250ms（4Hz），后台 1s（1Hz），
+  /// 暂停/停止时完全停表。
   void _syncPolling(bool playing) {
-    if (playing) {
-      _timer ??= Timer.periodic(
-        const Duration(milliseconds: 100),
-        _pollPosition,
-      );
-    } else {
-      _timer?.cancel();
-      _timer = null;
+    _isPlaying = playing;
+    _timer?.cancel();
+    _timer = null;
+    if (!playing) return;
+    final interval = _backgrounded
+        ? const Duration(seconds: 1)
+        : const Duration(milliseconds: 250);
+    _timer = Timer.periodic(interval, _pollPosition);
+  }
+
+  /// 应用进入后台时将位置更新压低至 1Hz（兼顾后台悬浮窗/锁屏歌词），回到前台立刻恢复。
+  void setAppBackgrounded(bool backgrounded) {
+    if (_backgrounded == backgrounded) return;
+    _backgrounded = backgrounded;
+    if (_isPlaying) {
+      _syncPolling(true);
+    }
+    if (!backgrounded && mounted && !_frozen) {
+      final p = _player?.position;
+      if (p != null && _acceptEnginePosition(p)) {
+        update(p);
+      }
     }
   }
 
@@ -549,7 +566,8 @@ class PositionNotifier extends BuildlessNotifier<Duration>
     if (player == null) return;
     final p = player.position;
     if (!_acceptEnginePosition(p)) return;
-    if ((p - value).inMilliseconds.abs() >= 30) update(p);
+    final minDeltaMs = _backgrounded ? 900 : 180;
+    if ((p - value).inMilliseconds.abs() >= minDeltaMs) update(p);
   }
 
   /// 换歌：立刻把进度发布成 0，并挡住引擎残留的旧位置。
@@ -613,7 +631,12 @@ class PositionNotifier extends BuildlessNotifier<Duration>
       // before the new source was installed.
       final position = player.position;
       if (!_acceptEnginePosition(position)) return;
-      if ((position - value).inMilliseconds.abs() >= 16) update(position);
+      // 前台按 ~5.5Hz（180ms）发布，后台压低至 1Hz（900ms）；逐字 KTV 由
+      // 本地 Ticker 插值推进，无需 30Hz 驱动全树 Riverpod 监听者。
+      final minDeltaMs = _backgrounded ? 900 : 180;
+      if ((position - value).inMilliseconds.abs() >= minDeltaMs) {
+        update(position);
+      }
     });
     _discSub = player.positionDiscontinuityStream.listen((_) {
       if (!mounted ||

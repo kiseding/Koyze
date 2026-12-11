@@ -12,6 +12,9 @@ class SettingsEntry {
   const SettingsEntry({
     required this.title,
     this.subtitle = '',
+    this.subtitleBuilder,
+    this.icon,
+    this.iconTone,
     this.keywords = const [],
     this.onTap,
     this.trailing,
@@ -22,6 +25,15 @@ class SettingsEntry {
 
   final String title;
   final String subtitle;
+
+  /// Optional live subtitle widget (e.g. a leaf Consumer for a 1Hz countdown)
+  /// so high-frequency state updates stay isolated to one row.
+  final WidgetBuilder? subtitleBuilder;
+
+  /// Optional leading icon rendered inside a soft tinted badge.
+  final IconData? icon;
+  final Color? iconTone;
+
   final List<String> keywords;
 
   /// Opens a sub-page or a picker. Null on rows that only carry a switch.

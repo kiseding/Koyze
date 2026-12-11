@@ -575,6 +575,7 @@ class _SubsonicSettingsScreenState
                 child: IgnorePointer(
                   child: GlassSurface(
                     style: AppGlassStyle.regular,
+                    solidBehind: true,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.fromBorderSide(
                       AppGlass.hairline(context, emphasized: false),
@@ -818,6 +819,7 @@ class _SubsonicSettingsScreenState
                         const SizedBox(height: 8),
                         GlassSurface(
                           style: AppGlassStyle.regular,
+                          solidBehind: true,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.fromBorderSide(
                             AppGlass.hairline(context, emphasized: false),

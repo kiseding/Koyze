@@ -62,6 +62,7 @@ Stream<T> throttleStream<T>(Stream<T> source, Duration window) {
   final buffer = <T>[];
   StreamSubscription<T>? subscription;
   Timer? timer;
+  var sourceDone = false;
 
   void flush() {
     timer = null;
@@ -69,6 +70,10 @@ Stream<T> throttleStream<T>(Stream<T> source, Duration window) {
     final value = buffer.removeLast();
     buffer.clear();
     controller.add(value);
+    // 补发尾值后同样开启新冷却窗口，避免高频源把 200ms 窗口打穿成 ~8.6Hz。
+    if (!sourceDone && !controller.isClosed) {
+      timer = Timer(window, flush);
+    }
   }
 
   controller = StreamController<T>(
@@ -86,6 +91,7 @@ Stream<T> throttleStream<T>(Stream<T> source, Duration window) {
         },
         onError: controller.addError,
         onDone: () {
+          sourceDone = true;
           timer?.cancel();
           timer = null;
           flush();

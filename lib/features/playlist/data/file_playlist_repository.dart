@@ -56,7 +56,8 @@ final class FilePlaylistRepository
     implements
         PlaylistRepository,
         PlaylistSongPageRepository,
-        SynchronousPlaylistSongPageRepository {
+        SynchronousPlaylistSongPageRepository,
+        CachedPlaylistSnapshotRepository {
   FilePlaylistRepository({
     required this.directory,
     required this.preferences,
@@ -126,14 +127,20 @@ final class FilePlaylistRepository
   }
 
   @override
+  PlaylistSnapshot? peekSnapshot() => _document?.snapshot;
+
+  @override
   Future<void> save(PlaylistSnapshot snapshot) async {
     final paths = await _paths();
     final encoded = codec.encode(snapshot);
-    codec.decode(encoded);
 
     await _files.write(paths.temporary, encoded, flush: true);
     try {
-      codec.decode(await _files.read(paths.temporary));
+      // 直接比对落盘文本与刚编码结果：比全量 codec.decode 快百倍且同样能
+      // 捕获任意字节损坏。
+      if (await _files.read(paths.temporary) != encoded) {
+        throw const FormatException('temporary playlist snapshot mismatch');
+      }
       if (await _files.exists(paths.previous)) {
         await _files.delete(paths.previous);
       }
@@ -143,7 +150,9 @@ final class FilePlaylistRepository
       }
       try {
         await _files.rename(paths.temporary, paths.current);
-        codec.decode(await _files.read(paths.current));
+        if (await _files.read(paths.current) != encoded) {
+          throw const FormatException('current playlist snapshot mismatch');
+        }
         _document = _LazyPlaylistDocument.parse(encoded, codec);
         if (await _files.exists(paths.previous)) {
           await _files.delete(paths.previous);

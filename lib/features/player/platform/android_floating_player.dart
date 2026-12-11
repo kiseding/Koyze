@@ -99,6 +99,7 @@ class _AndroidFloatingPlayerHostState
   bool _visible = false;
   bool _syncing = false;
   bool _syncQueued = false;
+  bool? _cachedOverlayAllowed;
   DateTime? _lastProgressPush;
   int? _lastPositionMs;
 
@@ -108,7 +109,10 @@ class _AndroidFloatingPlayerHostState
     WidgetsBinding.instance.addObserver(this);
     if (!androidFloatingPlayerSupported) return;
     _player.bind(_onAction);
-    ref.listenManual(androidFloatingPlayerProvider, (_, _) => _sync());
+    ref.listenManual(androidFloatingPlayerProvider, (_, _) {
+      _cachedOverlayAllowed = null;
+      _sync(immediate: true);
+    });
     ref.listenManual(currentMusicProvider, (_, _) => _sync(immediate: true));
     ref.listenManual(currentLyricProvider, (_, _) => _sync(immediate: true));
     ref.listenManual(
@@ -117,7 +121,10 @@ class _AndroidFloatingPlayerHostState
     );
     ref.listenManual(playerPositionProvider, (_, _) => _sync());
     ref.listenManual(durationProvider, (_, _) => _sync());
-    ref.listenManual(playbackStateProvider, (_, _) => _sync(immediate: true));
+    ref.listenManual(
+      playbackStateProvider.select((s) => s.value?.playing),
+      (_, _) => _sync(immediate: true),
+    );
     ref.listenManual(themeModeProvider, (_, _) => _sync(immediate: true));
   }
 
@@ -140,9 +147,11 @@ class _AndroidFloatingPlayerHostState
     if (state == AppLifecycleState.resumed) {
       _backgrounded = false;
       _dismissed = false;
+      _cachedOverlayAllowed = null;
       unawaited(_completePermissionRequest());
     } else if (backgrounded) {
       _backgrounded = true;
+      _cachedOverlayAllowed = null;
     }
     _sync(immediate: true);
   }
@@ -173,12 +182,20 @@ class _AndroidFloatingPlayerHostState
 
   void _sync({bool immediate = false}) {
     if (!androidFloatingPlayerSupported || !mounted) return;
+    // 前台且悬浮窗未展示、或用户关闭功能且未展示时直接早退，避免进度流
+    // 在前台每秒触发几十次无谓的异步 _push 与 canDrawOverlays Binder IPC。
+    if (!_visible &&
+        (!_backgrounded ||
+            _dismissed ||
+            !ref.read(androidFloatingPlayerProvider))) {
+      return;
+    }
     final positionMs = ref.read(playerPositionProvider).inMilliseconds;
     final now = DateTime.now();
     final progressDue =
         _lastProgressPush == null ||
         now.difference(_lastProgressPush!) >=
-            const Duration(milliseconds: 250) ||
+            const Duration(milliseconds: 500) ||
         _lastPositionMs == null ||
         (positionMs - _lastPositionMs!).abs() >= 1000;
     if (!immediate && !progressDue) return;
@@ -202,7 +219,12 @@ class _AndroidFloatingPlayerHostState
   Future<void> _push() async {
     final enabled = ref.read(androidFloatingPlayerProvider);
     final music = ref.read(currentMusicProvider);
-    final allowed = enabled ? await _player.canDrawOverlays() : false;
+    final bool allowed;
+    if (!enabled || !_backgrounded) {
+      allowed = false;
+    } else {
+      allowed = _cachedOverlayAllowed ??= await _player.canDrawOverlays();
+    }
     final show = shouldShowAndroidFloatingPlayer(
       enabled: enabled,
       permissionGranted: allowed,

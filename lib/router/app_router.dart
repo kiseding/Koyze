@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 
 import 'package:go_router/go_router.dart';
+import 'app_routes.dart';
 import '../core/logging/app_log.dart';
 import '../core/card_expand.dart';
 import '../core/player_route_progress.dart';
 import '../core/motion/motion_tokens.dart';
+import '../core/theme/app_colors.dart';
+import '../l10n/app_strings.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/home/presentation/main_scaffold.dart';
 import '../features/player/presentation/player_screen.dart';
@@ -52,8 +55,10 @@ final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 final GlobalKey<SwipeBranchContainerState> _swipeBranchKey =
     GlobalKey<SwipeBranchContainerState>();
 
-bool _playerRoutePushInFlight = false;
-Timer? _playerRoutePushTimeout;
+int _lastPlayerPushMs = 0;
+String? _lastSafePushLocation;
+int _lastSafePushMs = 0;
+const int _kPushDebounceMs = 280;
 
 /// 左缘右滑收拢成型后锁定播放器路由反向动画：pop 后进度保持、
 /// 迷你栏无缝接管，避免先弹回全屏再播放关闭动效。
@@ -65,10 +70,39 @@ bool _isCurrentRoute(String path) => routerMatchIs(path);
 
 /// `push` puts the player on the root navigator as an imperative match.
 /// [GoRouterState.uri] ignores those matches, so the shell path stays `/`.
-bool routerHasFullscreenPlayer() => routerMatchIs('/player');
+bool routerHasFullscreenPlayer() => routerMatchIs(AppRoutes.player);
+
+/// 返回当前栈顶真正可见的 URI（穿透 [ImperativeRouteMatch]），
+/// 避免 `currentConfiguration.uri` 在 `push` 二级页后仍停留在底层壳层路径。
+Uri currentRouterUri() => _topMostUri(appRouter.routerDelegate.currentConfiguration);
+
+Uri _topMostUri(RouteMatchList list) {
+  for (var i = list.matches.length - 1; i >= 0; i--) {
+    final match = list.matches[i];
+    if (match is ImperativeRouteMatch) {
+      return _topMostUri(match.matches);
+    }
+  }
+  return list.uri;
+}
+
+/// 当前根导航器上是否存在通过 `push` 叠在主壳之上的二级页或全屏页。
+bool routerHasImperativeOverlay() =>
+    _hasImperative(appRouter.routerDelegate.currentConfiguration.matches);
+
+bool _hasImperative(List<RouteMatchBase> matches) {
+  for (final match in matches) {
+    if (match is ImperativeRouteMatch) return true;
+    if (match is ShellRouteMatch && _hasImperative(match.matches)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 bool routerMatchIs(String path) {
   final configuration = appRouter.routerDelegate.currentConfiguration;
+  if (_topMostUri(configuration).path == path) return true;
   if (configuration.uri.path == path) return true;
   return _matchesLocation(configuration.matches, path);
 }
@@ -76,7 +110,9 @@ bool routerMatchIs(String path) {
 bool _matchesLocation(List<RouteMatchBase> matches, String path) {
   for (final match in matches) {
     final location = match.matchedLocation;
-    if (location == path || location.startsWith('$path/')) return true;
+    if (location == path || (path != '/' && location.startsWith('$path/'))) {
+      return true;
+    }
     if (match is ImperativeRouteMatch &&
         _matchesLocation(match.matches.matches, path)) {
       return true;
@@ -88,14 +124,33 @@ bool _matchesLocation(List<RouteMatchBase> matches, String path) {
   return false;
 }
 
-const _rootBranchLocations = ['/', '/leaderboard', '/playlist', '/settings'];
+const _rootBranchLocations = AppRoutes.rootBranchLocations;
+
+/// 防抖且去重的路由 push：阻止连点同一入口在同帧或 280ms 内叠加多份相同页面。
+Future<T?> safePush<T extends Object?>(
+  BuildContext context,
+  String location, {
+  Object? extra,
+}) {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  if (location == _lastSafePushLocation && now - _lastSafePushMs < _kPushDebounceMs) {
+    return Future<T?>.value(null);
+  }
+  if (currentRouterUri().toString() == location) {
+    return Future<T?>.value(null);
+  }
+  _lastSafePushLocation = location;
+  _lastSafePushMs = now;
+  return context.push<T>(location, extra: extra);
+}
 
 /// Switch tabs from the side rail. A page covering the right pane is closed
 /// first, so the rail never has to draw that page itself.
 void selectRootBranch(int index) {
+  if (index < 0 || index >= _rootBranchLocations.length) return;
   final location = _rootBranchLocations[index];
-  final path = appRouter.routerDelegate.currentConfiguration.uri.path;
-  if (!_rootBranchLocations.contains(path)) {
+  final topPath = currentRouterUri().path;
+  if (routerHasImperativeOverlay() || !_rootBranchLocations.contains(topPath)) {
     appRouter.go(location);
     return;
   }
@@ -112,48 +167,53 @@ Future<void> pushPlayerRoute(
   required bool hasSong,
   bool openLyrics = false,
 }) async {
-  if (!hasSong || _isCurrentRoute('/player') || _playerRoutePushInFlight) {
-    return;
-  }
-  _playerRoutePushInFlight = true;
-  _playerRoutePushTimeout?.cancel();
-  _playerRoutePushTimeout = Timer(const Duration(seconds: 2), () {
-    _playerRoutePushInFlight = false;
-  });
-  try {
-    await context.push(openLyrics ? '/player?lyrics=1' : '/player');
-  } finally {
-    _playerRoutePushTimeout?.cancel();
-    _playerRoutePushTimeout = null;
-    _playerRoutePushInFlight = false;
-  }
+  if (!hasSong || _isCurrentRoute(AppRoutes.player)) return;
+  final now = DateTime.now().millisecondsSinceEpoch;
+  if (now - _lastPlayerPushMs < _kPushDebounceMs) return;
+  _lastPlayerPushMs = now;
+  await context.push(AppRoutes.playerUri(openLyrics: openLyrics));
 }
 
 /// 处理小组件 / 深链打开播放器的请求。
-/// 支持 `koyze://nowplaying` 等意图，统一路由到全屏播放器。
+/// 支持 `koyze://nowplaying`、`koyze://search` 等意图。
 void routeWidgetLaunch(Uri? uri) {
   if (uri == null) return;
   final host = uri.host.toLowerCase();
-  if (host == 'nowplaying' &&
-      !_isCurrentRoute('/player') &&
-      !_playerRoutePushInFlight) {
-    _playerRoutePushInFlight = true;
-    _playerRoutePushTimeout?.cancel();
-    _playerRoutePushTimeout = Timer(const Duration(seconds: 2), () {
-      _playerRoutePushInFlight = false;
-    });
-    appRouter.push('/player').whenComplete(() {
-      _playerRoutePushTimeout?.cancel();
-      _playerRoutePushTimeout = null;
-      _playerRoutePushInFlight = false;
-    });
+  if (host == 'nowplaying') {
+    if (_isCurrentRoute(AppRoutes.player)) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastPlayerPushMs < _kPushDebounceMs) return;
+    _lastPlayerPushMs = now;
+    unawaited(appRouter.push(AppRoutes.player));
+    return;
   }
+  final mapped = _mapDeepLinkHost(host);
+  if (mapped != null) appRouter.go(mapped);
 }
+
+String? _mapDeepLinkHost(String host) => switch (host) {
+  'home' => AppRoutes.home,
+  'leaderboard' => AppRoutes.leaderboard,
+  'playlist' => AppRoutes.playlist,
+  'settings' => AppRoutes.settings,
+  'search' => AppRoutes.search,
+  _ => null,
+};
 
 final appRouter = GoRouter(
   navigatorKey: rootNavigatorKey,
-  initialLocation: '/',
+  initialLocation: AppRoutes.home,
   observers: [appLogNavigationObserver],
+  redirect: (context, state) {
+    final uri = state.uri;
+    if (uri.scheme.toLowerCase() == 'koyze') {
+      final host = uri.host.toLowerCase();
+      if (host == 'nowplaying') return AppRoutes.player;
+      return _mapDeepLinkHost(host) ?? AppRoutes.home;
+    }
+    return null;
+  },
+  errorBuilder: (context, state) => _RouteNotFoundScreen(uri: state.uri),
   routes: [
     StatefulShellRoute(
       builder: (context, state, navigationShell) {
@@ -428,11 +488,12 @@ final appRouter = GoRouter(
       pageBuilder: (context, state) => expandablePage(
         state.pageKey,
         SubsonicSettingsScreen(
-          initialKind: state.extra is SelfHostedKind
-              ? state.extra as SelfHostedKind
-              : null,
+          initialKind:
+              SelfHostedKind.tryParse(state.uri.queryParameters['kind']) ??
+              (state.extra is SelfHostedKind
+                  ? state.extra as SelfHostedKind
+                  : null),
         ),
-        fullWidthSwipe: true,
       ),
     ),
     GoRoute(
@@ -467,7 +528,7 @@ final appRouter = GoRouter(
       pageBuilder: (context, state) => expandablePage(
         state.pageKey,
         SubsonicPlaylistDetailScreen(
-          playlistId: Uri.decodeComponent(state.pathParameters['id'] ?? ''),
+          playlistId: state.pathParameters['id'] ?? '',
           playlistName: state.extra is String ? state.extra as String : null,
         ),
       ),
@@ -480,7 +541,6 @@ final appRouter = GoRouter(
           pageBuilder: (context, state) => expandablePage(
             state.pageKey,
             NasSettingsScreen(kind: kind),
-            fullWidthSwipe: true,
           ),
         ),
         GoRoute(
@@ -496,7 +556,7 @@ final appRouter = GoRouter(
             state.pageKey,
             NasPlaylistDetailScreen(
               kind: kind,
-              playlistId: Uri.decodeComponent(state.pathParameters['id'] ?? ''),
+              playlistId: state.pathParameters['id'] ?? '',
               playlistName: state.extra is String
                   ? state.extra as String
                   : null,
@@ -571,6 +631,66 @@ final appRouter = GoRouter(
   ],
 );
 
+class _RouteNotFoundScreen extends StatelessWidget {
+  const _RouteNotFoundScreen({required this.uri});
+
+  final Uri uri;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final accent = AppColors.accentOf(context);
+    return Scaffold(
+      backgroundColor: AppColors.scaffold(context),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: accent.withValues(alpha: 0.12),
+                ),
+                child: Icon(
+                  Icons.explore_off_rounded,
+                  size: 30,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                uri.path.isEmpty ? '/' : uri.path,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppColors.mutedText(context),
+                ),
+              ),
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: () => context.go(AppRoutes.home),
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: AppColors.onAccentOf(context),
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
+                  ),
+                ),
+                child: Text(s.home),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 全屏播放器专用透明路由。Flutter 的默认 route snapshotting 在透明路由 +
 /// 深/浅色主题快速切换首尾帧时可能短暂合成一层浅色快照，表现成全屏半透明白闪。
 /// 播放器本身已有基于 [playerRouteProgress] 的元素 morph，所以这里强制实时绘制。
@@ -589,6 +709,9 @@ class _PlayerTransitionRoute extends PageRoute<void> {
     : super(settings: page);
 
   _PlayerTransitionPage get _page => settings as _PlayerTransitionPage;
+
+  Animation<double>? _cachedParent;
+  CurvedAnimation? _cachedCurved;
 
   @override
   bool get opaque => false;
@@ -613,11 +736,11 @@ class _PlayerTransitionRoute extends PageRoute<void> {
 
   @override
   Duration get transitionDuration =>
-      effectsDuration(const Duration(milliseconds: 220));
+      effectsDuration(const Duration(milliseconds: 360));
 
   @override
   Duration get reverseTransitionDuration =>
-      effectsDuration(MotionDuration.playerReverse);
+      effectsDuration(const Duration(milliseconds: 280));
 
   /// 拖拽/左缘手势已把界面收拢到位后再 pop：反向动画清零，路由与屏障
   /// 立即移除，迷你栏无需等一段不可见的过渡时间才能点击。
@@ -627,6 +750,27 @@ class _PlayerTransitionRoute extends PageRoute<void> {
       controller?.reverseDuration = Duration.zero;
     }
     return super.didPop(result);
+  }
+
+  @override
+  void dispose() {
+    _cachedCurved?.dispose();
+    _cachedCurved = null;
+    _cachedParent = null;
+    super.dispose();
+  }
+
+  CurvedAnimation _curvedFor(Animation<double> parent) {
+    if (identical(_cachedParent, parent) && _cachedCurved != null) {
+      return _cachedCurved!;
+    }
+    _cachedCurved?.dispose();
+    _cachedParent = parent;
+    return _cachedCurved = CurvedAnimation(
+      parent: parent,
+      curve: MotionCurve.iosSpring,
+      reverseCurve: Curves.easeOutCubic,
+    );
   }
 
   @override
@@ -649,11 +793,9 @@ class _PlayerTransitionRoute extends PageRoute<void> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
+    return PlayerRouteProgressBridge(
+      animation: _curvedFor(animation),
+      child: child,
     );
-    return PlayerRouteProgressBridge(animation: curved, child: child);
   }
 }

@@ -20,25 +20,38 @@ class ListEntrance extends StatelessWidget {
   final int index;
   final int maxDelaySteps;
 
-  static const Duration _base = Duration(milliseconds: 220);
-  static const double _staggerMs = 32;
+  static const Duration _base = MotionDuration.normal;
+  static const double _staggerMs = 28;
 
   @override
   Widget build(BuildContext context) {
-    final delay = min(index, maxDelaySteps) * _staggerMs;
-    final total = _base.inMilliseconds + delay;
-    final start = delay / total;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: motionDuration(context, Duration(milliseconds: total.round())),
-      curve: Interval(start, 1, curve: MotionCurve.easeOutQuart),
-      builder: (context, t, child) => Opacity(
-        opacity: t.clamp(0.0, 1.0),
-        child: Transform.translate(
-          offset: Offset(0, 10 * (1 - t)),
-          child: child,
-        ),
+    final duration = motionDuration(
+      context,
+      Duration(
+        milliseconds:
+            (_base.inMilliseconds + min(index, maxDelaySteps) * _staggerMs)
+                .round(),
       ),
+    );
+    final reduced = duration == Duration.zero;
+    final delay = reduced ? 0.0 : min(index, maxDelaySteps) * _staggerMs;
+    final start = reduced ? 0.0 : delay / duration.inMilliseconds;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: reduced ? 1.0 : 0.0, end: 1.0),
+      duration: duration,
+      curve: reduced
+          ? Curves.linear
+          : Interval(start, 1, curve: MotionCurve.easeOutQuart),
+      builder: (context, t, child) {
+        if (t >= 0.999) return child!;
+        return FadeTransition(
+          opacity: AlwaysStoppedAnimation<double>(t.clamp(0.0, 1.0)),
+          child: Transform.translate(
+            offset: Offset(0, MotionDistance.standard * (1 - t)),
+            child: child,
+          ),
+        );
+      },
       child: child,
     );
   }

@@ -24,8 +24,9 @@ class PlayerProgressGeometry {
   /// 已播放部分的宽度，从轨道左端算起。
   final double fillWidth;
 
-  static const double trackHeight = 16;
-  static const double thumbSize = 20;
+  static const double trackHeight = 6;
+  static const double seekingTrackHeight = 9;
+  static const double thumbSize = 14;
   static const double thumbRadius = thumbSize / 2;
 
   factory PlayerProgressGeometry.resolve({
@@ -94,45 +95,47 @@ class PlayerProgressBar extends StatelessWidget {
           ratio: ratio,
         );
         final thumbColor = thumbColorOf(accentColor);
-        const trackRadius = PlayerProgressGeometry.trackHeight / 2;
+        final activeHeight = seeking
+            ? PlayerProgressGeometry.seekingTrackHeight
+            : PlayerProgressGeometry.trackHeight;
 
         return SizedBox(
           width: width,
-          height: PlayerProgressGeometry.trackHeight,
+          height: PlayerProgressGeometry.thumbSize,
           child: Stack(
             clipBehavior: Clip.none,
+            alignment: Alignment.centerLeft,
             children: [
-              // 轨道与填充一起裁成圆角：低进度时填充不会从轨道左端的
-              // 圆角轮廓里鼓出来。
-              ClipRRect(
-                borderRadius: BorderRadius.circular(trackRadius),
-                child: SizedBox(
-                  width: width,
-                  height: PlayerProgressGeometry.trackHeight,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(child: ColoredBox(color: trackColor)),
-                      if (geometry.fillWidth > 0)
-                        Positioned(
-                          left: 0,
-                          top: 0,
-                          bottom: 0,
-                          width: geometry.fillWidth,
-                          // Keep the fill edge square; the thumb covers the join.
-                          child: ColoredBox(key: fillKey, color: accentColor),
-                        ),
-                    ],
-                  ),
+              // 轨道与填充一起裁成圆角：静止态 6px 纤细轨道，拖动时顺滑舒展至 9px。
+              AnimatedContainer(
+                duration: animationDuration,
+                curve: MotionCurve.iosSpring,
+                width: width,
+                height: activeHeight,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: trackColor,
+                  borderRadius: BorderRadius.circular(activeHeight / 2),
+                ),
+                child: Stack(
+                  children: [
+                    if (geometry.fillWidth > 0)
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: geometry.fillWidth,
+                        // Keep the fill edge square; the thumb covers the join.
+                        child: ColoredBox(key: fillKey, color: accentColor),
+                      ),
+                  ],
                 ),
               ),
               Positioned(
                 left: geometry.thumbLeft,
-                top:
-                    (PlayerProgressGeometry.trackHeight -
-                        PlayerProgressGeometry.thumbSize) /
-                    2,
+                top: 0,
                 child: AnimatedScale(
-                  scale: seeking ? 1.35 : 1.0,
+                  scale: seeking ? 1.32 : 1.0,
                   duration: animationDuration,
                   curve: MotionCurve.iosSpring,
                   child: Container(

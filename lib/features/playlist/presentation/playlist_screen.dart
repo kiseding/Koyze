@@ -882,6 +882,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                       style: TextStyle(
                         color: AppColors.secondaryText(context),
                         fontSize: 11.5,
+                        fontFeatures: AppText.tabular,
                       ),
                       maxLines: 1,
                       softWrap: false,
@@ -1939,6 +1940,7 @@ class _PresetCard extends StatelessWidget {
                           color: AppColors.secondaryText(context),
                           fontSize: 11.8,
                           height: 1.2,
+                          fontFeatures: AppText.tabular,
                         ),
                       ),
                     ],

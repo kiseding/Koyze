@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -87,6 +88,7 @@ class _TransitionSnapshotState extends State<TransitionSnapshot> {
   @override
   void didUpdateWidget(TransitionSnapshot oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (listEquals(oldWidget.animations, widget.animations)) return;
     for (final animation in oldWidget.animations) {
       animation.removeStatusListener(_sync);
     }

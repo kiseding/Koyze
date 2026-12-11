@@ -120,6 +120,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: GlassSurface(
         style: AppGlassStyle.regular,
+        solidBehind: true,
         borderRadius: BorderRadius.circular(18),
         border: Border.fromBorderSide(
           AppGlass.hairline(context, emphasized: false),
@@ -205,6 +206,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: GlassSurface(
         style: AppGlassStyle.regular,
+        solidBehind: true,
         borderRadius: BorderRadius.circular(18),
         border: Border.fromBorderSide(
           AppGlass.hairline(context, emphasized: false),
@@ -290,6 +292,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
           // 的设置项，用户得自己猜两者的关系。
           GlassSurface(
             style: AppGlassStyle.regular,
+            solidBehind: true,
             borderRadius: BorderRadius.circular(18),
             border: Border.fromBorderSide(
               AppGlass.hairline(context, emphasized: false),
@@ -401,6 +404,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
               padding: const EdgeInsets.only(top: 10),
               child: GlassSurface(
                 style: AppGlassStyle.regular,
+                solidBehind: true,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.fromBorderSide(
                   AppGlass.hairline(context, emphasized: false),
@@ -550,9 +554,10 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: () async {
-              await captureCardExpandOrigin(rowContext);
-              if (!rowContext.mounted) return;
+            onTap: () {
+              unawaited(
+                captureCardExpandOrigin(rowContext).catchError((_) {}),
+              );
               onTap();
             },
             child: row,
@@ -585,6 +590,7 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
           key: _fileManagerAnchorKey,
           child: GlassSurface(
             style: AppGlassStyle.regular,
+            solidBehind: true,
             borderRadius: BorderRadius.circular(18),
             border: Border.fromBorderSide(
               AppGlass.hairline(context, emphasized: false),
@@ -594,10 +600,13 @@ class _LocalMusicScreenState extends ConsumerState<LocalMusicScreen> {
               color: Colors.transparent,
               child: InkWell(
                 borderRadius: BorderRadius.circular(18),
-                onTap: () async {
+                onTap: () {
                   final anchor = _fileManagerAnchorKey.currentContext;
-                  if (anchor != null) await captureCardExpandOrigin(anchor);
-                  if (!context.mounted) return;
+                  if (anchor != null) {
+                    unawaited(
+                      captureCardExpandOrigin(anchor).catchError((_) {}),
+                    );
+                  }
                   unawaited(context.push('/local-file-manager'));
                 },
                 child: Padding(

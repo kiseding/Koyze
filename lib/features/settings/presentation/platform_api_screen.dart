@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../router/app_routes.dart';
 
 import '../../../core/music_source/platform/imported_platform_store.dart';
 import '../../../core/music_source/platform/platform_api_config.dart';
@@ -474,7 +475,7 @@ class _PlatformApiScreenState extends ConsumerState<PlatformApiScreen> {
               icon: const Icon(Icons.edit_outlined),
               tooltip: s.platformApiEdit,
               onPressed: () =>
-                  context.push('/platform-apis/edit?id=${api.platformId}'),
+                  context.push(AppRoutes.platformApiEditUri(api.platformId)),
             ),
           if (widget.apis == null)
             IconButton(

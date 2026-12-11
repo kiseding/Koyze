@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:koyze/l10n/app_strings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../router/app_routes.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -106,7 +107,8 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
             FxIconButton(
               tooltip: S.of(context).connectionSettings,
               icon: Icon(Icons.settings_outlined, color: on),
-              onPressed: () => context.push('/subsonic-settings', extra: kind),
+              onPressed: () =>
+                  context.push(AppRoutes.subsonicSettingsUri(kind: kind)),
             ),
             if (connected)
               songsAsync.maybeWhen(
@@ -183,7 +185,7 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
                   subtitle: kind.intro,
                   actionLabel: S.of(context).goConnect,
                   onAction: () =>
-                      context.push('/subsonic-settings', extra: kind),
+                      context.push(AppRoutes.subsonicSettingsUri(kind: kind)),
                 ),
               )
             : songsAsync.when(

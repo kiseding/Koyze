@@ -168,14 +168,14 @@ abstract final class AppGlass {
   /// 细边缘：深色是反光，浅色是分组边框。始终中性，不跟着强调色走。
   static BorderSide hairline(BuildContext context, {bool emphasized = false}) {
     final isDark = AppColors.isDark(context);
-    final source = AppColors.cardBorder(context);
-    final highlighted = Color.lerp(
-      source,
-      Colors.white,
-      isDark ? 0.24 : 0.16,
-    )!;
+    if (isDark) {
+      return BorderSide(
+        color: Colors.white.withValues(alpha: emphasized ? 0.16 : 0.10),
+        width: 0.8,
+      );
+    }
     return BorderSide(
-      color: highlighted.withValues(alpha: emphasized ? 0.52 : 0.38),
+      color: const Color(0xFF191C20).withValues(alpha: emphasized ? 0.14 : 0.09),
       width: 0.8,
     );
   }
@@ -582,3 +582,72 @@ class _FadingFrost extends StatelessWidget {
     );
   }
 }
+
+/// 统一的分组标题行（左侧主标题 + 可选数字胶囊 + 右侧动作区）。
+///
+/// 全 App 各页面分区标题统一走这一排版，消除不同页面字号/字重/间距各自为政。
+class KoyzeSectionHeader extends StatelessWidget {
+  const KoyzeSectionHeader({
+    super.key,
+    required this.title,
+    this.count,
+    this.trailing,
+    this.padding = const EdgeInsets.only(bottom: 10),
+  });
+
+  final String title;
+  final int? count;
+  final Widget? trailing;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = AppColors.mutedText(context);
+    return Padding(
+      padding: padding,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.sectionTitle(
+                      AppColors.secondaryText(context),
+                    ),
+                  ),
+                ),
+                if (count != null) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.fill(context),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: AppText.micro(muted).copyWith(
+                        fontFeatures: AppText.tabular,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (trailing != null) trailing!,
+        ],
+      ),
+    );
+  }
+}
+

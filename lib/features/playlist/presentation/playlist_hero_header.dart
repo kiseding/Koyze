@@ -60,67 +60,48 @@ class PlaylistHeroHeader extends StatefulWidget {
 }
 
 class _PlaylistHeroHeaderState extends State<PlaylistHeroHeader> {
-  /// 收起进度量化到 1/8：滚动时每帧都改高度会让下面的列表每帧重排一次，
-  /// 分档后整个收起过程最多重排 8 次。
-  int _step = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.scrollController.addListener(_onScroll);
-  }
-
-  @override
-  void didUpdateWidget(covariant PlaylistHeroHeader oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.scrollController != widget.scrollController) {
-      oldWidget.scrollController.removeListener(_onScroll);
-      widget.scrollController.addListener(_onScroll);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.scrollController.removeListener(_onScroll);
-    super.dispose();
-  }
-
-  void _onScroll() {
-    final controller = widget.scrollController;
-    if (!controller.hasClients) return;
-    const collapseDistance = 96.0;
-    final next = ((controller.offset / collapseDistance).clamp(0.0, 1.0) * 8)
-        .round();
-    if (next == _step) return;
-    setState(() => _step = next);
-  }
+  static const double _collapseDistance = 96.0;
 
   @override
   Widget build(BuildContext context) {
     if (!widget.enabled) {
       return SizedBox(height: widget.topInset);
     }
-    final progress = _step / 8;
-    final height =
-        widget.topInset +
-        PlaylistHeroHeader.expandedExtent * (1 - progress);
-    return SizedBox(
-      height: height,
-      child: ClipRect(
-        child: OverflowBox(
-          alignment: Alignment.topCenter,
-          minHeight: widget.topInset + PlaylistHeroHeader.expandedExtent,
-          maxHeight: widget.topInset + PlaylistHeroHeader.expandedExtent,
-          child: Opacity(
-            // 收到最后两档时整块淡出，避免「只剩半行字」的裁切感。
-            opacity: (1 - progress * 1.6).clamp(0.0, 1.0),
-            child: Padding(
-              padding: EdgeInsets.only(top: widget.topInset),
-              child: _body(context),
+    // 直接由 ScrollController 连续驱动高度与淡出，替代原先 8 档阶梯量化导致的
+    // 顿挫感，同时省去滚动期间的 setState。
+    return AnimatedBuilder(
+      animation: widget.scrollController,
+      child: Padding(
+        padding: EdgeInsets.only(top: widget.topInset),
+        child: _body(context),
+      ),
+      builder: (context, child) {
+        final offset = widget.scrollController.hasClients
+            ? widget.scrollController.offset
+            : 0.0;
+        final progress = (offset / _collapseDistance).clamp(0.0, 1.0);
+        final height =
+            widget.topInset +
+            PlaylistHeroHeader.expandedExtent * (1 - progress);
+        final opacity = (1 - progress * 1.45).clamp(0.0, 1.0);
+        return SizedBox(
+          height: height,
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.topCenter,
+              minHeight: widget.topInset + PlaylistHeroHeader.expandedExtent,
+              maxHeight: widget.topInset + PlaylistHeroHeader.expandedExtent,
+              child: FadeTransition(
+                opacity: AlwaysStoppedAnimation<double>(opacity),
+                child: Transform.translate(
+                  offset: Offset(0, -14 * progress),
+                  child: child,
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -139,17 +120,31 @@ class _PlaylistHeroHeaderState extends State<PlaylistHeroHeader> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          ArtworkCollage(
-            artworks: artworks,
-            size: 88,
-            radius: 16,
-            artworkBuilder: (url, size) => ArtworkImage(
-              url,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: AppColors.isDark(context) ? 0.28 : 0.10,
+                  ),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
-            fallback: _fallbackCover(context, name, accent),
+            child: ArtworkCollage(
+              artworks: artworks,
+              size: 88,
+              radius: 16,
+              artworkBuilder: (url, size) => ArtworkImage(
+                url,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+              ),
+              fallback: _fallbackCover(context, name, accent),
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -172,7 +167,9 @@ class _PlaylistHeroHeaderState extends State<PlaylistHeroHeader> {
                       .playlistMeta(playlist.songCount, playlist.description),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppText.caption(AppColors.secondaryText(context)),
+                  style: AppText.caption(
+                    AppColors.secondaryText(context),
+                  ).copyWith(fontFeatures: AppText.tabular),
                 ),
                 const SizedBox(height: 10),
                 Row(

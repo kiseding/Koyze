@@ -89,6 +89,7 @@ class PageNavigationBar extends StatelessWidget {
           fontSize: 15,
           color: AppColors.secondaryText(context),
           fontWeight: FontWeight.w600,
+          fontFeatures: AppText.tabular,
         ),
       ),
     );
@@ -110,7 +111,7 @@ class PageNavigationBar extends StatelessWidget {
             ? () => onPageChanged(pageIndex + (isPrevious ? -1 : 1))
             : null,
         icon: Icon(
-          isPrevious ? Icons.chevron_left : Icons.chevron_right,
+          isPrevious ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
           size: 20,
           color: foreground,
         ),
@@ -179,6 +180,7 @@ class PageNavigationBar extends StatelessWidget {
                               fontWeight: isCurrent
                                   ? FontWeight.w700
                                   : FontWeight.w500,
+                              fontFeatures: AppText.tabular,
                             ),
                           ),
                         ),

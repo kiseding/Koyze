@@ -2,12 +2,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/rendering.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/animations/micro_animations.dart';
 import '../../../core/motion/motion_tokens.dart';
+import '../../../core/player_route_progress.dart' show PlayerCoverageGate;
 import '../../../l10n/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/effect_policy.dart';
@@ -218,15 +220,26 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
       ],
     );
 
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: RootTabScope(
-        selectedIndex: selectedIndex,
-        onTap: onBranchTap,
-        child: RootHeaderScope(
-          controller: rootHeaderController,
-          child: content,
+    // 播放器完全展开覆盖屏幕时休眠底层壳层，跳过被遮挡页面的绘制与后台 Ticker。
+    final gatedContent = PlayerCoverageGate(child: content);
+
+    return PopScope(
+      canPop: selectedIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && selectedIndex != 0) {
+          onBranchTap(0);
+        }
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: RootTabScope(
+          selectedIndex: selectedIndex,
+          onTap: onBranchTap,
+          child: RootHeaderScope(
+            controller: rootHeaderController,
+            child: gatedContent,
+          ),
         ),
       ),
     );
@@ -264,15 +277,15 @@ class SwipeBranchContainerState extends State<SwipeBranchContainer>
     with SingleTickerProviderStateMixin {
   /// 视口左缘落在第几页——整个容器**唯一**的位移状态。
   ///
-  /// 整数 = 停稳在第 n 页；0.3 = 从 n 滑向 n+1 走了三成；可以是负数
-  /// （往右滑），也可以超过页数（3.6 = 从末页滑向首页），渲染时取模。
-  ///
-  /// 之前是「当前页下标 + 像素位移 _dx」两个量：页号要等补间落地、外层
-  /// `goBranch` 之后才更新。于是动画还没跑完时再滑一下，方向仍然从**旧的
-  /// 那一页**算，算出来的目标还是同一页——连着滑三下只前进一格，手感就是
-  /// "滑过去之后滑不动了"。换成连续坐标以后，补间停在哪儿，下一次手势就
-  /// 从哪儿接着算，和 PageView 里那套 scroll position 是一回事。
-  double _position = 0;
+  /// 放入 [ValueNotifier] 后，每一帧拖动/弹簧补间只更新图层偏移，不再触发
+  /// 整棵容器子树（MediaQuery / RawGestureDetector / Stack）60~120Hz 重建；
+  /// 仅当可见的相邻页对 `(base, moving)` 变化时才调用 `setState`。
+  final ValueNotifier<double> _positionNotifier = ValueNotifier<double>(0);
+  static final ValueNotifier<double> _idlePosition = ValueNotifier<double>(0);
+  double get _position => _positionNotifier.value;
+  set _position(double value) => _positionNotifier.value = value;
+
+  int _renderedBase = 0;
 
   /// 起手时的坐标：用来判断这一下拖了多远、往哪边拖。
   double _dragOrigin = 0;
@@ -296,27 +309,50 @@ class SwipeBranchContainerState extends State<SwipeBranchContainer>
   /// 离得最近、也是这次手势会落回去的那一页。
   int get _restingIndex => _count == 0 ? 0 : _position.round() % _count;
 
+  void _writeSharedValue<T>(ValueNotifier<T> notifier, T value) {
+    if (notifier.value == value) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && notifier.value != value) notifier.value = value;
+      });
+    } else {
+      notifier.value = value;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _position = widget.currentIndex.toDouble();
+    _renderedBase = _position.floor();
     _anim = AnimationController.unbounded(vsync: this)..addListener(_tick);
     // 壳层可能是被深链直接建在某一页上的：先把顶栏对齐到当前页，
     // 免得第一帧显示上一页残留的动作按钮。
-    rootHeaderBranchIndex.value = widget.currentIndex;
+    _writeSharedValue(rootHeaderBranchIndex, widget.currentIndex);
   }
 
   @override
   void dispose() {
     _anim.removeListener(_tick);
     _anim.dispose();
+    _positionNotifier.dispose();
     super.dispose();
+  }
+
+  void _updatePosition(double next) {
+    if (_position == next) return;
+    _position = next;
+    final nextBase = next.floor();
+    if (nextBase != _renderedBase) {
+      setState(() => _renderedBase = nextBase);
+    }
+    _syncDragProgress();
   }
 
   void _tick() {
     if (!mounted) return;
-    setState(() => _position = _anim.value);
-    _syncDragProgress();
+    _updatePosition(_anim.value);
   }
 
   @override
@@ -331,8 +367,9 @@ class SwipeBranchContainerState extends State<SwipeBranchContainer>
       _animating = false;
       _dragging = false;
       _position = widget.currentIndex.toDouble();
-      rootBranchDragPosition.value = null;
-      rootHeaderBranchIndex.value = widget.currentIndex;
+      _renderedBase = _position.floor();
+      _writeSharedValue<double?>(rootBranchDragPosition, null);
+      _writeSharedValue<int>(rootHeaderBranchIndex, widget.currentIndex);
     }
   }
 
@@ -504,7 +541,7 @@ class SwipeBranchContainerState extends State<SwipeBranchContainer>
     // 连续的，可以是负数（往右滑）或超过页数（循环），取模之后仍然是
     // 正确的一对，所以「滑到一半再滑」不需要任何重定基准的动作。
     final base = _position.floor();
-    final fraction = (_position - base).clamp(0.0, 1.0);
+    _renderedBase = base;
     final current = base % count;
     final neighbor = (base + 1) % count;
 
@@ -535,9 +572,9 @@ class SwipeBranchContainerState extends State<SwipeBranchContainer>
             for (var i = 0; i < count; i++)
               _buildLayer(
                 i,
+                base: base,
                 current: current,
                 neighbor: neighbor,
-                fraction: fraction,
                 width: width,
                 moving: moving,
               ),
@@ -589,8 +626,7 @@ class SwipeBranchContainerState extends State<SwipeBranchContainer>
                   }
                   ..onUpdate = (details) {
                     if (!_dragging || width <= 0) return;
-                    setState(() => _position -= details.delta.dx / width);
-                    _syncDragProgress();
+                    _updatePosition(_position - details.delta.dx / width);
                   }
                   ..onEnd = (details) {
                     if (_animating) return;
@@ -614,33 +650,36 @@ class SwipeBranchContainerState extends State<SwipeBranchContainer>
   /// 单页图层。位置固定，只有 offstage 与位移随手势变化。
   Widget _buildLayer(
     int i, {
+    required int base,
     required int current,
     required int neighbor,
-    required double fraction,
     required double width,
     required bool moving,
   }) {
     final isCurrent = i == current;
     final isNeighbor = moving && i == neighbor && neighbor != current;
     final hidden = !isCurrent && !isNeighbor;
-    final offset = isCurrent
-        ? -fraction * width
-        : isNeighbor
-        ? (1 - fraction) * width
-        : 0.0;
+    // 这一层是横滑不掉帧的关键：包一层 RepaintBoundary 后页面缓存为独立图层；
+    // 隐藏页监听静止常量 notifier，活跃页监听 _positionNotifier，保持树结构
+    // 恒定（不重建子页 Element），拖动/补间期间仅更新活跃页 Transform 偏移。
     return Offstage(
       offstage: hidden,
       child: TickerMode(
         // 滑入中的邻居页保持 ticker 运行（和原先一致），隐藏页停表。
         enabled: !hidden,
-        child: Transform.translate(
-          offset: Offset(offset, 0),
-          // 这一层是横滑不掉帧的关键：没有它，位移一变整页就要重新光栅化，
-          // 而一页里有一整条全宽磨砂、若干卡片和封面；两页同时动，等于每帧
-          // 重画两屏内容（实测 GPU 8–16ms，真机直接掉到 30fps 以下）。
-          // 包一层 RepaintBoundary 后，页面先缓存成自己的图层，滑动只剩移动
-          // 图层坐标，不再触发重绘。
+        child: ValueListenableBuilder<double>(
+          valueListenable: hidden ? _idlePosition : _positionNotifier,
           child: RepaintBoundary(child: widget.children[i]),
+          builder: (context, pos, child) {
+            if (hidden) {
+              return Transform.translate(offset: Offset.zero, child: child);
+            }
+            final fraction = (pos - base).clamp(0.0, 1.0);
+            final offset = isCurrent
+                ? -fraction * width
+                : (1 - fraction) * width;
+            return Transform.translate(offset: Offset(offset, 0), child: child);
+          },
         ),
       ),
     );

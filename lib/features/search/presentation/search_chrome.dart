@@ -161,10 +161,7 @@ class SearchGoButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
     final primary = AppColors.onScaffold(context);
-    // 不直接用 onPrimary：浅色主题里强调色偏亮，白字对比度不够。
-    final ink = ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
-        ? Colors.white
-        : const Color(0xFF08130C);
+    final ink = AppColors.onAccentOf(context);
     return Tooltip(
       message: tooltip,
       child: Material(

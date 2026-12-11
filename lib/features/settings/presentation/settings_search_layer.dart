@@ -183,11 +183,10 @@ class _SearchResultTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final entry = item.entry;
+    final rowRadius = settingsRowBorderRadiusOf(context);
     return InkWell(
-      // 卡片不再裁剪内容（见 SettingsSectionCard），水波纹自己按卡片圆角收边。
-      customBorder: const RoundedRectangleBorder(
-        borderRadius: kSettingsCardRadius,
-      ),
+      // 卡片不再裁剪内容（见 SettingsSectionCard），水波纹按该行位置圆角收边。
+      customBorder: RoundedRectangleBorder(borderRadius: rowRadius),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -196,6 +195,10 @@ class _SearchResultTile extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: kSettingsRowMinHeight),
         child: Row(
           children: [
+            if (entry.icon != null) ...[
+              SettingsRowIconBadge(icon: entry.icon!, tone: entry.iconTone),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -205,28 +208,26 @@ class _SearchResultTile extends StatelessWidget {
                     entry.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.onScaffold(context),
-                    ),
+                    style: settingsRowTitleStyle(AppColors.onScaffold(context)),
                   ),
-                  if (entry.subtitle.isNotEmpty) ...[
+                  if (entry.subtitleBuilder != null) ...[
+                    const SizedBox(height: 3),
+                    entry.subtitleBuilder!(context),
+                  ] else if (entry.subtitle.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(
                       entry.subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.3,
-                        color: AppColors.secondaryText(context),
+                      style: settingsRowSubtitleStyle(
+                        AppColors.secondaryText(context),
                       ),
                     ),
                   ],
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             if (entry.isToggle)
               // 整行由外层 InkWell 负责翻转，开关只当指示器，否则按在开关
               // 上会连续触发两次。
@@ -242,7 +243,8 @@ class _SearchResultTile extends StatelessWidget {
               // 「取消」，没自定义的直接给箭头。
               entry.trailing ??
                   Icon(
-                    Icons.chevron_right,
+                    Icons.chevron_right_rounded,
+                    size: 20,
                     color: AppColors.mutedText(context),
                   ),
           ],

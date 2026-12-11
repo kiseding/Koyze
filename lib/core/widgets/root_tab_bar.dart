@@ -12,6 +12,7 @@
 // - 文字从图标方向滑出并淡入，裁剪边界随宽度推进，读起来是「推出来」的。
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../motion/motion_tokens.dart';
 import '../theme/app_colors.dart';
@@ -80,7 +81,8 @@ const double _kIconTextGap = 7;
 const double _kItemGap = 4;
 const double _kRightPadding = 14;
 const double _kTextSize = 12.5;
-const double _kDarkPillMinOpacity = 0.8;
+const double _kDarkPillMinOpacity = 0.80;
+const double _kLightPillMinOpacity = 0.84;
 
 /// 文字左边缘：紧贴图标右侧。
 const double _kTextLeft = _kIconLeft + _kIconSize + _kIconTextGap;
@@ -290,14 +292,22 @@ class _RootTabBarState extends State<RootTabBar>
     final pillBase = isDark
         ? Theme.of(context).colorScheme.surfaceContainerHigh
         : Colors.white;
-    final minPillOpacity = isDark ? _kDarkPillMinOpacity : 0.0;
+    final minPillOpacity = isDark
+        ? _kDarkPillMinOpacity
+        : _kLightPillMinOpacity;
     final pillShadow = isDark
-        ? null
+        ? const [
+            BoxShadow(
+              color: Color(0x22000000),
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ]
         : const [
             BoxShadow(
-              color: Color(0x12000000),
-              blurRadius: 6,
-              offset: Offset(0, 2),
+              color: Color(0x14000000),
+              blurRadius: 10,
+              offset: Offset(0, 3),
             ),
           ];
 
@@ -314,8 +324,11 @@ class _RootTabBarState extends State<RootTabBar>
           final pillFill = pillBase.withValues(
             alpha: minPillOpacity + (1 - minPillOpacity) * surfaceAlpha,
           );
-          final pillEdge = GlassEffectConfig.withSurfaceOpacity(
-            isDark ? const Color(0x24FFFFFF) : const Color(0x12000000),
+          final edgeBase = isDark
+              ? const Color(0x22FFFFFF)
+              : const Color(0x14000000);
+          final pillEdge = edgeBase.withValues(
+            alpha: edgeBase.a * (0.65 + 0.35 * surfaceAlpha),
           );
           return Row(
             mainAxisSize: MainAxisSize.min,
@@ -334,7 +347,12 @@ class _RootTabBarState extends State<RootTabBar>
                   pillEdge: pillEdge,
                   pillShadow: pillShadow,
                   style: style,
-                  onTap: scope == null ? null : () => scope.onTap(i),
+                  onTap: scope == null
+                      ? null
+                      : () {
+                          HapticFeedback.selectionClick();
+                          scope.onTap(i);
+                        },
                 ),
               ],
             ],
@@ -367,6 +385,18 @@ class _RootTabBarState extends State<RootTabBar>
     // 实心/描边跟着展开度走，而不是等 selected 翻面：否则图标要到位之后才
     // 单独播一次「淡入 + 从 0.72 弹到 1」，切完还要再跳一下。
     final filled = spread >= 0.5;
+    final radius = BorderRadius.circular(widget.height / 2);
+    // 将药丸底色、边框与阴影放在 ClipRRect 外层并按 fill 直接缩放 alpha：
+    // 1. 阴影不再被 ClipRRect 裁掉；
+    // 2. 彻底省掉滑切期间每帧 Opacity(BoxShadow) 触发的 saveLayer。
+    final animatedFill = pillFill.withValues(alpha: pillFill.a * fill);
+    final animatedEdge = pillEdge.withValues(alpha: pillEdge.a * fill);
+    final animatedShadows = fill > 0.02 && pillShadow != null
+        ? [
+            for (final s in pillShadow)
+              s.copyWith(color: s.color.withValues(alpha: s.color.a * fill)),
+          ]
+        : null;
 
     return Pressable(
       key: ValueKey<String>('root-tab-$index'),
@@ -378,80 +408,78 @@ class _RootTabBarState extends State<RootTabBar>
       child: SizedBox(
         width: width,
         height: widget.height,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(widget.height / 2),
-          child: Stack(
-            children: [
-              // 药丸随展开淡入，收起时不留一个空壳。
-              Positioned.fill(
-                child: Opacity(
-                  opacity: fill,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: pillFill,
-                      borderRadius: BorderRadius.circular(widget.height / 2),
-                      border: Border.all(color: pillEdge, width: 0.8),
-                      boxShadow: pillShadow,
-                    ),
-                  ),
-                ),
-              ),
-              // 图标钉在 25 的中心：收起态是热区中心，展开后仍在左侧视觉
-              // 中心，切换时不会横向跳。
-              Positioned(
-                left: _kIconLeft,
-                top: (widget.height - _kIconSize) / 2,
-                width: _kIconSize,
-                height: _kIconSize,
-                child: Transform.scale(
-                  scale: 1 + 0.08 * fill,
-                  child: Center(
-                    child: AnimatedSwitcher(
-                      duration: motionDuration(context, MotionDuration.normal),
-                      switchInCurve: MotionCurve.emphasize,
-                      switchOutCurve: Curves.easeIn,
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: ScaleTransition(
-                          scale: animation.drive(Tween(begin: 0.72, end: 1.0)),
-                          child: child,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: animatedFill,
+            borderRadius: radius,
+            border: fill > 0.02
+                ? Border.all(color: animatedEdge, width: 0.8)
+                : null,
+            boxShadow: animatedShadows,
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Stack(
+              children: [
+                // 图标钉在 25 的中心：收起态是热区中心，展开后仍在左侧视觉
+                // 中心，切换时不会横向跳。
+                Positioned(
+                  left: _kIconLeft,
+                  top: (widget.height - _kIconSize) / 2,
+                  width: _kIconSize,
+                  height: _kIconSize,
+                  child: Transform.scale(
+                    scale: 1 + 0.08 * fill,
+                    child: Center(
+                      child: AnimatedSwitcher(
+                        duration: motionDuration(context, MotionDuration.normal),
+                        switchInCurve: MotionCurve.emphasize,
+                        switchOutCurve: Curves.easeIn,
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: ScaleTransition(
+                            scale: animation.drive(
+                              Tween(begin: 0.72, end: 1.0),
+                            ),
+                            child: child,
+                          ),
+                        ),
+                        child: Icon(
+                          filled ? _iconsSelected[index] : _icons[index],
+                          key: ValueKey<bool>(filled),
+                          size: _kIconSize,
+                          // 当前页那颗从次要色过渡到主题色，收起项保持次要色。
+                          color: Color.lerp(idle, accent, fill),
                         ),
                       ),
-                      child: Icon(
-                        filled ? _iconsSelected[index] : _icons[index],
-                        key: ValueKey<bool>(filled),
-                        size: _kIconSize,
-                        // 当前页那颗从次要色过渡到主题色，收起项保持次要色。
-                        color: Color.lerp(idle, accent, fill),
+                    ),
+                  ),
+                ),
+                // 文字：从图标方向滑出。收起时左移 6，展开到位时回到 0。
+                Positioned(
+                  left: _kTextLeft,
+                  top: 0,
+                  bottom: 0,
+                  child: Opacity(
+                    opacity: opacity,
+                    child: Transform.translate(
+                      offset: Offset(-6 * (1 - fill), 0),
+                      child: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.clip,
+                          style: style.copyWith(color: accent),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              // 文字：从图标方向滑出。收起时左移 6，展开到位时回到 0。
-              Positioned(
-                left: _kTextLeft,
-                top: 0,
-                bottom: 0,
-                child: Opacity(
-                  opacity: opacity,
-                  child: Transform.translate(
-                    offset: Offset(-6 * (1 - fill), 0),
-                    child: Center(
-                      widthFactor: 1,
-                      heightFactor: 1,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.clip,
-                        style: style.copyWith(color: accent),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

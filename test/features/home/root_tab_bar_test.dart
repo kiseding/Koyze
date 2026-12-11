@@ -280,13 +280,19 @@ void main() {
     expect(pillFill(tester), base);
   });
 
-  testWidgets('浅色胶囊的白底仍直接遵循不透明度设置', (tester) async {
+  testWidgets('浅色胶囊默认保留柔和半透明白底，并随不透明度滑杆变实', (tester) async {
     await pumpBar(tester, onTap: (_) {}, theme: AppTheme.lightTheme());
-    expect(pillFill(tester), Colors.white.withValues(alpha: 0));
+    final initial = pillFill(tester);
+    expect(initial.withValues(alpha: 1), Colors.white);
+    expect(initial.a, allOf(greaterThan(0.7), lessThan(1)));
 
     GlassEffectConfig.setSurfaceOpacity(0.5);
     await tester.pump();
-    expect(pillFill(tester), Colors.white.withValues(alpha: 0.5));
+    expect(pillFill(tester).a, allOf(greaterThan(initial.a), lessThan(1)));
+
+    GlassEffectConfig.setSurfaceOpacity(1);
+    await tester.pump();
+    expect(pillFill(tester), Colors.white);
   });
 
   testWidgets('导航不再铺玻璃，也不再是分段轨道', (tester) async {

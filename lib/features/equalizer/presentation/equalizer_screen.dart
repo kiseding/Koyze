@@ -662,6 +662,7 @@ class _Card extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassSurface(
       style: AppGlassStyle.regular,
+      solidBehind: true,
       borderRadius: BorderRadius.circular(18),
       border: Border.fromBorderSide(
         AppGlass.hairline(context, emphasized: false),

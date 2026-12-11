@@ -1,9 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
@@ -16,6 +15,7 @@ import '../../../core/platform/save_file_target.dart';
 import '../../../core/storage/cache_maintenance_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_themes.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/cover_palette_provider.dart';
 import '../../../core/widgets/app_notification.dart';
 import '../../../core/widgets/frosted_tab_header.dart';
@@ -107,14 +107,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     action();
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_handledInitialAction || widget.initialAction == null) return;
-    _handledInitialAction = true;
+  void _scheduleInitialAction(String? action) {
+    if (action == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      switch (widget.initialAction) {
+      switch (action) {
         case 'audio-quality':
           _showAudioQualityDialog(context, ref);
         case 'download-quality':
@@ -131,6 +128,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           showDiagnosticLogOverlay(context);
       }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_handledInitialAction || widget.initialAction == null) return;
+    _handledInitialAction = true;
+    _scheduleInitialAction(widget.initialAction);
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialAction != oldWidget.initialAction &&
+        widget.initialAction != null) {
+      _handledInitialAction = true;
+      _scheduleInitialAction(widget.initialAction);
+    }
   }
 
   Future<void> _setFloatingPlayer(
@@ -163,9 +178,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final searchLabel = _searching ? s.cancel : s.settingsSearch;
     void toggleSearch() => setState(() => _searching = !_searching);
 
-    return Container(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: Scaffold(
+    return PopScope(
+      canPop: !_searching,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _searching) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          setState(() => _searching = false);
+        }
+      },
+      child: Container(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        child: Scaffold(
         // The root shell stays fixed behind the keyboard; let this tab resize
         // so its inline search layer can use the reduced viewport.
         resizeToAvoidBottomInset: true,
@@ -242,22 +265,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       // 这里**不要**再给整个 ListView 套 RepaintBoundary：那是把整页
                       // 内容包成一个整屏高的超大图层，滚动时必然撑爆栅格缓存，等于
                       // 每帧全页重画。分层交给下面的卡片（一卡一层）。
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          // 宽窗双列：900pt 的单列里每行左边十几个字、右边一个小
-                          // 箭头，中间空一大段，从上往下扫十个分区很费眼。≥780
-                          // 拆两列，窄屏保持单列。
-                          final columns = constraints.maxWidth >= 780 ? 2 : 1;
-                          return _SettingsScrollList(
-                            columns: columns,
-                            padding: EdgeInsets.only(
-                              top: topInset,
-                              bottom: bottomInset,
-                            ),
-                            footer: const SizedBox(height: 40),
-                            children: sectionCards,
-                          );
-                        },
+                      child: _SettingsScrollList(
+                        columns: 1,
+                        padding: EdgeInsets.only(
+                          top: topInset,
+                          bottom: bottomInset,
+                        ),
+                        footer: const SizedBox(height: 40),
+                        children: sectionCards,
                       ),
                     );
                   },
@@ -290,6 +305,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           },
         ),
       ),
+    ),
     );
   }
 
@@ -310,14 +326,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final glassOpacity = ref.watch(glassOpacityProvider);
     final glassBlur = ref.watch(glassBlurProvider);
     final followsCover = ref.watch(coverThemedAccentProvider);
-    final manualAccent = ref.watch(accentColorProvider);
-    // 跟随封面开着时，行尾那颗色点要显示真正生效的强调色，而不是下次手动
-    // 选择才会用到的备用色。
-    final coverAccent = followsCover
-        ? ref.watch(coverPaletteProvider).valueOrNull?.accent
-        : null;
     final spectrum = ref.watch(playerSpectrumProvider);
     final spectrumSupported = ref.watch(playerSpectrumSupportedProvider);
+
+    const toneAi = Color(0xFF8B5CF6);
+    const toneSources = Color(0xFF38BDF8);
+    const toneLibrary = Color(0xFF10B981);
+    const toneDownloads = Color(0xFF06B6D4);
+    const tonePlayback = Color(0xFF6366F1);
+    const toneLyrics = Color(0xFFEC4899);
+    const toneAppearance = Color(0xFFF59E0B);
+    const toneData = Color(0xFF14B8A6);
+    const toneGeneral = Color(0xFF64748B);
+    const toneAbout = Color(0xFF60A5FA);
 
     // 分组的依据是「用户对一首歌做了什么」，不是代码在哪个目录，也不是
     // 哪个功能顺手写在了这里。十个小节按一首歌的一生排下来：
@@ -345,6 +366,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.aiAssistantTitle,
             subtitle: s.aiAssistantSubtitle,
+            icon: Icons.psychology_rounded,
+            iconTone: toneAi,
             keywords: const [
               'ai',
               '助手',
@@ -361,6 +384,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.aiSettingsTitle,
             subtitle: s.aiSettingsSubtitle,
+            icon: Icons.tune_rounded,
+            iconTone: toneAi,
             keywords: const [
               'ai',
               '设置',
@@ -379,6 +404,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.aiSchedulesTitle,
             subtitle: s.aiSchedulesSubtitle,
+            icon: Icons.schedule_rounded,
+            iconTone: toneAi,
             keywords: const [
               'ai',
               '定时',
@@ -404,6 +431,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.defaultSearchPlatform,
             subtitle: _platformName(ref.watch(defaultSearchPlatformProvider)),
+            icon: Icons.travel_explore_rounded,
+            iconTone: toneSources,
             keywords: const [
               '搜索',
               'search',
@@ -423,6 +452,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               0 => s.customSourcesEmpty,
               final count => s.customSourcesCount(count),
             },
+            icon: Icons.extension_rounded,
+            iconTone: toneSources,
             keywords: const ['音源', 'source', '自定义', 'custom', '插件', 'plugin'],
             onTap: () => context.push('/custom-source'),
             captureExpandOrigin: true,
@@ -433,6 +464,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               'subsonic',
               locale: Localizations.localeOf(context),
             ),
+            icon: Icons.dns_rounded,
+            iconTone: toneSources,
             keywords: const ['nas', 'subsonic', '服务器', 'server', '乐库', '自建'],
             onTap: () => context.push('/subsonic-settings'),
             captureExpandOrigin: true,
@@ -452,6 +485,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.localMusicSettings,
             subtitle: s.localLibrarySubtitle,
+            icon: Icons.folder_open_rounded,
+            iconTone: toneLibrary,
             keywords: const [
               '本地',
               'local',
@@ -484,6 +519,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.smartPlaylists,
             subtitle: s.smartPlaylistsSubtitle,
+            icon: Icons.auto_awesome_motion_rounded,
+            iconTone: toneLibrary,
             keywords: const [
               '智能',
               'smart',
@@ -504,6 +541,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // 是因为它和本地目录、扫描规则一样在描述「这个库由什么组成」，
             // 而不是一个可以切换的音源开关。
             subtitle: s.platformApisSubtitle,
+            icon: Icons.api_rounded,
+            iconTone: toneLibrary,
             keywords: const [
               '接口',
               'api',
@@ -527,6 +566,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.downloadManager,
             subtitle: s.downloadManagerSubtitle,
+            icon: Icons.download_for_offline_rounded,
+            iconTone: toneDownloads,
             keywords: const ['下载', 'download', '任务', '队列', 'queue'],
             onTap: () => context.push('/download'),
             captureExpandOrigin: true,
@@ -534,6 +575,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.downloadQuality,
             subtitle: _getQualityName(ref.watch(downloadQualityProvider)),
+            icon: Icons.high_quality_rounded,
+            iconTone: toneDownloads,
             keywords: const [
               '下载音质',
               'download',
@@ -547,6 +590,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.wifiOnly,
             subtitle: s.wifiOnlySubtitle,
+            icon: Icons.wifi_rounded,
+            iconTone: toneDownloads,
             keywords: const ['wifi', '无线', '流量', 'data', '网络', 'network', '下载'],
             toggleValue: ref.watch(wifiOnlyDownloadProvider),
             onToggle: (value) {
@@ -562,6 +607,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.audioQuality,
             subtitle: _getQualityName(audioQuality),
+            icon: Icons.graphic_eq_rounded,
+            iconTone: tonePlayback,
             keywords: const [
               '音质',
               'quality',
@@ -584,6 +631,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ref.watch(equalizerProvider),
               locale: Localizations.localeOf(context),
             ),
+            icon: Icons.equalizer_rounded,
+            iconTone: tonePlayback,
             keywords: const [
               '均衡器',
               'equalizer',
@@ -609,6 +658,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             SettingsEntry(
               title: s.playerSpectrum,
               subtitle: s.playerSpectrumSubtitle,
+              icon: Icons.bar_chart_rounded,
+              iconTone: tonePlayback,
               keywords: const ['频谱', 'spectrum', '可视化', 'visualizer', '律动'],
               toggleValue: spectrum.enabled,
               onToggle: (value) =>
@@ -619,6 +670,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               SettingsEntry(
                 title: s.playerSpectrumStyle,
                 subtitle: spectrumStyleLabel(s, spectrum.style),
+                icon: Icons.palette_rounded,
+                iconTone: tonePlayback,
                 keywords: const ['样式', 'style', '频谱', 'spectrum', '光点', '柱状'],
                 onTap: () => showSpectrumStyleSheet(context, ref),
               ),
@@ -630,6 +683,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.playbackFade,
             subtitle: s.playbackFadeSubtitle,
+            icon: Icons.waves_rounded,
+            iconTone: tonePlayback,
             keywords: const ['淡入', '淡出', 'fade', '爆音', 'pop', '渐变', 'ramp'],
             toggleValue: ref.watch(playbackFadeEnabledProvider),
             onToggle: (value) {
@@ -639,6 +694,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.skipSilence,
             subtitle: s.skipSilenceSubtitle,
+            icon: Icons.fast_forward_rounded,
+            iconTone: tonePlayback,
             keywords: const ['静音', 'silence', '跳过', 'skip', '空白', 'gapless'],
             toggleValue: ref.watch(skipSilenceEnabledProvider),
             onToggle: (value) {
@@ -648,6 +705,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.replayGain,
             subtitle: s.replayGainSubtitle,
+            icon: Icons.volume_up_rounded,
+            iconTone: tonePlayback,
             keywords: const [
               '响度',
               'replaygain',
@@ -665,6 +724,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.autoResume,
             subtitle: s.autoResumeSubtitle,
+            icon: Icons.play_circle_outline_rounded,
+            iconTone: tonePlayback,
             keywords: const ['续播', 'resume', 'autoplay', '自动播放', '接着播'],
             toggleValue: ref.watch(autoResumePlaybackProvider),
             onToggle: (value) {
@@ -676,6 +737,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.precacheRecent,
             subtitle: s.precacheRecentSubtitle,
+            icon: Icons.cached_rounded,
+            iconTone: tonePlayback,
             keywords: const [
               '预缓存',
               'precache',
@@ -694,18 +757,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             SettingsEntry(
               title: s.precacheCount,
               subtitle: s.precacheCountValue(ref.watch(precacheCountProvider)),
+              icon: Icons.format_list_numbered_rounded,
+              iconTone: tonePlayback,
               keywords: const ['数量', 'count', '预缓存', 'precache'],
               onTap: () => _showPrecacheCountDialog(context, ref),
             ),
           SettingsEntry(
             title: s.sleepTimer,
             subtitle: sleepTimerSubtitle(
-              ref.watch(sleepTimerProvider),
+              ref.read(sleepTimerProvider),
               locale: Localizations.localeOf(context),
             ),
+            subtitleBuilder: (_) => const _SleepTimerSubtitle(),
+            icon: Icons.bedtime_rounded,
+            iconTone: tonePlayback,
             keywords: const ['睡眠', 'sleep', '定时', 'timer', '关闭播放', '睡前'],
             onTap: () => _showSleepTimerMenu(context, ref),
-            trailing: _sleepTimerTrailing(context, ref, s),
+            trailing: const _SleepTimerTrailing(),
           ),
           // 只有设备具备 Car Kit 能力（鸿蒙 + 支持的机型）时才给这个入口；
           // 其它平台永远停在 unsupported，留着只会显示「此设备不支持」。
@@ -713,6 +781,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             SettingsEntry(
               title: s.carMode,
               subtitle: carModeStatusText(ref.watch(carConnectionProvider), s),
+              icon: Icons.directions_car_rounded,
+              iconTone: tonePlayback,
               keywords: const ['车机', 'car', 'hicar', '车载', '投屏', '驾驶'],
               onTap: () => showCarModeSheet(context, ref),
             ),
@@ -720,6 +790,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             SettingsEntry(
               title: s.floatingPlayer,
               subtitle: s.floatingPlayerSubtitle,
+              icon: Icons.picture_in_picture_alt_rounded,
+              iconTone: tonePlayback,
               keywords: const ['悬浮', 'floating', '浮窗', 'overlay', '小窗', '桌面'],
               toggleValue: ref.watch(androidFloatingPlayerProvider),
               onToggle: (value) => _setFloatingPlayer(context, ref, value),
@@ -735,6 +807,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.lyricDisplay,
             subtitle: s.lyricDisplaySubtitle,
+            icon: Icons.subtitles_rounded,
+            iconTone: toneLyrics,
             keywords: const [
               '歌词',
               'lyric',
@@ -761,6 +835,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.lockScreenLyric,
             subtitle: s.lockScreenLyricSubtitle,
+            icon: Icons.lock_outline_rounded,
+            iconTone: toneLyrics,
             keywords: const [
               '歌词',
               'lyric',
@@ -782,6 +858,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             SettingsEntry(
               title: s.desktopLyricWindow,
               subtitle: s.desktopLyricWindowSubtitle,
+              icon: Icons.desktop_windows_rounded,
+              iconTone: toneLyrics,
               keywords: const ['桌面歌词', 'desktop lyrics', '歌词窗', 'overlay'],
               toggleValue: ref.watch(desktopLyricEnabledProvider),
               onToggle: (value) => ref
@@ -793,6 +871,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               SettingsEntry(
                 title: s.desktopLyricLock,
                 subtitle: s.desktopLyricLockSubtitle,
+                icon: Icons.lock_person_rounded,
+                iconTone: toneLyrics,
                 keywords: const ['锁定歌词窗', 'click through', '穿透'],
                 toggleValue: ref.watch(desktopLyricLockedProvider),
                 onToggle: (value) => ref
@@ -812,6 +892,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             subtitle: followsCover
                 ? s.accentFollowsCover
                 : s.themeColorSubtitle,
+            icon: Icons.color_lens_rounded,
+            iconTone: toneAppearance,
             keywords: const [
               '主题',
               'theme',
@@ -829,22 +911,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               'artwork',
             ],
             onTap: () => _showThemeColorDialog(context),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: coverAccent ?? manualAccent,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.cardBorder(context)),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Icon(Icons.chevron_right, color: AppColors.mutedText(context)),
-              ],
-            ),
+            trailing: const _AccentColorTrailing(),
           ),
           SettingsEntry(
             title: s.themeModeRow,
@@ -853,6 +920,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ThemeMode.dark => s.darkMode,
               ThemeMode.system => s.followSystem,
             },
+            icon: Icons.contrast_rounded,
+            iconTone: toneAppearance,
             keywords: const [
               '深色',
               'dark',
@@ -881,6 +950,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               (glassOpacity * 100).round(),
               (glassBlur * 100).round(),
             ),
+            icon: Icons.blur_on_rounded,
+            iconTone: toneAppearance,
             keywords: const [
               '不透明度',
               'opacity',
@@ -903,6 +974,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.playerBackdrop,
             subtitle: s.playerBackdropSubtitle,
+            icon: Icons.wallpaper_rounded,
+            iconTone: toneAppearance,
             keywords: const [
               '背景',
               'background',
@@ -929,10 +1002,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     color: AppColors.mutedText(context),
+                    fontFeatures: AppText.tabular,
                   ),
                 ),
-                const SizedBox(width: 6),
-                Icon(Icons.chevron_right, color: AppColors.mutedText(context)),
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: AppColors.mutedText(context),
+                ),
               ],
             ),
           ),
@@ -946,6 +1024,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.cloudAccount,
             subtitle: s.cloudAccountSubtitle,
+            icon: Icons.cloud_sync_rounded,
+            iconTone: toneData,
             keywords: const ['同步', 'sync', '账号', 'account', '云端', 'cloud'],
             onTap: () => context.push('/sync'),
             captureExpandOrigin: true,
@@ -953,6 +1033,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.listeningStats,
             subtitle: s.listeningStatsSubtitle,
+            icon: Icons.insights_rounded,
+            iconTone: toneData,
             keywords: const ['统计', 'stats', '听歌', '报告', 'report', '数据'],
             onTap: () => context.push('/stats'),
             captureExpandOrigin: true,
@@ -960,18 +1042,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.backup,
             subtitle: s.backupSubtitle,
+            icon: Icons.backup_rounded,
+            iconTone: toneData,
             keywords: const ['备份', 'backup', '导出', 'export', '数据', 'data'],
             onTap: () => _backupData(context, ref),
           ),
           SettingsEntry(
             title: s.restore,
             subtitle: s.restoreSubtitle,
+            icon: Icons.restore_rounded,
+            iconTone: toneData,
             keywords: const ['恢复', 'restore', '导入', 'import', '数据', 'data'],
             onTap: () => _restoreData(context, ref),
           ),
           SettingsEntry(
             title: s.clearCache,
             subtitle: s.clearCacheSubtitle,
+            icon: Icons.cleaning_services_rounded,
+            iconTone: toneData,
             keywords: const ['缓存', 'cache', '清理', 'clean', '空间', 'storage'],
             onTap: () => _clearCache(context, ref),
           ),
@@ -985,12 +1073,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.language,
             subtitle: s.languageName(language),
+            icon: Icons.translate_rounded,
+            iconTone: toneGeneral,
             keywords: const ['语言', 'language', '中文', 'english', '英文', '简体'],
             onTap: () => _showLanguageDialog(context),
           ),
           SettingsEntry(
             title: s.forceLandscape,
             subtitle: s.forceLandscapeSubtitle,
+            icon: Icons.screen_rotation_rounded,
+            iconTone: toneGeneral,
             keywords: const [
               '横屏',
               'landscape',
@@ -1007,6 +1099,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.simplifyEffects,
             subtitle: s.simplifyEffectsSubtitle,
+            icon: Icons.bolt_rounded,
+            iconTone: toneGeneral,
             keywords: const [
               '动效',
               'effects',
@@ -1024,6 +1118,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.resetSettings,
             subtitle: s.resetSettingsSubtitle,
+            icon: Icons.restart_alt_rounded,
+            iconTone: AppColors.error,
             keywords: const [
               '重置',
               'reset',
@@ -1040,9 +1136,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       SettingsSectionSpec(
         title: s.about,
         leadIn: [
-          _SettingRow(name: s.version, value: kAppVersionLabel),
+          _SettingRow(
+            name: s.version, value: kAppVersionLabel,
+            icon: Icons.info_outline_rounded,
+            iconTone: toneAbout,
+          ),
           _DeviceIdRow(
             deviceId: ref.watch(settingsDeviceIdProvider).valueOrNull,
+            iconTone: toneAbout,
           ),
         ],
         entries: [
@@ -1051,6 +1152,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               title: s.checkUpdates,
               // 版本号已经由上面那张「版本」行给出，这里再写一遍只是重复。
               subtitle: '',
+              icon: Icons.system_update_rounded,
+              iconTone: toneAbout,
               keywords: const [
                 '更新',
                 'update',
@@ -1065,6 +1168,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.diagnostics,
             subtitle: s.diagnosticsSubtitle,
+            icon: Icons.bug_report_rounded,
+            iconTone: toneAbout,
             keywords: const [
               '日志',
               'log',
@@ -1079,6 +1184,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsEntry(
             title: s.termsTitle,
             subtitle: s.termsEntrySubtitle,
+            icon: Icons.description_rounded,
+            iconTone: toneAbout,
             keywords: const [
               '条款',
               'terms',
@@ -1109,42 +1216,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         entry.subtitle,
         entry.toggleValue!,
         entry.onToggle!,
+        icon: entry.icon,
+        iconTone: entry.iconTone,
       );
     }
     return _SettingsNavTile(
       title: entry.title,
       subtitle: entry.subtitle,
+      subtitleBuilder: entry.subtitleBuilder,
+      icon: entry.icon,
+      iconTone: entry.iconTone,
       onTap: entry.onTap ?? () {},
       trailing: entry.trailing,
       captureExpandOrigin: entry.captureExpandOrigin,
-    );
-  }
-
-  /// 睡眠定时开着时，行尾给一颗「取消」；其余时候这把位子留空。
-  Widget? _sleepTimerTrailing(BuildContext context, WidgetRef ref, S s) {
-    if (ref.watch(sleepTimerProvider) is! SleepTimerRunning) return null;
-    return TextButton(
-      onPressed: () {
-        ref.read(sleepTimerProvider.notifier).cancelTimer();
-        showAppNotification(
-          s.sleepTimerCancelled,
-          type: AppNotificationType.success,
-        );
-      },
-      style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        minimumSize: Size.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        foregroundColor: AppColors.accentOf(context),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.timer_off_outlined, size: 16),
-          const SizedBox(width: 4),
-          Text(s.cancel, style: const TextStyle(fontSize: 12)),
-        ],
-      ),
     );
   }
 
@@ -1161,62 +1245,77 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     String title,
     String subtitle,
     bool value,
-    ValueChanged<bool> onChanged,
-  ) {
-    void toggle() => onChanged(!value);
+    ValueChanged<bool> onChanged, {
+    IconData? icon,
+    Color? iconTone,
+  }) {
+    void toggle() {
+      unawaited(HapticFeedback.selectionClick());
+      onChanged(!value);
+    }
     return MergeSemantics(
-      child: InkWell(
-        onTap: toggle,
-        // 卡片不再裁剪内容，水波纹自己按卡片圆角收边（见 kSettingsCardRadius）。
-        customBorder: const RoundedRectangleBorder(
-          borderRadius: kSettingsCardRadius,
-        ),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          // 三种行（纯标题 / 带副标题 / 带开关）统一到同一高度，见
-          // [kSettingsRowMinHeight]。
-          constraints: const BoxConstraints(minHeight: kSettingsRowMinHeight),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: settingsRowTitleStyle(
-                        AppColors.onScaffold(context),
-                      ),
-                    ),
-                    if (subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: settingsRowSubtitleStyle(
-                          AppColors.secondaryText(context),
-                        ),
-                      ),
-                    ],
+      child: Builder(
+        builder: (rowContext) {
+          final rowRadius = settingsRowBorderRadiusOf(rowContext);
+          return InkWell(
+            onTap: toggle,
+            // 卡片不再裁剪内容，水波纹按该行位置圆角收边。
+            customBorder: RoundedRectangleBorder(borderRadius: rowRadius),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              // 三种行（纯标题 / 带副标题 / 带开关）统一到同一高度，见
+              // [kSettingsRowMinHeight]。
+              constraints: const BoxConstraints(
+                minHeight: kSettingsRowMinHeight,
+              ),
+              child: Row(
+                children: [
+                  if (icon != null) ...[
+                    SettingsRowIconBadge(icon: icon, tone: iconTone),
+                    const SizedBox(width: 12),
                   ],
-                ),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: settingsRowTitleStyle(
+                            AppColors.onScaffold(rowContext),
+                          ),
+                        ),
+                        if (subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: settingsRowSubtitleStyle(
+                              AppColors.secondaryText(rowContext),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IgnorePointer(
+                    child: FxSwitch(
+                      value: value,
+                      onChanged: onChanged,
+                      // 行高由 kSettingsRowMinHeight 统一保证，开关不必再撑
+                      // 到 48——否则带开关的行会比别的行高出 8。
+                      height: 40,
+                    ),
+                  ),
+                ],
               ),
-              IgnorePointer(
-                child: FxSwitch(
-                  value: value,
-                  onChanged: onChanged,
-                  // 行高由 kSettingsRowMinHeight 统一保证，开关不必再撑
-                  // 到 48——否则带开关的行会比别的行高出 8。
-                  height: 40,
-                ),
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -1933,10 +2032,107 @@ class _SettingsScrollListState extends State<_SettingsScrollList> {
   }
 }
 
+class _SleepTimerSubtitle extends ConsumerWidget {
+  const _SleepTimerSubtitle();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = sleepTimerSubtitle(
+      ref.watch(sleepTimerProvider),
+      locale: Localizations.localeOf(context),
+    );
+    if (text.isEmpty) return const SizedBox.shrink();
+    return Text(
+      text,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: settingsRowSubtitleStyle(
+        AppColors.secondaryText(context),
+      ).copyWith(fontFeatures: AppText.tabular),
+    );
+  }
+}
+
+class _SleepTimerTrailing extends ConsumerWidget {
+  const _SleepTimerTrailing();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final running = ref.watch(sleepTimerProvider) is SleepTimerRunning;
+    if (!running) {
+      return Icon(
+        Icons.chevron_right_rounded,
+        size: 20,
+        color: AppColors.mutedText(context),
+      );
+    }
+    final s = S.of(context);
+    return TextButton(
+      onPressed: () {
+        ref.read(sleepTimerProvider.notifier).cancelTimer();
+        showAppNotification(
+          s.sleepTimerCancelled,
+          type: AppNotificationType.success,
+        );
+      },
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        foregroundColor: AppColors.accentOf(context),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.timer_off_outlined, size: 16),
+          const SizedBox(width: 4),
+          Text(s.cancel, style: const TextStyle(fontSize: 12)),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccentColorTrailing extends ConsumerWidget {
+  const _AccentColorTrailing();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final followsCover = ref.watch(coverThemedAccentProvider);
+    final manualAccent = ref.watch(accentColorProvider);
+    final coverAccent = followsCover
+        ? ref.watch(coverPaletteProvider.select((v) => v.valueOrNull?.accent))
+        : null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 18,
+          height: 18,
+          decoration: BoxDecoration(
+            color: coverAccent ?? manualAccent,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.cardBorder(context)),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Icon(
+          Icons.chevron_right_rounded,
+          size: 20,
+          color: AppColors.mutedText(context),
+        ),
+      ],
+    );
+  }
+}
+
 class _SettingsNavTile extends StatefulWidget {
   const _SettingsNavTile({
     required this.title,
     required this.subtitle,
+    this.subtitleBuilder,
+    this.icon,
+    this.iconTone,
     required this.onTap,
     this.trailing,
     this.captureExpandOrigin = false,
@@ -1944,6 +2140,9 @@ class _SettingsNavTile extends StatefulWidget {
 
   final String title;
   final String subtitle;
+  final WidgetBuilder? subtitleBuilder;
+  final IconData? icon;
+  final Color? iconTone;
   final VoidCallback onTap;
   final Widget? trailing;
   final bool captureExpandOrigin;
@@ -1957,16 +2156,21 @@ class _SettingsNavTileState extends State<_SettingsNavTile> {
 
   @override
   Widget build(BuildContext context) {
+    final rowRadius = settingsRowBorderRadiusOf(context);
     final tile = InkWell(
-      // 同 _buildSwitchTile：水波纹按卡片圆角自己收边。
-      customBorder: const RoundedRectangleBorder(
-        borderRadius: kSettingsCardRadius,
-      ),
+      // 同 _buildSwitchTile：水波纹按该行位置圆角收边。
+      customBorder: RoundedRectangleBorder(borderRadius: rowRadius),
       onTap: widget.captureExpandOrigin
-          ? () async {
+          ? () {
               final anchor = _anchorKey.currentContext;
-              if (anchor != null) await captureCardExpandOrigin(anchor);
-              if (context.mounted) widget.onTap();
+              // 源矩形在首帧之前已同步记录；GPU 位图异步回读不阻塞跳转首帧，
+              // 消除每次点击设置子页前 50~100ms 的停顿。
+              if (anchor != null) {
+                unawaited(
+                  captureCardExpandOrigin(anchor).catchError((_) {}),
+                );
+              }
+              widget.onTap();
             }
           : widget.onTap,
       child: Container(
@@ -1974,6 +2178,10 @@ class _SettingsNavTileState extends State<_SettingsNavTile> {
         constraints: const BoxConstraints(minHeight: kSettingsRowMinHeight),
         child: Row(
           children: [
+            if (widget.icon != null) ...[
+              SettingsRowIconBadge(icon: widget.icon!, tone: widget.iconTone),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -1985,7 +2193,10 @@ class _SettingsNavTileState extends State<_SettingsNavTile> {
                     overflow: TextOverflow.ellipsis,
                     style: settingsRowTitleStyle(AppColors.onScaffold(context)),
                   ),
-                  if (widget.subtitle.isNotEmpty) ...[
+                  if (widget.subtitleBuilder != null) ...[
+                    const SizedBox(height: 3),
+                    widget.subtitleBuilder!(context),
+                  ] else if (widget.subtitle.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(
                       widget.subtitle,
@@ -1999,8 +2210,13 @@ class _SettingsNavTileState extends State<_SettingsNavTile> {
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             widget.trailing ??
-                Icon(Icons.chevron_right, color: AppColors.mutedText(context)),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: AppColors.mutedText(context),
+                ),
           ],
         ),
       ),
@@ -2016,8 +2232,15 @@ class _SettingsNavTileState extends State<_SettingsNavTile> {
 class _SettingRow extends StatelessWidget {
   final String name;
   final String value;
+  final IconData? icon;
+  final Color? iconTone;
 
-  const _SettingRow({required this.name, required this.value});
+  const _SettingRow({
+    required this.name,
+    required this.value,
+    this.icon,
+    this.iconTone,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -2026,14 +2249,14 @@ class _SettingRow extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: kSettingsRowMinHeight),
       child: Row(
         children: [
+          if (icon != null) ...[
+            SettingsRowIconBadge(icon: icon!, tone: iconTone),
+            const SizedBox(width: 12),
+          ],
           Expanded(
             child: Text(
               name,
-              style: TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w500,
-                color: AppColors.onScaffold(context),
-              ),
+              style: settingsRowTitleStyle(AppColors.onScaffold(context)),
             ),
           ),
           Text(
@@ -2041,6 +2264,7 @@ class _SettingRow extends StatelessWidget {
             style: TextStyle(
               fontSize: 12.5,
               color: AppColors.secondaryText(context),
+              fontFeatures: AppText.tabular,
             ),
           ),
         ],
@@ -2050,9 +2274,10 @@ class _SettingRow extends StatelessWidget {
 }
 
 class _DeviceIdRow extends StatelessWidget {
-  const _DeviceIdRow({required this.deviceId});
+  const _DeviceIdRow({required this.deviceId, this.iconTone});
 
   final String? deviceId;
+  final Color? iconTone;
 
   @override
   Widget build(BuildContext context) {
@@ -2061,13 +2286,13 @@ class _DeviceIdRow extends StatelessWidget {
     final short = raw.length > 12
         ? '${raw.substring(0, 8)}…${raw.substring(raw.length - 4)}'
         : (raw.isEmpty ? S.of(context).loading : raw);
+    final rowRadius = settingsRowBorderRadiusOf(context);
     return InkWell(
-      customBorder: const RoundedRectangleBorder(
-        borderRadius: kSettingsCardRadius,
-      ),
+      customBorder: RoundedRectangleBorder(borderRadius: rowRadius),
       onTap: full == null
           ? null
           : () async {
+              unawaited(HapticFeedback.selectionClick());
               await setClipboardText(full);
               if (!context.mounted) return;
               showAppNotification(S.of(context).deviceUuidCopied);
@@ -2075,42 +2300,49 @@ class _DeviceIdRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         constraints: const BoxConstraints(minHeight: kSettingsRowMinHeight),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Text(
-              S.of(context).deviceUuid,
-              style: TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w500,
-                color: AppColors.onScaffold(context),
-              ),
+            SettingsRowIconBadge(
+              icon: Icons.perm_device_info_rounded,
+              tone: iconTone,
             ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    short,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontFamily: 'monospace',
-                      color: AppColors.mutedText(context),
-                    ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    S.of(context).deviceUuid,
+                    style: settingsRowTitleStyle(AppColors.onScaffold(context)),
                   ),
-                ),
-                if (full != null) ...[
-                  const SizedBox(width: 8),
-                  Icon(
-                    Icons.copy_rounded,
-                    size: 16,
-                    color: AppColors.mutedText(context),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          short,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontFamily: 'monospace',
+                            color: AppColors.mutedText(context),
+                          ),
+                        ),
+                      ),
+                      if (full != null) ...[
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.copy_rounded,
+                          size: 16,
+                          color: AppColors.mutedText(context),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
-              ],
+              ),
             ),
           ],
         ),

@@ -87,7 +87,18 @@ class LxMusicApp extends ConsumerWidget {
         : null;
     final accentColor = coverPalette?.accent ?? manualAccent;
     final language = ref.watch(appLanguageProvider);
-    LowMemory.active = ref.watch(simplifyEffectsProvider);
+    final simplifyEffects = ref.watch(simplifyEffectsProvider);
+    LowMemory.active = simplifyEffects;
+    GlassEffectConfig.applyPerformanceMode(reduceEffects: simplifyEffects);
+    // 合理限制解码图片内存上限，防止高分辨率封面长期占用显存导致手机发热和 OOM。
+    final targetImageCacheBytes = simplifyEffects
+        ? 30 * 1024 * 1024
+        : 60 * 1024 * 1024;
+    if (PaintingBinding.instance.imageCache.maximumSizeBytes !=
+        targetImageCacheBytes) {
+      PaintingBinding.instance.imageCache.maximumSizeBytes =
+          targetImageCacheBytes;
+    }
     // 界面材质的统一不透明度：玻璃面只剩透明度，这一档在根节点写进静态配置，
     // 之后所有 GlassSurface / LiquidGlassSurface 取值时都会乘上它。
     GlassEffectConfig.setSurfaceOpacity(ref.watch(glassOpacityProvider));
@@ -211,6 +222,9 @@ class _CloudSyncHostState extends ConsumerState<CloudSyncHost>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appForeground = state == AppLifecycleState.resumed;
+    final backgrounded =
+        state == AppLifecycleState.paused || state == AppLifecycleState.hidden;
+    ref.read(playerPositionProvider.notifier).setAppBackgrounded(backgrounded);
     final sync = ref.read(cloudSyncProvider.notifier);
     if (state == AppLifecycleState.resumed) {
       sync.resumed();

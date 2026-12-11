@@ -72,19 +72,33 @@ class LockScreenSyncService {
       _handler.playbackState
           .map(lockScreenPlaybackSnapshot)
           .distinct()
-          .listen((_) => _syncNow()),
+          .listen((snapshot) {
+            _syncTimer(snapshot.playing);
+            _syncNow();
+          }),
     );
     _subscriptions.add(
       _handler.playerStream
           .switchMap((player) => player.positionDiscontinuityStream)
           .listen((_) => _syncNow()),
     );
-    _positionTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => _syncTick(),
-    );
+    _syncTimer(_handler.playbackState.value.playing);
     if (_disposed) return;
     await _syncNow();
+  }
+
+  /// 仅在实际播放时启用小组件轮询；暂停/停止立即停表，避免空闲每 10 秒唤醒
+  /// CPU 并反复触发 iOS WidgetKit reload。
+  void _syncTimer(bool playing) {
+    if (_disposed || !playing) {
+      _positionTimer?.cancel();
+      _positionTimer = null;
+      return;
+    }
+    _positionTimer ??= Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _syncTick(),
+    );
   }
 
   Future<void> dispose() async {
@@ -167,11 +181,15 @@ class LockScreenSyncService {
   }
 
   Future<void> _syncTick() async {
-    if (_disposed || _handler.mediaItem.value == null) return;
+    if (_disposed ||
+        _handler.mediaItem.value == null ||
+        !_handler.playbackState.value.playing) {
+      return;
+    }
     try {
       final lyric = _currentLyricLine?.call() ?? '';
       final lyricChanged = lyric != _lastLyric;
-      if (!lyricChanged && _positionTick % 10 != 0) {
+      if (!lyricChanged && _positionTick % 8 != 0) {
         _positionTick++;
         return;
       }

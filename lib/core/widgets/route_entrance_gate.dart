@@ -51,7 +51,10 @@ class _RouteEntranceGateState extends State<RouteEntranceGate> {
         if (_offstageRetries < _maxOffstageRetries) {
           _offstageRetries += 1;
           _checkAfterFrame();
+          return;
         }
+        // 超过重试上限后兜底释放，避免极端情况下永远停在占位态不加载封面。
+        _settle();
         return;
       }
       _settleIfFinished();

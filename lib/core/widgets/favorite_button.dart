@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koyze/core/theme/app_colors.dart';
 import 'package:koyze/l10n/app_strings.dart';
@@ -95,6 +96,7 @@ class _FavoriteButtonState extends ConsumerState<FavoriteButton>
 
   Future<void> _toggle() async {
     if (_pending) return;
+    unawaited(HapticFeedback.selectionClick());
     final current = _currentFavorite;
     final next = !current;
     setState(() {

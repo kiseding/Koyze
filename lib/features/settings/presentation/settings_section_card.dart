@@ -9,6 +9,59 @@ import '../../../core/theme/app_tokens.dart';
 /// 同一半径自己收边——两处必须一致，否则按下时涟漪会从卡片圆角外面探出来。
 const BorderRadius kSettingsCardRadius = BorderRadius.all(Radius.circular(18));
 
+const Radius _kSettingsCardCorner = Radius.circular(18);
+
+/// 传给卡片内每一行的精准水波纹圆角：首行仅上圆角、末行仅下圆角、中间行直角、
+/// 单行卡四角全圆，避免中间行按下时出现胶囊形水波纹。
+class _SettingsRowRadiusScope extends InheritedWidget {
+  const _SettingsRowRadiusScope({
+    required this.borderRadius,
+    required super.child,
+  });
+
+  final BorderRadius borderRadius;
+
+  @override
+  bool updateShouldNotify(_SettingsRowRadiusScope oldWidget) =>
+      borderRadius != oldWidget.borderRadius;
+}
+
+BorderRadius settingsRowBorderRadiusOf(BuildContext context) {
+  return context
+          .dependOnInheritedWidgetOfExactType<_SettingsRowRadiusScope>()
+          ?.borderRadius ??
+      kSettingsCardRadius;
+}
+
+/// 统一的设置行前缀图标徽章（30×30 柔和底色圆角框），让长列表具备清晰的视觉锚点。
+class SettingsRowIconBadge extends StatelessWidget {
+  const SettingsRowIconBadge({
+    super.key,
+    required this.icon,
+    this.tone,
+  });
+
+  final IconData icon;
+  final Color? tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    final base = tone ?? AppColors.accentOf(context);
+    final fg = isDark ? base : Color.lerp(base, Colors.black, 0.14)!;
+    return Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        color: base.withValues(alpha: isDark ? 0.16 : 0.11),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      alignment: Alignment.center,
+      child: Icon(icon, size: 17, color: fg),
+    );
+  }
+}
+
 /// 每一行设置的最小高度。
 ///
 /// 取「标题 + 一行副标题」那一档：以前纯导航行 41、带开关行 56、带副标题
@@ -90,12 +143,17 @@ class SettingsSectionCard extends StatelessWidget {
             child: Column(
               children: [
                 for (var i = 0; i < children.length; i++) ...[
-                  children[i],
+                  _SettingsRowRadiusScope(
+                    borderRadius: _radiusForRow(i, children.length),
+                    child: children[i],
+                  ),
                   if (i < children.length - 1)
                     Divider(
                       height: 1,
                       thickness: 0.5,
-                      color: AppColors.cardBorder(context),
+                      indent: 58,
+                      endIndent: 16,
+                      color: AppColors.hairline(context),
                     ),
                 ],
               ],
@@ -104,6 +162,17 @@ class SettingsSectionCard extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  static BorderRadius _radiusForRow(int index, int count) {
+    if (count <= 1) return kSettingsCardRadius;
+    if (index == 0) {
+      return const BorderRadius.vertical(top: _kSettingsCardCorner);
+    }
+    if (index == count - 1) {
+      return const BorderRadius.vertical(bottom: _kSettingsCardCorner);
+    }
+    return BorderRadius.zero;
   }
 }
 

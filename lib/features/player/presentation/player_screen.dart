@@ -6,6 +6,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../l10n/app_strings.dart';
@@ -14,6 +15,7 @@ import '../../../core/card_expand.dart';
 import '../../../core/pagination/page_range.dart';
 import '../../../core/player_route_progress.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/cover_palette_provider.dart';
 import '../../car_mode/presentation/car_mode_provider.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -406,6 +408,7 @@ class _PlayerProgress extends ConsumerWidget {
                                   ..dragStartBehavior = DragStartBehavior.down
                                   ..onStart = ((d) {
                                     if (!hasDuration) return;
+                                    HapticFeedback.selectionClick();
                                     onDragStart(ratioAt(d.localPosition));
                                   })
                                   ..onUpdate = ((d) {
@@ -433,11 +436,16 @@ class _PlayerProgress extends ConsumerWidget {
                             child: PlayerProgressBar(
                               ratio: ratio,
                               accentColor: AppColors.accentOf(context),
-                              trackColor: AppColors.cardBorder(context),
+                              trackColor: AppColors.onScaffold(context)
+                                  .withValues(
+                                    alpha: AppColors.isDark(context)
+                                        ? 0.18
+                                        : 0.14,
+                                  ),
                               seeking: seeking,
                               animationDuration: motionDuration(
                                 context,
-                                const Duration(milliseconds: 150),
+                                MotionDuration.micro,
                               ),
                             ),
                           ),
@@ -650,9 +658,9 @@ double _portraitDensityFor(double screenHeight) {
 double _densityLerp(double tight, double loose, double density) =>
     tight + (loose - tight) * density;
 
-const kFullPlayerArtworkSwitchDuration = Duration(milliseconds: 860);
-const kFullPlayerTrackSwitchDuration = Duration(milliseconds: 880);
-const kFullPlayerTrackSwitchReverseDuration = MotionDuration.playerReverse;
+const kFullPlayerArtworkSwitchDuration = Duration(milliseconds: 380);
+const kFullPlayerTrackSwitchDuration = Duration(milliseconds: 400);
+const kFullPlayerTrackSwitchReverseDuration = Duration(milliseconds: 280);
 
 Rect _miniArtworkRect(Rect miniRect) {
   // 迷你栏两种高度：78（悬浮卡片，横屏/桌面）与 66（竖屏玻璃栏）。
@@ -1301,7 +1309,27 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final duration = ref.watch(durationProvider).value ?? currentMusic.duration;
     // 这几项在正文构建时被直接读取；缓存正文必须把它们计入签名，
     // 否则频谱开关/音质变化不会刷新正文。
-    final mediaForQuality = ref.watch(currentMediaItemProvider).value;
+    final mediaForQuality = ref.watch(
+      currentMediaItemProvider.select((state) {
+        final item = state.value;
+        final extras = item?.extras;
+        if (extras == null) return item?.id;
+        final meta = extras['meta'];
+        return (
+          item?.id,
+          extras['resolvedPlatform']?.toString(),
+          extras['platform']?.toString(),
+          extras['local'] == true,
+          extras['source']?.toString(),
+          extras['requestedQuality']?.toString(),
+          extras['actualQuality']?.toString(),
+          extras['localActualQuality']?.toString(),
+          meta is Map ? meta['localActualQuality']?.toString() : null,
+          extras['remoteUrl']?.toString(),
+          extras['url']?.toString(),
+        );
+      }),
+    );
     final spectrumForBody = ref.watch(playerSpectrumProvider);
     final spectrumSupported = ref.watch(playerSpectrumSupportedProvider);
     final resolvingPlayback = ref.watch(
@@ -1338,13 +1366,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final dismissThreshold = screenH * 0.4; // 超过 2/5 关闭
     _dragDistance = screenH * 0.42; // 拖动跟手 morph 的满程距离
 
-    // 播放页的背景是封面压暗后的深色，和主题亮度无关：浅色主题下打开
-    // 播放器，背景照样是暗的，状态栏这时必须用白色图标。不套这层的话
-    // 会跟着根节点的兜底走成深色图标，压在暗背景上同样看不见。
-    return DarkSystemBars(
-      child: ValueListenableBuilder<double>(
-        valueListenable: playerRouteProgress,
-        builder: (context, progress, _) {
+    // 状态栏图标跟随播放器当前明暗主题：深色背景配浅色图标，浅色背景配深色图标，
+    // 修正浅色模式下白底白字状态栏不可读的问题。
+    final playerContent = ValueListenableBuilder<double>(
+      valueListenable: playerRouteProgress,
+      builder: (context, progress, _) {
           // 读取真实布局几何（上一帧已布局），morph 覆盖层终点与页面内容
           // 严格一致，展开/收起全程无跳变；未布局（首帧）时回退估算值。
           _recordMorphTargets();
@@ -1716,8 +1742,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             ],
           );
         },
-      ),
-    );
+      );
+    return Theme.of(context).brightness == Brightness.dark
+        ? DarkSystemBars(child: playerContent)
+        : playerContent;
   }
 
   /// 播放器主体（含拖拽收起手势）。
@@ -1953,7 +1981,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   Widget _buildSourceQualityBar(MusicItem music) {
-    final media = ref.watch(currentMediaItemProvider).value;
+    final media = ref.read(currentMediaItemProvider).value;
     final extras = media?.extras ?? music.toJson();
     final platform =
         (extras['resolvedPlatform'] ?? extras['platform'] ?? music.platform)
@@ -2021,6 +2049,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             fontSize: 12,
             letterSpacing: 0.5,
             height: 1.5,
+            fontFeatures: AppText.tabular,
           ),
         ),
       ),
@@ -2040,58 +2069,63 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   Widget _buildAppBar(BuildContext context, MusicItem music) {
+    final isDark = AppColors.isDark(context);
+    final pillColor = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : Colors.black.withValues(alpha: 0.06);
+    final pillBorder = isDark
+        ? Colors.white.withValues(alpha: 0.14)
+        : Colors.black.withValues(alpha: 0.08);
+    final iconColor = AppColors.onScaffold(context).withValues(alpha: 0.86);
+
+    Widget circularChromeButton({required Widget child}) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: pillColor,
+        shape: BoxShape.circle,
+        border: Border.all(color: pillBorder, width: 0.8),
+      ),
+      child: SizedBox(width: 38, height: 38, child: Center(child: child)),
+    );
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          SizedBox(
-            width: 36,
-            height: 36,
-            child: GlassSurface(
-              style: AppGlassStyle.chrome,
-              borderRadius: BorderRadius.circular(18),
-              // 全屏播放器是唯一保留背景模糊的界面：圆钮背后就是封面，
-              // 模糊 + 淡染色才压得住浅色封面上的一片高光。
-              blurBehind: true,
-              child: Pressable(
-                tooltip: _currentPage == 0
-                    ? S.of(context).collapsePlayer
-                    : S.of(context).backToArtwork,
-                scale: 0.9,
-                onTap: () {
-                  if (_currentPage == 1) {
-                    // 从歌词页返回封面页。
-                    if (reduceMotion(context)) {
-                      _pageController.jumpToPage(0);
-                    } else {
-                      _pageController.animateToPage(
-                        0,
-                        duration: const Duration(milliseconds: 360),
-                        curve: MotionCurve.iosSpring,
-                      );
-                    }
-                  } else {
-                    _dismissPlayer();
-                  }
-                },
-                child: SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: AnimatedRotation(
-                    // 封面页朝下（收起）；歌词页顺时针旋转 90° 朝左（返回封面）。
-                    turns: _currentPage == 1 ? 0.25 : 0,
-                    duration: motionDuration(
-                      context,
-                      const Duration(milliseconds: 320),
-                    ),
+          Pressable(
+            tooltip: _currentPage == 0
+                ? S.of(context).collapsePlayer
+                : S.of(context).backToArtwork,
+            scale: 0.9,
+            onTap: () {
+              if (_currentPage == 1) {
+                // 从歌词页返回封面页。
+                if (reduceMotion(context)) {
+                  _pageController.jumpToPage(0);
+                } else {
+                  _pageController.animateToPage(
+                    0,
+                    duration: const Duration(milliseconds: 360),
                     curve: MotionCurve.iosSpring,
-                    child: Icon(
-                      Icons.keyboard_arrow_down,
-                      color: AppColors.secondaryText(context),
-                      size: 20,
-                    ),
-                  ),
+                  );
+                }
+              } else {
+                _dismissPlayer();
+              }
+            },
+            child: circularChromeButton(
+              child: AnimatedRotation(
+                // 封面页朝下（收起）；歌词页顺时针旋转 90° 朝左（返回封面）。
+                turns: _currentPage == 1 ? 0.25 : 0,
+                duration: motionDuration(
+                  context,
+                  const Duration(milliseconds: 320),
+                ),
+                curve: MotionCurve.iosSpring,
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: iconColor,
+                  size: 22,
                 ),
               ),
             ),
@@ -2104,10 +2138,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     ? S.of(context).nowPlaying
                     : S.of(context).lyrics,
                 style: TextStyle(
-                  color: AppColors.secondaryText(context),
-                  fontSize: 12,
+                  color: AppColors.onScaffold(context).withValues(alpha: 0.86),
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  letterSpacing: 1.8,
+                  letterSpacing: 1.2,
                 ),
               ),
               const SizedBox(height: 6),
@@ -2118,12 +2152,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             tooltip: S.of(context).more,
             scale: 0.9,
             onTap: () => _showMoreMenu(context, music),
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Icon(
-                Icons.more_vert,
-                color: AppColors.secondaryText(context),
-              ),
+            child: circularChromeButton(
+              child: Icon(Icons.more_vert_rounded, color: iconColor, size: 20),
             ),
           ),
         ],
@@ -2299,9 +2329,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       borderRadius: BorderRadius.circular(22),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withAlpha(40),
+                          color: Colors.black.withValues(
+                            alpha: AppColors.isDark(context) ? 0.34 : 0.14,
+                          ),
                           blurRadius: 20,
                           offset: const Offset(0, 10),
+                        ),
+                        // 融入封面双色氛围弥散光晕，增强大封面漂浮纵深感。
+                        BoxShadow(
+                          color:
+                              (ref.watch(coverPaletteProvider).valueOrNull
+                                          ?.secondary ??
+                                      AppColors.accentOf(context))
+                                  .withValues(
+                                    alpha: AppColors.isDark(context)
+                                        ? 0.24
+                                        : 0.14,
+                                  ),
+                          blurRadius: 34,
+                          spreadRadius: -4,
+                          offset: const Offset(0, 14),
                         ),
                       ],
                     ),
@@ -2774,9 +2821,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             child: Padding(
               padding: const EdgeInsets.all(8),
               child: Icon(
-                Icons.skip_previous,
+                Icons.skip_previous_rounded,
                 color: AppColors.onScaffold(context),
-                size: 32,
+                size: 34,
               ),
             ),
           ),
@@ -2793,9 +2840,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             child: Padding(
               padding: const EdgeInsets.all(8),
               child: Icon(
-                Icons.skip_next,
+                Icons.skip_next_rounded,
                 color: AppColors.onScaffold(context),
-                size: 32,
+                size: 34,
               ),
             ),
           ),
@@ -2806,7 +2853,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             child: Padding(
               padding: const EdgeInsets.all(8),
               child: Icon(
-                Icons.queue_music,
+                Icons.queue_music_rounded,
                 color: AppColors.mutedText(context),
                 size: 22,
               ),
@@ -4010,7 +4057,11 @@ class _PlayerCoverBackdropState extends ConsumerState<_PlayerCoverBackdrop>
     _pendingKey = nextKey;
     if (artwork != null && artwork.isNotEmpty) {
       try {
-        await precacheImage(ArtworkNetworkImage(artwork), context);
+        // 与 PlayerBackdropArtwork 的 160px 解码档位保持一致，避免整图双解码。
+        await precacheImage(
+          ResizeImage.resizeIfNeeded(160, null, ArtworkNetworkImage(artwork)),
+          context,
+        );
       } catch (error) {
         AppLog.instance.record(
           'player.artwork',
@@ -4032,8 +4083,14 @@ class _PlayerCoverBackdropState extends ConsumerState<_PlayerCoverBackdrop>
     setState(() => _previousArtwork = null);
   }
 
+  late final CurvedAnimation _curved = CurvedAnimation(
+    parent: _controller,
+    curve: MotionCurve.iosSpring,
+  );
+
   @override
   void dispose() {
+    _curved.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -4053,10 +4110,6 @@ class _PlayerCoverBackdropState extends ConsumerState<_PlayerCoverBackdrop>
       ),
     );
     final reduced = reduceMotion(context);
-    final curved = CurvedAnimation(
-      parent: _controller,
-      curve: MotionCurve.iosSpring,
-    );
     // 只在播放时漂移：暂停时背景还在动会让人以为播放没停，而且一直跑动画
     // 等于让引擎永不休眠（pumpAndSettle 这类等待也就永远等不到静止）。
     final flowing =
@@ -4067,14 +4120,21 @@ class _PlayerCoverBackdropState extends ConsumerState<_PlayerCoverBackdrop>
       blur: blur,
       flowing: flowing,
     );
+    final palette = ref.watch(coverPaletteProvider).valueOrNull;
+    final scaffoldColor = Theme.of(context).scaffoldBackgroundColor;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // 无渐变暗角：仅用封面提取基底色与主题底色柔和混匀作为纯色背景基底。
+    final baseColor = palette == null
+        ? scaffoldColor
+        : Color.lerp(scaffoldColor, palette.background, isDark ? 0.45 : 0.08)!;
     return IgnorePointer(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ColoredBox(color: Theme.of(context).scaffoldBackgroundColor),
+          ColoredBox(color: baseColor),
           if (!reduced && _previousArtwork != null)
             FadeTransition(
-              opacity: ReverseAnimation(curved),
+              opacity: ReverseAnimation(_curved),
               child: PlayerBackdropArtwork(
                 artwork: _previousArtwork,
                 blur: blur,
@@ -4085,7 +4145,7 @@ class _PlayerCoverBackdropState extends ConsumerState<_PlayerCoverBackdrop>
           if (reduced)
             current
           else
-            FadeTransition(opacity: curved, child: current),
+            FadeTransition(opacity: _curved, child: current),
           ColoredBox(color: dim),
         ],
       ),

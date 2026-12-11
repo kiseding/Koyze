@@ -782,9 +782,15 @@ class PlaylistService {
         playlists: _withSystemPlaylists(mutation.next),
       );
       await _repository.save(snapshot);
-      final persisted = _repository is PlaylistSongPageRepository
-          ? await _repository.load()
-          : snapshot;
+      final repository = _repository;
+      final cached = repository is CachedPlaylistSnapshotRepository
+          ? (repository as CachedPlaylistSnapshotRepository).peekSnapshot()
+          : null;
+      final persisted =
+          cached ??
+          (repository is PlaylistSongPageRepository
+              ? await repository.load()
+              : snapshot);
       _playlists
         ..clear()
         ..addAll(persisted.playlists);

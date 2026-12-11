@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -113,6 +114,30 @@ void debugResetCardExpandOrigins() {
 final ValueNotifier<bool> cardExpandSourceHidden = ValueNotifier<bool>(false);
 GlobalKey? cardExpandHiddenKey;
 
+/// 按源卡片 [GlobalKey] 隔离的显隐通知器，避免一次路由返回触发四页全部卡片重建。
+final Expando<ValueNotifier<bool>> _sourceHiddenByKey =
+    Expando<ValueNotifier<bool>>('cardExpandSourceHiddenByKey');
+
+ValueNotifier<bool> _sourceHiddenNotifierFor(GlobalKey key) {
+  return _sourceHiddenByKey[key] ??= ValueNotifier<bool>(
+    cardExpandSourceHidden.value && identical(cardExpandHiddenKey, key),
+  );
+}
+
+void _setSourceKeyHidden(GlobalKey key, bool hidden) {
+  if (hidden) {
+    cardExpandHiddenKey = key;
+    cardExpandSourceHidden.value = true;
+    _sourceHiddenByKey[key]?.value = true;
+    return;
+  }
+  _sourceHiddenByKey[key]?.value = false;
+  if (identical(cardExpandHiddenKey, key)) {
+    cardExpandHiddenKey = null;
+    cardExpandSourceHidden.value = false;
+  }
+}
+
 /// Hides the exact captured source row during the closing morph.
 ///
 /// The opacity lives outside the repaint boundary so a late visibility update
@@ -130,10 +155,9 @@ class CardExpandSourceVisibility extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<bool>(
-      valueListenable: cardExpandSourceHidden,
+      valueListenable: _sourceHiddenNotifierFor(sourceKey),
       builder: (context, hidden, child) {
-        final visible = !hidden || !identical(cardExpandHiddenKey, sourceKey);
-        return Opacity(opacity: visible ? 1 : 0, child: child);
+        return Opacity(opacity: hidden ? 0 : 1, child: child);
       },
       child: child,
     );
@@ -232,7 +256,26 @@ class _CardDismissSession {
   bool locked = false;
   bool dragActive = false;
 
+  Animation<double>? _curvedParent;
+  CurvedAnimation? _curved;
+
+  CurvedAnimation curvedFor(Animation<double> parent) {
+    if (identical(_curvedParent, parent) && _curved != null) {
+      return _curved!;
+    }
+    _curved?.dispose();
+    _curvedParent = parent;
+    return _curved = CurvedAnimation(
+      parent: parent,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.linear,
+    );
+  }
+
   void dispose() {
+    _curved?.dispose();
+    _curved = null;
+    _curvedParent = null;
     progress.dispose();
     offset.dispose();
   }
@@ -322,24 +365,20 @@ CustomTransitionPage<Object?> expandablePage(
       // 普通滑入页的动画起点推迟到页面首帧画完之后：首帧要构建、布局整页，
       // 页面重的时候那几十毫秒会直接算进动画，第一帧就跳过去一大截，观感
       // 就是「点下去卡一下才开始滑」。卡片 morph 有自己的矩形节奏，不动它。
-      final curved = CurvedAnimation(
-        parent: expanding ? animation : TransitionStart.of(animation),
-        curve: Curves.easeOutCubic,
-        // 反向**必须线性**。
-        //
-        // `_CardRevealTransition` 里 `t = 1 - animation.value`，所以反向
-        // 曲线直接决定了收拢的节奏：easeInCubic 把 animation.value 在前
-        // 三分之一压得很低，于是 `t` 直线冲向 1——实测 180ms 的反向动画
-        // 在 136ms 时窗口就已经缩到源卡片大小（400x172 vs 380x150），
-        // 剩下的 44ms 无事可做，屏幕上立刻安静下来，最后才被真实卡片
-        // 补上。用户看到的就是"动效不完整 + 收尾闪一下"。
-        //
-        // 展开方向用 easeOutCubic 是对的：起点要跟手、终点要留惯性。
-        // 收拢方向要的恰恰相反：开头稳、结尾匀，全程都要有可见的变化。
-        // 线性把 100% 的行程摊在整段时间上，配合下面按尺寸判定交棒，
-        // 每一帧都在收缩，不会出现空转段。
-        reverseCurve: Curves.linear,
-      );
+      //
+      // 反向**必须线性**：`_CardRevealTransition` 里 `t = 1 - animation.value`，
+      // 线性把 100% 的行程摊在整段时间上，配合按尺寸判定交棒，每一帧都在收缩。
+      // 复用会话缓存的 CurvedAnimation，避免 transitionsBuilder 重建泄漏监听。
+      final parentAnimation = expanding
+          ? animation
+          : TransitionStart.of(animation);
+      final curved =
+          session?.curvedFor(parentAnimation) ??
+          CurvedAnimation(
+            parent: parentAnimation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.linear,
+          );
       late final Widget transition;
       if (expanding) {
         // 有源卡片矩形时必须走矩形 morph。fullWidthSwipe 只影响返回手势
@@ -369,6 +408,10 @@ CustomTransitionPage<Object?> expandablePage(
             final t = gestureDriven
                 ? (current?.progress ?? dismissProgress).value.clamp(0.0, 1.0)
                 : (1 - curved.value).clamp(0.0, 1.0);
+            // 静止全屏态直接输出子页，避免常驻整屏 blurRadius: 28 投影与圆角裁剪。
+            if (!gestureDriven && t <= 0.0001 && dx.abs() <= 0.0001) {
+              return child!;
+            }
             final scale = 1 - 0.10 * t;
             final radius = 34.0 * t;
             return Transform.translate(
@@ -518,10 +561,9 @@ class _CardExpandRoute extends PageRoute<Object?> {
         : null;
     if (source == _hiddenSource) return;
     _restoreSource();
-    if (source?.currentContext == null) return;
+    if (source == null || source.currentContext == null) return;
     _hiddenSource = source;
-    cardExpandHiddenKey = source;
-    cardExpandSourceHidden.value = true;
+    _setSourceKeyHidden(source, true);
   }
 
   void _restoreSource() {
@@ -529,9 +571,7 @@ class _CardExpandRoute extends PageRoute<Object?> {
     _hiddenSource = null;
     if (source == null) return;
     void restore() {
-      if (!identical(cardExpandHiddenKey, source)) return;
-      cardExpandHiddenKey = null;
-      cardExpandSourceHidden.value = false;
+      _setSourceKeyHidden(source, false);
     }
 
     if (SchedulerBinding.instance.schedulerPhase ==
@@ -697,6 +737,8 @@ class _EdgeSwipeDismissState extends State<EdgeSwipeDismiss>
   ModalRoute<Object?>? _route;
   late ValueNotifier<double> _progress;
   late final AnimationController _settleController;
+  CurvedAnimation? _settleCurved;
+  AnimationStatusListener? _activeSettleListener;
   Animation<double>? _dragAnimation;
   Animation<double>? _morphAnimation;
   int _settleGeneration = 0;
@@ -757,8 +799,22 @@ class _EdgeSwipeDismissState extends State<EdgeSwipeDismiss>
 
   @override
   void dispose() {
-    if (_progress.value != 0) {
-      _progress.value = 0;
+    if (_activeSettleListener != null) {
+      _settleController.removeStatusListener(_activeSettleListener!);
+      _activeSettleListener = null;
+    }
+    _settleCurved?.dispose();
+    _settleCurved = null;
+    final progress = _progress;
+    if (progress.value != 0) {
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (progress.value != 0) progress.value = 0;
+        });
+      } else {
+        progress.value = 0;
+      }
     }
     final session = _session;
     if (session != null) {
@@ -812,14 +868,32 @@ class _EdgeSwipeDismissState extends State<EdgeSwipeDismiss>
     required double targetDrag,
     required double targetMorph,
     required Duration duration,
+    double velocityPx = 0,
+    double totalSpan = 0,
     VoidCallback? onStart,
     required VoidCallback onComplete,
   }) {
     final settleGeneration = ++_settleGeneration;
+    if (_activeSettleListener != null) {
+      _settleController.removeStatusListener(_activeSettleListener!);
+      _activeSettleListener = null;
+    }
+    _settleCurved?.dispose();
+    var effectiveDuration = duration;
+    if (totalSpan > 0 && duration > Duration.zero) {
+      final remaining = (targetDrag - _drag).abs();
+      final ratio = (remaining / totalSpan).clamp(0.25, 1.0);
+      final speedBoost = velocityPx.abs() > 700
+          ? (700 / velocityPx.abs()).clamp(0.55, 1.0)
+          : 1.0;
+      effectiveDuration = Duration(
+        milliseconds: (duration.inMilliseconds * ratio * speedBoost).round(),
+      );
+    }
     _settleController
       ..stop()
-      ..duration = motionDuration(context, duration);
-    final curved = CurvedAnimation(
+      ..duration = motionDuration(context, effectiveDuration);
+    final curved = _settleCurved = CurvedAnimation(
       parent: _settleController,
       // 归位/收拢带 spring 手感，与全屏播放器动效同一曲线族。
       curve: MotionCurve.iosSpring,
@@ -838,16 +912,23 @@ class _EdgeSwipeDismissState extends State<EdgeSwipeDismiss>
           settleGeneration != _settleGeneration) {
         if (status == AnimationStatus.completed) {
           _settleController.removeStatusListener(settleListener);
+          if (identical(_activeSettleListener, settleListener)) {
+            _activeSettleListener = null;
+          }
         }
         return;
       }
       _settleController.removeStatusListener(settleListener);
+      if (identical(_activeSettleListener, settleListener)) {
+        _activeSettleListener = null;
+      }
       // 0 时长动画会在 forward() 内同步完成；先清理全局手势状态，
       // 否则透明播放器会一直被当成“正在收起”，只显示半透明遮罩。
       _syncProgress();
       onComplete();
     }
 
+    _activeSettleListener = settleListener;
     _settleController.addStatusListener(settleListener);
     _settleController.forward(from: 0);
   }
@@ -893,13 +974,16 @@ class _EdgeSwipeDismissState extends State<EdgeSwipeDismiss>
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
             onHorizontalDragStart: (_) {
+              if (_route != null && !_route!.canPop) return;
               _settleController.stop();
               _setDragActive(true);
               _setUnderlyingPainted(true);
             },
             onHorizontalDragUpdate: (details) {
+              if (_route != null && !_route!.canPop) return;
               if (details.delta.dx <= 0 && _drag <= 0) return;
               final max = MediaQuery.sizeOf(context).width;
+              if (max <= 0) return;
               setState(() {
                 _drag = (_drag + details.delta.dx).clamp(0.0, max);
                 _morph = _drag / max;
@@ -907,6 +991,7 @@ class _EdgeSwipeDismissState extends State<EdgeSwipeDismiss>
               _syncProgress();
             },
             onHorizontalDragEnd: (details) {
+              if (_route != null && !_route!.canPop) return;
               final velocity = details.primaryVelocity ?? 0;
               if (_drag > width * 0.22 || velocity > 700) {
                 // 从当前位置继续滑出屏幕右侧，成型后再 pop。宿主此时锁定
@@ -916,9 +1001,26 @@ class _EdgeSwipeDismissState extends State<EdgeSwipeDismiss>
                   targetDrag: width,
                   targetMorph: 1,
                   duration: MotionDuration.normal,
+                  velocityPx: velocity,
+                  totalSpan: width,
                   onComplete: () {
                     widget.onDismissCommit?.call();
-                    Navigator.of(context).maybePop();
+                    unawaited(
+                      Navigator.of(context).maybePop().then((popped) {
+                        // 若目标页通过 PopScope 拦截了返回，解锁并柔和弹回原位，
+                        // 避免页面永久卡在屏幕外不可见。
+                        if (!popped && mounted) {
+                          _setLocked(false);
+                          _settleTo(
+                            targetDrag: 0,
+                            targetMorph: 0,
+                            duration: MotionDuration.micro,
+                            totalSpan: width,
+                            onComplete: () => _setUnderlyingPainted(false),
+                          );
+                        }
+                      }),
+                    );
                   },
                 );
               } else {
@@ -926,6 +1028,8 @@ class _EdgeSwipeDismissState extends State<EdgeSwipeDismiss>
                   targetDrag: 0,
                   targetMorph: 0,
                   duration: MotionDuration.micro,
+                  velocityPx: velocity,
+                  totalSpan: width,
                   onComplete: () {
                     _setLocked(false);
                     _setUnderlyingPainted(false);
@@ -934,10 +1038,16 @@ class _EdgeSwipeDismissState extends State<EdgeSwipeDismiss>
               }
             },
             onHorizontalDragCancel: () {
+              if (_drag <= 0 && _morph <= 0) {
+                _setDragActive(false);
+                _setUnderlyingPainted(false);
+                return;
+              }
               _settleTo(
                 targetDrag: 0,
                 targetMorph: 0,
                 duration: MotionDuration.micro,
+                totalSpan: width,
                 onComplete: () {
                   _setLocked(false);
                   _setUnderlyingPainted(false);
@@ -1127,9 +1237,10 @@ class _CardRevealTransitionState extends State<_CardRevealTransition> {
             // 窗口还小的时候它是半透明的，看起来像卡片在把整屏染成底色；
             // 窗口长满时它已经是纯底色，无感。
             if (!dismissing)
-              Opacity(
-                opacity: ((1 - t) / 0.30).clamp(0.0, 1.0),
-                child: ColoredBox(color: backgroundColor),
+              ColoredBox(
+                color: backgroundColor.withValues(
+                  alpha: ((1 - t) / 0.30).clamp(0.0, 1.0),
+                ),
               ),
             Positioned.fromRect(
               rect: currentRect,
@@ -1141,20 +1252,19 @@ class _CardRevealTransitionState extends State<_CardRevealTransition> {
                   fit: StackFit.expand,
                   children: [
                     if (!isolateClosingPage)
-                      Opacity(
+                      ColoredBox(
                         key: const ValueKey('card-reveal-background'),
-                        opacity: reveal,
-                        child: ColoredBox(color: backgroundColor),
+                        color: backgroundColor.withValues(alpha: reveal),
                       ),
                     if (snapshotOpacity > 0)
-                      Opacity(
-                        opacity: snapshotOpacity,
-                        child: SizedBox.expand(
-                          child: RawImage(
-                            image: sourceSnapshot,
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.high,
+                      SizedBox.expand(
+                        child: RawImage(
+                          image: sourceSnapshot,
+                          opacity: AlwaysStoppedAnimation<double>(
+                            snapshotOpacity,
                           ),
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.high,
                         ),
                       ),
                     // 目的页按窗宽等比缩放。

@@ -52,6 +52,10 @@ vec4 sampleBg(vec2 uv) {
 
 float superellipseCornerSDF(vec2 p, float r, float n) {
   p = abs(p);
+  // 圆角指数为 2 时就是正圆弧，直接用 length(p) 省去三次 pow()。
+  if (abs(n - 2.0) < 0.01) {
+    return length(p) - r;
+  }
   // pow(0, n) 在 GLSL 规范中未定义（n < 1 时结果可能 NaN），不少驱动
   // 会把整个角上的折射场带成 NaN 黑块。把底数抬到 >= 一个极小值。
   float e = 1e-6;
@@ -71,39 +75,9 @@ float shapeSDF(vec2 p) {
   return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
 }
 
-// ---- 颜色转换（sRGB ↔ LCH） ----
-const vec3 WHITE = vec3(0.95045592705, 1.0, 1.08905775076);
-const mat3 RGB_TO_XYZ_M = mat3(
-  0.4124, 0.3576, 0.1805,
-  0.2126, 0.7152, 0.0722,
-  0.0193, 0.1192, 0.9505
-);
-const mat3 XYZ_TO_RGB_M = mat3(
-   3.2406255, -1.537208 , -0.4986286,
-  -0.9689307,  1.8757561,  0.0415175,
-   0.0557101, -0.2040211,  1.0569959
-);
-
-float uncompand(float a) { return a > 0.04045 ? pow((a + 0.055) / 1.055, 2.4) : a / 12.92; }
-float compand(float a) { return a <= 0.0031308 ? 12.92 * a : 1.055 * pow(max(a, 0.0), 0.41666666666) - 0.055; }
-float labF(float x) { return x > 0.00885645167 ? pow(x, 0.333333333) : 7.78703703704 * x + 0.13793103448; }
-float labFInv(float x) { return x > 0.206897 ? x * x * x : 0.12841854934 * (x - 0.137931034); }
-
-vec3 srgbToLch(vec3 c) {
-  vec3 rgb = vec3(uncompand(c.r), uncompand(c.g), uncompand(c.b));
-  vec3 xyz = (rgb * RGB_TO_XYZ_M) / WHITE;
-  xyz = vec3(labF(xyz.x), labF(xyz.y), labF(xyz.z));
-  vec3 lab = vec3(116.0 * xyz.y - 16.0, 500.0 * (xyz.x - xyz.y), 200.0 * (xyz.y - xyz.z));
-  return vec3(lab.x, sqrt(dot(lab.yz, lab.yz)), atan(lab.z, lab.y) * 57.2957795131);
-}
-
-vec3 lchToSrgb(vec3 lch) {
-  vec3 lab = vec3(lch.x, lch.y * cos(lch.z * 0.01745329251), lch.y * sin(lch.z * 0.01745329251));
-  float w = (lab.x + 16.0) / 116.0;
-  vec3 xyz = WHITE * vec3(labFInv(w + lab.y / 500.0), labFInv(w), labFInv(w - lab.z / 200.0));
-  vec3 rgb = xyz * XYZ_TO_RGB_M;
-  return vec3(compand(rgb.r), compand(rgb.g), compand(rgb.b));
-}
+// 预计算菲涅尔衰减系数：pow(500.0 / 30.0, 2.0) / 1500.0。
+const float FRESNEL_DEPTH_SCALE = 0.185185185185;
+const vec3 LUMA_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
 
 void main() {
   vec2 frag = FlutterFragCoord().xy;
@@ -120,22 +94,14 @@ void main() {
   float sd = shapeSDF(p);
 
   // 进入玻璃的深度（逻辑像素）。小尺寸控件限制厚度，避免整块都处在弯折区。
-  float depth = -sd / uDpr;
   float thickness = min(uThickness, 0.4 * min(uShape.x, uShape.y) / uDpr);
   bool bottomEdge = uBottomEdgeOnly > 0.5;
-  vec2 normal;
-  if (bottomEdge) {
-    // 只从真实底边测量深度。厚度和折射衰减与普通卡片共用。
-    depth = (uShape.y * 0.5 - p.y) / uDpr;
-    normal = vec2(0.0, 1.0);
-  } else {
-    vec2 e = vec2(1.0, 0.0);
-    vec2 grad = vec2(shapeSDF(p + e.xy) - shapeSDF(p - e.xy), shapeSDF(p + e.yx) - shapeSDF(p - e.yx));
-    normal = length(grad) > 0.0 ? normalize(grad) : vec2(0.0);
-  }
+  float depth = bottomEdge
+      ? (uShape.y * 0.5 - p.y) / uDpr
+      : -sd / uDpr;
+
   // 通栏的下缘不再单独调参：它和卡片、迷你控制栏走同一套收边——形状之外
-  // 由 SDF 切断，形状之内靠菲涅尔提亮。曾经在这里按 depth 额外淡出，玻璃
-  // 在最后几像素先变透、亮边却没有一起收，反而比卡片更像一道切痕。
+  // 由 SDF 切断，形状之内靠菲涅尔提亮。
   float coverage = 1.0 - smoothstep(-0.5, 0.5, sd);
   float tintAmount = uTint * uOpacity * 0.8;
   if (bottomEdge) {
@@ -147,7 +113,6 @@ void main() {
     uv.y -= faceBend * (1.0 - rimBlend) * uRefraction * uOpacity * uDpr / uSize.y;
   }
   vec4 bg = sampleBg(uv);
-  vec3 white = vec3(1.0);
   float edgeFactor = 0.0;
   if (depth < thickness) {
     float ratio = 1.0 - max(depth, 0.0) / thickness;
@@ -160,7 +125,18 @@ void main() {
   if (edgeFactor <= 0.0) {
     outColor = mix(bg, vec4(uTintColor, 1.0), tintAmount);
   } else {
-    // 外法线（y 向下）已在边缘判断前计算。
+    // 仅在真正处于边缘弯折带内时才求法线，内部像素跳过 4 次 shapeSDF。
+    vec2 normal;
+    if (bottomEdge) {
+      normal = vec2(0.0, 1.0);
+    } else {
+      vec2 e = vec2(1.0, 0.0);
+      vec2 grad = vec2(
+        shapeSDF(p + e.xy) - shapeSDF(p - e.xy),
+        shapeSDF(p + e.yx) - shapeSDF(p - e.yx)
+      );
+      normal = length(grad) > 0.0 ? normalize(grad) : vec2(0.0);
+    }
 
     // 原版位移：法线 × edgeFactor × 0.05 × 设备像素比，换算为像素约 70.7 × edgeFactor 逻辑像素。
     vec2 offset = -normal * edgeFactor * 70.7 * uRefraction * uOpacity * uDpr / uSize;
@@ -176,25 +152,29 @@ void main() {
     vec4 refracted = vec4(refractedRgb * bg.a, bg.a);
     outColor = mix(refracted, vec4(uTintColor, 1.0), tintAmount);
 
-    // 菲涅尔：边缘约 3 像素内提亮。
-    float fresnel = clamp(pow(max(1.0 - depth / 1500.0 * pow(500.0 / 30.0, 2.0) + 0.2, 0.0), 5.0), 0.0, 1.0);
-    vec3 fresnelLch = srgbToLch(white);
-    fresnelLch.x = clamp(fresnelLch.x + 20.0 * fresnel * 0.2, 0.0, 100.0);
-    outColor = mix(outColor, vec4(lchToSrgb(fresnelLch), 1.0), fresnel * 0.2 * 0.7 * uOpacity * bg.a);
+    // 菲涅尔：边缘约 6 像素内提亮（纯白在 LCH 提亮截断后仍为纯白，省去色域往返）。
+    float fBase = max(1.0 - depth * FRESNEL_DEPTH_SCALE + 0.2, 0.0);
+    float f2 = fBase * fBase;
+    float fresnel = clamp(f2 * f2 * fBase, 0.0, 1.0);
+    if (fresnel > 0.001) {
+      outColor = mix(outColor, vec4(1.0), fresnel * 0.14 * uOpacity * bg.a);
 
-    // 高光：按法线角度（换算到 y 向上的坐标系，与原版一致）。
-    float glareGeo = fresnel;
-    float angle = atan(-normal.y, normal.x);
-    if (angle < 0.0) angle += 2.0 * PI;
-    float glareAngle = (angle - PI / 4.0 - PI / 4.0) * 2.0;
-    bool farside = (glareAngle > PI * 1.5 && glareAngle < PI * 3.5) || glareAngle < PI * -0.5;
-    float glareFactor = (0.5 + sin(glareAngle) * 0.5) * (farside ? 1.2 * 0.8 : 1.2) * uGlare * uOpacity;
-    glareFactor = clamp(pow(max(glareFactor, 0.0), 0.1 + 0.5 * 2.0), 0.0, 1.0);
-
-    vec3 glareLch = srgbToLch(mix(refractedRgb, white, uTint * uOpacity * 0.5));
-    glareLch.x = clamp(glareLch.x + 150.0 * glareFactor * glareGeo, 0.0, 120.0);
-    glareLch.y += 30.0 * glareFactor * glareGeo;
-    outColor = mix(outColor, vec4(clamp(lchToSrgb(glareLch), 0.0, 1.0), 1.0), glareFactor * glareGeo * bg.a);
+      // 高光：按法线角度（换算到 y 向上的坐标系，与原版一致）。
+      float angle = atan(-normal.y, normal.x);
+      if (angle < 0.0) angle += 2.0 * PI;
+      float glareAngle = (angle - PI * 0.5) * 2.0;
+      bool farside = (glareAngle > PI * 1.5 && glareAngle < PI * 3.5) || glareAngle < -PI * 0.5;
+      float glareFactor = (0.5 + sin(glareAngle) * 0.5) * (farside ? 0.96 : 1.2) * uGlare * uOpacity;
+      glareFactor = clamp(pow(max(glareFactor, 0.0), 1.1), 0.0, 1.0);
+      float glareStrength = glareFactor * fresnel;
+      if (glareStrength > 0.001) {
+        vec3 glareBase = mix(refractedRgb, vec3(1.0), uTint * uOpacity * 0.5);
+        float luma = dot(glareBase, LUMA_WEIGHTS);
+        vec3 boosted = mix(vec3(luma), glareBase, 1.0 + 0.35 * glareStrength);
+        vec3 glareRgb = clamp(boosted + vec3(1.15 * glareStrength), 0.0, 1.0);
+        outColor = mix(outColor, vec4(glareRgb, 1.0), glareStrength * bg.a);
+      }
+    }
   }
 
   fragColor = outColor * coverage;

@@ -24,7 +24,6 @@ import '../../player/presentation/player_provider.dart';
 import '../../playlist/presentation/playlist_provider.dart';
 import '../../recommend/presentation/recommendation_provider.dart';
 import '../../subsonic/presentation/subsonic_provider.dart';
-import '../../../core/widgets/origo_chrome.dart';
 import '../../../core/logging/app_log.dart';
 
 /// 首页大卡片：对应歌单 tab 顶部那五张，同一时间只能启用一张。
@@ -75,31 +74,31 @@ const homeHeroCardOptions = <HomeHeroCardOption>[
   HomeHeroCardOption(
     id: HomeHeroCardId.favorites,
     title: '收藏列表',
-    icon: Icons.favorite,
+    icon: Icons.favorite_rounded,
   ),
   HomeHeroCardOption(
     id: HomeHeroCardId.recommend,
     title: '猜你喜欢',
-    icon: Icons.auto_awesome,
+    icon: Icons.auto_awesome_rounded,
     color: Color(0xFFFF8F1F),
   ),
   HomeHeroCardOption(
     id: HomeHeroCardId.local,
     title: '本地音乐',
-    icon: Icons.library_music,
-    color: Colors.purple,
+    icon: Icons.library_music_rounded,
+    color: Color(0xFF7C5CFC),
   ),
   HomeHeroCardOption(
     id: HomeHeroCardId.nas,
     title: 'NAS 乐库',
     icon: Icons.cloud_queue_rounded,
-    color: Colors.pink,
+    color: Color(0xFFE94B8B),
   ),
   HomeHeroCardOption(
     id: HomeHeroCardId.recent,
     title: '最近播放',
     icon: Icons.history_rounded,
-    color: Colors.blue,
+    color: Color(0xFF2F80ED),
   ),
 ];
 
@@ -880,17 +879,22 @@ class _HeroStage extends ConsumerWidget {
     final samples =
         ref.watch(homeHeroSamplesProvider(spec.id)).valueOrNull ??
         const <HomeHeroSample>[];
-    return OrigoChromeSurface(
-      borderRadius: BorderRadius.circular(26),
-      accent: color,
-      emphasized: true,
-      boxShadow: AppGlass.shadowFor(
-        context,
-        style: AppGlassStyle.regular,
-        emphasized: true,
-        accent: color,
+    // 卡片内部由完全不透明的渐变铺满，外层不再套 OrigoChromeSurface，
+    // 省去每次首页滚动都被彻底遮挡的整卡毛玻璃/液态玻璃离屏采样。
+    final cardRadius = BorderRadius.circular(26);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: cardRadius,
+        boxShadow: AppGlass.shadowFor(
+          context,
+          style: AppGlassStyle.regular,
+          emphasized: true,
+          accent: color,
+        ),
       ),
-      child: LayoutBuilder(
+      child: ClipRRect(
+        borderRadius: cardRadius,
+        child: LayoutBuilder(
         builder: (context, constraints) {
           // Landscape stages are shorter than the portrait 218; drop the
           // eyebrow and shrink the controls so nothing clips.
@@ -1070,6 +1074,7 @@ class _HeroStage extends ConsumerWidget {
                                     color: muted,
                                     fontSize: compact ? 11.5 : 12.5,
                                     fontWeight: FontWeight.w600,
+                                    fontFeatures: AppText.tabular,
                                   ),
                                 ),
                               ],
@@ -1223,6 +1228,7 @@ class _HeroStage extends ConsumerWidget {
             ],
           );
         },
+        ),
       ),
     );
   }
@@ -1318,10 +1324,11 @@ class _HeroSampleGrid extends StatelessWidget {
             Text(
               ordinal.toString().padLeft(2, '0'),
               style: TextStyle(
-                color: onAccent.withValues(alpha: 0.40),
+                color: onAccent.withValues(alpha: 0.56),
                 fontSize: compact ? 11 : 11.5,
                 fontWeight: FontWeight.w600,
                 height: 1,
+                fontFeatures: AppText.tabular,
               ),
             ),
             SizedBox(width: compact || dense ? 7 : 9),

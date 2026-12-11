@@ -109,9 +109,12 @@ class PlaybackVolumeController {
       return;
     }
     var step = 0;
+    final completer = Completer<bool>();
+    _rampCompleter = completer;
     _rampTimer = Timer.periodic(stepDuration, (timer) {
       if (generation != _rampGeneration) {
         timer.cancel();
+        if (!completer.isCompleted) completer.complete(false);
         return;
       }
       step++;
@@ -121,39 +124,31 @@ class PlaybackVolumeController {
       if (step >= steps) {
         timer.cancel();
         _rampTimer = null;
+        if (identical(_rampCompleter, completer)) _rampCompleter = null;
         // 浮点累加可能差一点点，最后一步直接落到目标值。
         setTemporaryGain(to);
         onDone?.call();
+        if (!completer.isCompleted) completer.complete(true);
       }
     });
   }
+
+  Completer<bool>? _rampCompleter;
 
   /// 取消未完成的渐变，保留当前音量。
   void cancelRamp() {
     _rampGeneration++;
     _rampTimer?.cancel();
     _rampTimer = null;
+    final completer = _rampCompleter;
+    _rampCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(false);
+    }
   }
 
   /// 等待一次渐变结束。被打断时返回 false。
-  Future<bool> _settle() {
-    final timer = _rampTimer;
-    if (timer == null) return Future.value(true);
-    final generation = _rampGeneration;
-    final completer = Completer<bool>();
-    Timer.periodic(const Duration(milliseconds: 10), (poll) {
-      if (generation != _rampGeneration) {
-        poll.cancel();
-        if (!completer.isCompleted) completer.complete(false);
-        return;
-      }
-      if (_rampTimer == null) {
-        poll.cancel();
-        if (!completer.isCompleted) completer.complete(true);
-      }
-    });
-    return completer.future;
-  }
+  Future<bool> _settle() => _rampCompleter?.future ?? Future.value(true);
 
   /// 淡出到静音并等待完成。被打断（例如用户立刻又按了播放）时返回 false。
   Future<bool> fadeOutToSilence(Duration duration) {

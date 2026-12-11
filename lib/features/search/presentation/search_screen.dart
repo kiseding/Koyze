@@ -281,7 +281,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
       ),
     );
-    if (!widget.fromHomeSearchBar) return page;
     return PopScope<Object?>(
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) return;
@@ -1455,9 +1454,9 @@ class _ResultRowShell extends StatelessWidget {
           Divider(
             height: 0.6,
             thickness: 0.6,
-            indent: _searchContentInset + 46 + 16,
+            indent: _searchContentInset + 26 + AppSong.coverExtent + 12,
             endIndent: _searchContentInset,
-            color: AppColors.cardBorder(context).withValues(alpha: 0.65),
+            color: AppColors.hairline(context),
           ),
       ],
     );
@@ -1929,8 +1928,9 @@ class _SearchSkeletonState extends State<_SearchSkeleton>
     final dark = AppColors.isDark(context);
     final base = dark ? const Color(0xFF34343A) : const Color(0xFFDFDFE5);
     final glow = dark ? const Color(0xFF52525C) : const Color(0xFFFFFFFF);
-    return AnimatedBuilder(
-      animation: _sweep,
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _sweep,
       // 子项只画实心块，颜色全交给遮罩上的横向渐变：整片列表共用一条扫光。
       // 让每个方块自带渐变的话，同一时刻每个块都亮在自己身上，看起来像一堆
       // 并排的斜纹，而不是一道光扫过列表。
@@ -1965,6 +1965,7 @@ class _SearchSkeletonState extends State<_SearchSkeleton>
           ).createShader(rect);
         },
         child: child,
+      ),
       ),
     );
   }
@@ -2148,11 +2149,7 @@ class _PanelAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
-    // 不直接用 colorScheme.onPrimary：浅色主题里它是白色，压在这个绿上只有
-    // 2.4:1 对比度。按 accent 的明度自己挑墨色，换任何强调色都不会糊。
-    final ink = ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
-        ? Colors.white
-        : const Color(0xFF08130C);
+    final ink = AppColors.onAccentOf(context);
     final radius = BorderRadius.circular(999);
     return Material(
       color: Colors.transparent,

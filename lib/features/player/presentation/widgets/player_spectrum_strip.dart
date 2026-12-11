@@ -78,7 +78,7 @@ class _SpectrumRepaintNotifier extends ChangeNotifier {
 }
 
 class _PlayerSpectrumStripState extends ConsumerState<PlayerSpectrumStrip>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   /// 数据源。引擎重建后 handler 会换一个新的 source，所以不跨帧缓存。
   AudioSpectrumSource? _source;
   StreamSubscription<SpectrumFrame>? _subscription;
@@ -115,10 +115,15 @@ class _PlayerSpectrumStripState extends ConsumerState<PlayerSpectrumStrip>
   /// 系统是否要求减弱动效。缓存下来是因为 [_onFrame] 要据此决定不启动
   /// ticker——那里不在 build 里，读 `MediaQuery` 会建立意外的依赖。
   bool _reduceMotion = false;
+  bool _appResumed = true;
+  bool _tickerEnabled = true;
+
+  bool get _canRunSpectrum => _appResumed && _tickerEnabled && !_reduceMotion;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _attach();
   }
 
@@ -126,10 +131,38 @@ class _PlayerSpectrumStripState extends ConsumerState<PlayerSpectrumStrip>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (_reduceMotion) _stopTicker();
-    // 每次依赖变化都重新探一次：从 Web 回退切换、或引擎重建后
-    // source 会换实例，必须重新订阅。
-    _attach();
+    _tickerEnabled = TickerMode.valuesOf(context).enabled;
+    if (!_canRunSpectrum) {
+      _pauseStream();
+    } else {
+      // 每次依赖变化都重新探一次：从 Web 回退切换、或引擎重建后
+      // source 会换实例，必须重新订阅。
+      _attach();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (_appResumed == resumed) return;
+    _appResumed = resumed;
+    if (!_canRunSpectrum) {
+      _pauseStream();
+    } else {
+      _attach();
+    }
+  }
+
+  /// 应用退后台或所在路由不可见时立刻取消底层 FFT 订阅并停表，避免原生层在
+  /// 锁屏/后台持续空跑 2048 点 4× 重叠 FFT。
+  void _pauseStream() {
+    _stopTicker();
+    _firstFrameTimer?.cancel();
+    _firstFrameTimer = null;
+    if (_subscription != null) {
+      unawaited(_subscription!.cancel());
+      _subscription = null;
+    }
   }
 
   @override
@@ -167,7 +200,8 @@ class _PlayerSpectrumStripState extends ConsumerState<PlayerSpectrumStrip>
     final source = widget.sourceOverride ?? handler?.spectrum;
     if (!handlerChanged &&
         identical(source, _source) &&
-        source?.available == true) {
+        source?.available == true &&
+        (_subscription != null || !_canRunSpectrum)) {
       return;
     }
     unawaited(_subscription?.cancel());
@@ -182,6 +216,7 @@ class _PlayerSpectrumStripState extends ConsumerState<PlayerSpectrumStrip>
     }
     _attachAttempts = 0;
     _markSupported(true);
+    if (!_canRunSpectrum) return;
     _subscription = source.frames.listen(
       _onFrame,
       onError: (_) {},
@@ -312,6 +347,10 @@ class _PlayerSpectrumStripState extends ConsumerState<PlayerSpectrumStrip>
     }
 
     final lastTick = _lastTick;
+    // 120Hz 高刷屏上限频到 ~60fps，避免重复计算指数逼近与重绘频谱画布。
+    if (lastTick != null && (elapsed - lastTick).inMicroseconds < 15500) {
+      return;
+    }
     final delta = lastTick == null
         ? 1 / 60
         : (elapsed - lastTick).inMicroseconds / 1e6;
@@ -364,6 +403,7 @@ class _PlayerSpectrumStripState extends ConsumerState<PlayerSpectrumStrip>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _stopTicker();
     _paintNotifier.dispose();
     _firstFrameTimer?.cancel();

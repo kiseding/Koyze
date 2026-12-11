@@ -18,7 +18,7 @@ void main() {
       expect(kMiniBarArtworkSize, 50);
       expect(kMiniBarPaddingLeft, 8);
       expect(kMiniBarPaddingRight, 7);
-      expect(kMiniBarControlsWidth, 180);
+      expect(kMiniBarControlsWidth, 144);
     });
 
     test('水平内边距之和小于栏高，否则封面会被压扁', () {

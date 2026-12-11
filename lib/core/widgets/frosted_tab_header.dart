@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import 'gradient_bar_backgrounds.dart';
-import 'liquid_glass.dart';
 import 'pressable.dart';
 import 'root_tab_bar.dart';
 import 'origo_chrome.dart';
@@ -235,16 +234,26 @@ class FrostedHeaderButton extends StatelessWidget {
         ),
       );
     }
-    // tab 胶囊旁边的按钮用同一块液态玻璃，避免一栏里出现两种材质。
+    // 按钮已位于毛玻璃/液态玻璃顶栏之上，使用轻量半透明底 + 细高光边即可融入顶栏，
+    // 避免在顶栏之上二次叠加 BackdropFilter / 液态玻璃着色器导致双倍 GPU 采样。
+    final isDark = AppColors.isDark(context);
     return Pressable(
       semanticLabel: semanticLabel,
       onTap: onTap,
       borderRadius: BorderRadius.circular(19),
-      child: LiquidGlassSurface(
-        borderRadius: BorderRadius.circular(19),
-        blur: 18,
-        opacity: 0.9,
-        sheen: false,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.white.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(19),
+          border: Border.all(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.14)
+                : const Color(0xFF3C3C43).withValues(alpha: 0.10),
+            width: 0.8,
+          ),
+        ),
         child: Padding(padding: padding, child: iconWidget),
       ),
     );

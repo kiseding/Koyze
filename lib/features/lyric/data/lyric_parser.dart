@@ -152,11 +152,42 @@ class LyricParser {
   ///
   /// 这是**歌词文件格式**的一部分（LRCX 的头部标签），不是平台判断：任何
   /// 平台只要吐出这种格式的歌词，都按同一套规则解析。
+  static final RegExp _timingScalePattern = RegExp(
+    r'\[kuwo\s*:\s*([^\]]+)\]',
+    caseSensitive: false,
+  );
+  static final RegExp _lrcTagPattern = RegExp(
+    r'\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]',
+  );
+  static final RegExp _msTagPattern = RegExp(r'\[\d+\]');
+  static final RegExp _rangeTagPattern = RegExp(r'\[\d+\s*,\s*\d+\]');
+  static final RegExp _yrcWordTagPattern = RegExp(
+    r'\(\d+\s*,\s*\d+\s*,\s*\d+\)',
+  );
+  static final RegExp _qrcWordTagPattern = RegExp(r'\(\d+\s*,\s*\d+\)');
+  static final RegExp _angleWordTagPattern = RegExp(
+    r'<-?\d+,-?\d+(?:,-?\d+)?>',
+  );
+  static final RegExp _clockWordTagPattern = RegExp(
+    r'<\d{2}:\d{2}\.\d{2,3}(?:,\d+)?>',
+  );
+  static final RegExp _duetLabelPattern = RegExp(
+    r'^(?:男|女|合|主歌|副歌)[:：]?$',
+    caseSensitive: false,
+  );
+  static final RegExp _copyrightPrefixPattern = RegExp(r'^.{0,16}版权\s*[:：]');
+  static final RegExp _lrcLineTimePattern = RegExp(
+    r'\[(?:(\d{2}):(\d{2})\.?(\d{0,3})|(\d+))\]',
+  );
+  static final RegExp _scaledWordCapturePattern = RegExp(
+    r'<(-?\d+),(-?\d+)(?:,-?\d+)?>([^<]*)',
+  );
+  static final RegExp _qrcClockCapturePattern = RegExp(
+    r'<(\d{2}):(\d{2})\.(\d{2,3})(?:,(\d+))?>([^<]*)',
+  );
+
   static (int, int)? _parseTimingScale(String raw) {
-    final match = RegExp(
-      r'\[kuwo\s*:\s*([^\]]+)\]',
-      caseSensitive: false,
-    ).firstMatch(raw);
+    final match = _timingScalePattern.firstMatch(raw);
     if (match == null) return null;
     final value = int.tryParse(match.group(1)!.trim(), radix: 8);
     if (value == null) return null;
@@ -167,14 +198,14 @@ class LyricParser {
 
   static String _lineBody(String line) {
     return line
-        .replaceAll(RegExp(r'\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]'), '')
-        .replaceAll(RegExp(r'\[\d+\]'), '')
-        .replaceAll(RegExp(r'\[\d+\s*,\s*\d+\]'), '')
+        .replaceAll(_lrcTagPattern, '')
+        .replaceAll(_msTagPattern, '')
+        .replaceAll(_rangeTagPattern, '')
         // 括号字级标签：QRC 是 `(start,dur)`，网易 YRC 多一段 `(start,dur,extra)`。
-        .replaceAll(RegExp(r'\(\d+\s*,\s*\d+\s*,\s*\d+\)'), '')
-        .replaceAll(RegExp(r'\(\d+\s*,\s*\d+\)'), '')
-        .replaceAll(RegExp(r'<-?\d+,-?\d+(?:,-?\d+)?>'), '')
-        .replaceAll(RegExp(r'<\d{2}:\d{2}\.\d{2,3}(?:,\d+)?>'), '')
+        .replaceAll(_yrcWordTagPattern, '')
+        .replaceAll(_qrcWordTagPattern, '')
+        .replaceAll(_angleWordTagPattern, '')
+        .replaceAll(_clockWordTagPattern, '')
         .trim();
   }
 
@@ -186,16 +217,13 @@ class LyricParser {
   static bool _isCreditLine(String body) {
     final text = body.trim();
     if (text.isEmpty) return false;
-    if (RegExp(
-      r'^(?:男|女|合|主歌|副歌)[:：]?$',
-      caseSensitive: false,
-    ).hasMatch(text)) {
+    if (_duetLabelPattern.hasMatch(text)) {
       return false;
     }
     if (_creditPrefixPattern.hasMatch(text)) return true;
     // 「录音作品及MV版权：…」「××版权管理方：…」这类前缀很长、不好穷举，
     // 统一按「行首 16 字内出现 版权 + 冒号」判定。
-    if (RegExp(r'^.{0,16}版权\s*[:：]').hasMatch(text)) return true;
+    if (_copyrightPrefixPattern.hasMatch(text)) return true;
     return false;
   }
 
@@ -221,10 +249,7 @@ class LyricParser {
     required (int, int)? timingScale,
   }) {
     // 这种格式允许只用毫秒的行标记，如 `[12345]`。
-    final RegExp timeRegExp = RegExp(
-      r'\[(?:(\d{2}):(\d{2})\.?(\d{0,3})|(\d+))\]',
-    );
-    final matches = timeRegExp.allMatches(line);
+    final matches = _lrcLineTimePattern.allMatches(line);
 
     if (matches.isEmpty) {
       return null;
@@ -254,7 +279,7 @@ class LyricParser {
     final time = Duration(milliseconds: milliseconds);
 
     // 去掉全部行级时间标签后解析正文
-    final body = line.replaceAll(timeRegExp, '').trim();
+    final body = line.replaceAll(_lrcLineTimePattern, '').trim();
     if (body.isEmpty) return null;
 
     final words = hasTimingScale
@@ -270,8 +295,8 @@ class LyricParser {
 
     // 无有效字级标签：剥离残留尖括号标签
     final text = body
-        .replaceAll(RegExp(r'<-?\d+,-?\d+(?:,-?\d+)?>'), '')
-        .replaceAll(RegExp(r'<\d{2}:\d{2}\.\d{2,3}(?:,\d+)?>'), '')
+        .replaceAll(_angleWordTagPattern, '')
+        .replaceAll(_clockWordTagPattern, '')
         .trim();
     if (text.isEmpty) return null;
     return _ParsedLine(time: time, text: text);
@@ -283,9 +308,7 @@ class LyricParser {
     required Duration lineStart,
     required (int, int) scale,
   }) {
-    final matches = RegExp(
-      r'<(-?\d+),(-?\d+)(?:,-?\d+)?>([^<]*)',
-    ).allMatches(body).toList();
+    final matches = _scaledWordCapturePattern.allMatches(body).toList();
     if (matches.isEmpty) return null;
 
     final words = <LyricWord>[];
@@ -341,10 +364,9 @@ class LyricParser {
     required Duration lineStart,
   }) {
     // QRC 时钟格式
-    final qrcClock = RegExp(r'<(\d{2}):(\d{2})\.(\d{2,3})(?:,(\d+))?>([^<]*)');
-    if (qrcClock.hasMatch(body)) {
+    if (_qrcClockCapturePattern.hasMatch(body)) {
       final words = <LyricWord>[];
-      for (final m in qrcClock.allMatches(body)) {
+      for (final m in _qrcClockCapturePattern.allMatches(body)) {
         final minutes = int.parse(m.group(1)!);
         final seconds = int.parse(m.group(2)!);
         final ms = int.parse(m.group(3)!.padRight(3, '0'));
@@ -367,11 +389,10 @@ class LyricParser {
     }
 
     // LRCX / 绝对毫秒：<start,duration[,extra]>text
-    final lrcx = RegExp(r'<(-?\d+),(-?\d+)(?:,-?\d+)?>([^<]*)');
-    if (!lrcx.hasMatch(body)) return null;
+    if (!_scaledWordCapturePattern.hasMatch(body)) return null;
 
     final words = <LyricWord>[];
-    final matches = lrcx.allMatches(body).toList();
+    final matches = _scaledWordCapturePattern.allMatches(body).toList();
     if (matches.isEmpty) return null;
 
     // yrc：正文以非 < 开头，且整体为「字<start,dur>」重复（字在标签前）

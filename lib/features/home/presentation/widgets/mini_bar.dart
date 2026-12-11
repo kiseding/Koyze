@@ -13,7 +13,7 @@ const double kMiniBarBottomGap = 8;
 const double kMiniBarArtworkSize = 50;
 const double kMiniBarPaddingLeft = 8;
 const double kMiniBarPaddingRight = 7;
-const double kMiniBarControlsWidth = 180;
+const double kMiniBarControlsWidth = 144;
 
 /// 横屏 / 桌面用的悬浮迷你卡：比竖屏玻璃栏高一档，封面也更大。
 ///
@@ -24,7 +24,7 @@ const double kMiniBarControlsWidth = 180;
 const double kMiniBarFloatingHeight = 78;
 const double kMiniBarFloatingArtworkSize = 62;
 const double kMiniBarFloatingPaddingLeft = 10;
-const double kMiniBarFloatingControlsWidth = 164;
+const double kMiniBarFloatingControlsWidth = 148;
 const double kMiniBarFloatingPlaySize = 44;
 
 class KoyzeMiniBarMetrics {

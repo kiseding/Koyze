@@ -50,11 +50,13 @@ final playHistoryRecorderProvider = Provider<void>((ref) {
       stop();
       return;
     }
-    final music = _musicFromMedia(mediaItem);
     final position = audioHandler is LxAudioHandler
         ? (audioHandler as LxAudioHandler).engine.position
         : Duration.zero;
-    if (music.id != store.currentSongId) {
+    // 先直接比对曲目 ID，避免每秒重复拷贝 Map 并执行 MusicItem.fromJson。
+    final songId = mediaItem.extras?['id']?.toString() ?? mediaItem.id;
+    if (songId != store.currentSongId) {
+      final music = _musicFromMedia(mediaItem);
       store.beginSession(
         songId: music.id,
         songTitle: music.name,

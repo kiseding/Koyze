@@ -95,6 +95,8 @@ class _DiagnosticLogOverlayState extends State<_DiagnosticLogOverlay>
   /// 它在 route 栈判空之前就被调用，返回 true 表示「这次返回我处理了」。
   @override
   Future<bool> didPopRoute() async {
+    // 最小化为悬浮胶囊时，返回键应交还给应用主路由，而不是静默销毁日志采集。
+    if (_minimized) return false;
     _closeDiagnosticLogOverlay();
     return true;
   }

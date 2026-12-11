@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -111,7 +113,7 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
   }
 
   String _currentPath() {
-    return appRouter.routerDelegate.currentConfiguration.uri.path;
+    return currentRouterUri().path;
   }
 
   /// The router notifies while it is still building. Refreshing the rail in
@@ -297,7 +299,11 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
                                       headers: rootHeaderController,
                                       currentPath: _path,
                                       onTap: selectRootBranch,
-                                      onOpenSync: () => appRouter.push('/sync'),
+                                      onOpenSync: () {
+                                        if (!routerMatchIs('/sync')) {
+                                          unawaited(appRouter.push('/sync'));
+                                        }
+                                      },
                                     );
                                   },
                                 ),

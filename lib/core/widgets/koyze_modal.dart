@@ -366,8 +366,8 @@ ThemeData dialogActionsTheme(BuildContext context) {
         foregroundColor: AppColors.onScaffold(context),
         minimumSize: size,
         padding: padding,
-        side: BorderSide(color: AppColors.cardBorder(context)),
-        textStyle: const TextStyle(
+        side: BorderSide(color: AppColors.hairline(context)),
+        textStyle: label.copyWith(
           fontSize: 13.5,
           fontWeight: FontWeight.w600,
         ),

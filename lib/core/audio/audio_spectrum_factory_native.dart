@@ -29,7 +29,7 @@ const mpv.SpectrumSettings kSpectrumSettings = mpv.SpectrumSettings(
   bandCount: 32,
   bandLowHz: 30,
   bandHighHz: 14000,
-  emitInterval: Duration(milliseconds: 25),
+  emitInterval: Duration(milliseconds: 33),
   // The strip shapes the unsmoothed bins once, after frequency weighting.
   attackSmoothing: 1,
   releaseSmoothing: 1,

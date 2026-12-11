@@ -157,6 +157,7 @@ class RenderLiquidGlass extends RenderProxyBox {
   bool _bottomEdgeOnly;
 
   bool _dark = false;
+  bool _paramsDirty = true;
 
   @visibleForTesting
   Rect? get debugShaderBounds => _glass.layer?._bounds;
@@ -168,18 +169,21 @@ class RenderLiquidGlass extends RenderProxyBox {
   set radius(double value) {
     if (value == _radius) return;
     _radius = value;
+    _paramsDirty = true;
     markNeedsPaint();
   }
 
   set frost(double value) {
     if (value == _frost) return;
     _frost = value;
+    _paramsDirty = true;
     markNeedsPaint();
   }
 
   set dpr(double value) {
     if (value == _dpr) return;
     _dpr = value;
+    _paramsDirty = true;
     markNeedsPaint();
   }
 
@@ -192,30 +196,35 @@ class RenderLiquidGlass extends RenderProxyBox {
   set legible(bool value) {
     if (value == _legible) return;
     _legible = value;
+    _paramsDirty = true;
     markNeedsPaint();
   }
 
   set tint(double? value) {
     if (value == _tint) return;
     _tint = value;
+    _paramsDirty = true;
     markNeedsPaint();
   }
 
   set opacity(double value) {
     if (value == _opacity) return;
     _opacity = value;
+    _paramsDirty = true;
     markNeedsPaint();
   }
 
   set bottomEdgeOnly(bool value) {
     if (value == _bottomEdgeOnly) return;
     _bottomEdgeOnly = value;
+    _paramsDirty = true;
     markNeedsPaint();
   }
 
   set dark(bool value) {
     if (value == _dark) return;
     _dark = value;
+    _paramsDirty = true;
     markNeedsPaint();
   }
 
@@ -240,9 +249,12 @@ class RenderLiquidGlass extends RenderProxyBox {
     }
 
     final layer = _glass.layer ??= _LiquidGlassLayer(this);
-    layer
-      ..backdropKey = _backdropKey
-      ..invalidateFilter(offset & size);
+    layer.backdropKey = _backdropKey;
+    final paintBounds = offset & size;
+    if (_paramsDirty || layer._paintBounds != paintBounds) {
+      _paramsDirty = false;
+      layer.invalidateFilter(paintBounds);
+    }
     _clip.layer = context.pushClipRect(
       needsCompositing,
       offset,

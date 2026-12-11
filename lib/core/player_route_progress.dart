@@ -97,3 +97,27 @@ class _PlayerRouteProgressBridgeState extends State<PlayerRouteProgressBridge> {
   @override
   Widget build(BuildContext context) => widget.child;
 }
+
+/// 当全屏播放器完全覆盖屏幕时将底层主壳置为 [Offstage] 并停用后台 [TickerMode]，
+/// 避免被遮挡的首页/榜单/歌单/设置页与液态玻璃着色器继续渲染耗电；
+/// 拖动手势启动（progress < 1.0）的首帧瞬间恢复可见。
+class PlayerCoverageGate extends StatelessWidget {
+  const PlayerCoverageGate({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<double>(
+      valueListenable: playerRouteProgress,
+      child: child,
+      builder: (context, progress, child) {
+        final covered = progress >= 1.0;
+        return Offstage(
+          offstage: covered,
+          child: TickerMode(enabled: !covered, child: child!),
+        );
+      },
+    );
+  }
+}

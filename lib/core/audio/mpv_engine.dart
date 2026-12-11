@@ -102,31 +102,33 @@ class MpvEngine implements PlaybackEngine {
   @override
   bool get shuffleModeEnabled => _player.state.shuffle;
 
-  /// mpv 没有与 `playbackEventStream` 等价的全量事件流。
+  /// 状态变化流（用于驱动 handler 广播系统媒体状态与校验播通进度）。
   ///
-  /// 用位置流代替：位置每帧都在变，足以驱动 handler 的「重新广播状态」。
-  /// 位置流在暂停时不动，所以再并入 playing 与 buffering 两条流，保证
-  /// 暂停/恢复也会触发广播。
-  ///
-  /// 外面套一层 [_eventWindow] 节流：mpv 的 `time-pos` 由事件 isolate
-  /// 按 33ms 窗口节流（约 30Hz），而 handler 每收到一次事件就要重新发布
-  /// 一遍 `playbackState`。`just_audio` 的 `playbackEventStream` 是 200ms
-  /// 一档（5Hz），不节流会多出 6 倍的 UI 重建——鸿蒙上这正是要避免的。
+  /// 播放/暂停/缓冲/seek 等离散事件保持 200ms 响应；位置流单独压到 1s 一档
+  /// （系统媒体会话本就按播放速度自动外推进度），把后台跨平台通道广播从
+  /// ~8.6Hz 降至 ≤1Hz，同时仍能在起播 1 秒内触发播通确认。
   @override
   Stream<void> get eventStream => _eventStream ??= throttleStream<void>(
     mergeStreams<void>(<Stream<void>>[
-      _player.stream.position.map<void>((_) {}),
+      throttleStream<void>(
+        _player.stream.position.map<void>((_) {}),
+        _positionEventWindow,
+      ),
       _player.stream.playing.map<void>((_) {}),
       _player.stream.buffering.map<void>((_) {}),
       _player.stream.completed.map<void>((_) {}),
+      _player.stream.seekCompleted.map<void>((_) {}),
     ]),
     _eventWindow,
   );
 
   Stream<void>? _eventStream;
 
-  /// 与 `just_audio` 的 `playbackEventStream` 对齐的节流窗口。
+  /// 离散状态事件的节流窗口。
   static const Duration _eventWindow = Duration(milliseconds: 200);
+
+  /// 位置心跳对系统媒体会话的节流窗口（1Hz）。
+  static const Duration _positionEventWindow = Duration(seconds: 1);
 
   /// 处理状态变化流。
   ///

@@ -166,6 +166,7 @@ class _ScheduleCardState extends ConsumerState<_ScheduleCard> {
 
     return GlassSurface(
       style: AppGlassStyle.regular,
+      solidBehind: true,
       borderRadius: BorderRadius.circular(18),
       border: Border.fromBorderSide(AppGlass.hairline(context)),
       child: InkWell(

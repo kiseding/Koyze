@@ -23,6 +23,8 @@ import '../../../core/widgets/song_artwork.dart';
 import '../../../core/widgets/auto_text_input.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/adaptive_song_list.dart';
+import '../../../core/widgets/empty_widget.dart';
+import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/page_navigation_bar.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../../core/widgets/root_shell_layout.dart';
@@ -352,9 +354,22 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         currentPageIds.isNotEmpty &&
         currentPageIds.every(_selectedFavoriteIds.contains);
 
-    return Container(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: Scaffold(
+    return PopScope(
+      canPop: !isSelectionMode && !_isEditing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (isSelectionMode) {
+          setState(_selectedFavoriteIds.clear);
+        } else if (_isEditing) {
+          setState(() {
+            _isEditing = false;
+            _syncReorderedSongs(playlist, force: true);
+          });
+        }
+      },
+      child: Container(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        child: Scaffold(
         backgroundColor: Colors.transparent,
         // 所有歌单（含收藏 / 最近播放 / 本地音乐）列表都滚进磨砂顶栏。
         //
@@ -677,11 +692,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                         label: Text(S.of(context).addLocalMusicFolder),
                       ),
                     )
-                  : Center(
-                      child: Text(
-                        S.of(context).noSongs,
-                        style: TextStyle(color: AppColors.mutedText(context)),
-                      ),
+                  : EmptyWidget(
+                      icon: Icons.queue_music_rounded,
+                      message: S.of(context).noSongs,
                     )
             : _isEditing
             ? _buildEditableList(playlist)
@@ -702,6 +715,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                 ),
               ),
       ),
+    ),
     );
   }
 
@@ -999,7 +1013,13 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   Widget _buildPageLoading(PageRange range) {
     return Stack(
       children: [
-        const Positioned.fill(child: SizedBox.shrink()),
+        Positioned.fill(
+          child: SingleChildScrollView(
+            physics: const NeverScrollableScrollPhysics(),
+            padding: koyzeAppBarContentPadding(context, extra: 12, bottom: 88),
+            child: const KoyzeSongListSkeleton(),
+          ),
+        ),
         Positioned(
           left: 0,
           right: 0,

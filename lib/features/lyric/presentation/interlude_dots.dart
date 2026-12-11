@@ -207,6 +207,7 @@ class InterludeDots extends StatefulWidget {
     required this.end,
     required this.position,
     required this.color,
+    this.playing = true,
     this.dotSize = 4.5,
     this.gap = 5,
   });
@@ -219,6 +220,10 @@ class InterludeDots extends StatefulWidget {
   final Duration Function() position;
 
   final Color color;
+
+  /// 暂停时停表并取消轮询，避免空闲态持续唤醒 CPU/GPU。
+  final bool playing;
+
   final double dotSize;
   final double gap;
 
@@ -228,12 +233,15 @@ class InterludeDots extends StatefulWidget {
 
 class _InterludeDotsState extends State<InterludeDots>
     with SingleTickerProviderStateMixin {
+  static const Duration _minTickInterval = Duration(milliseconds: 32);
+
   final ValueNotifier<InterludeDotsState> _state = ValueNotifier(
     InterludeDotsState.hidden,
   );
   Ticker? _ticker;
   Timer? _wakeTimer;
   bool _ticking = false;
+  Duration _lastTick = Duration.zero;
 
   @override
   void initState() {
@@ -244,7 +252,9 @@ class _InterludeDotsState extends State<InterludeDots>
   @override
   void didUpdateWidget(InterludeDots oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.start != widget.start || oldWidget.end != widget.end) {
+    if (oldWidget.start != widget.start ||
+        oldWidget.end != widget.end ||
+        oldWidget.playing != widget.playing) {
       _sync();
     }
   }
@@ -259,6 +269,12 @@ class _InterludeDotsState extends State<InterludeDots>
 
   void _sync() {
     if (!mounted) return;
+    if (!widget.playing) {
+      _stopTicking();
+      _wakeTimer?.cancel();
+      _wakeTimer = null;
+      return;
+    }
     final now = widget.position();
     if (now >= widget.start && now <= widget.end) {
       _startTicking();
@@ -277,6 +293,7 @@ class _InterludeDotsState extends State<InterludeDots>
     _wakeTimer?.cancel();
     _wakeTimer = null;
     _ticking = true;
+    _lastTick = Duration.zero;
     _ticker ??= createTicker(_onTick);
     _ticker!.start();
   }
@@ -287,7 +304,15 @@ class _InterludeDotsState extends State<InterludeDots>
     _ticker?.stop();
   }
 
-  void _onTick(Duration _) {
+  void _onTick(Duration elapsed) {
+    if (!widget.playing) {
+      _stopTicking();
+      return;
+    }
+    if (_lastTick != Duration.zero && elapsed - _lastTick < _minTickInterval) {
+      return;
+    }
+    _lastTick = elapsed;
     final now = widget.position();
     if (now > widget.end) {
       _stopTicking();
@@ -306,15 +331,17 @@ class _InterludeDotsState extends State<InterludeDots>
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: InterludeDotsPainter.widthFor(widget.dotSize, widget.gap),
-      height: widget.dotSize * 3,
-      child: CustomPaint(
-        painter: _LiveInterludeDotsPainter(
-          state: _state,
-          color: widget.color,
-          dotSize: widget.dotSize,
-          gap: widget.gap,
+    return RepaintBoundary(
+      child: SizedBox(
+        width: InterludeDotsPainter.widthFor(widget.dotSize, widget.gap),
+        height: widget.dotSize * 3,
+        child: CustomPaint(
+          painter: _LiveInterludeDotsPainter(
+            state: _state,
+            color: widget.color,
+            dotSize: widget.dotSize,
+            gap: widget.gap,
+          ),
         ),
       ),
     );

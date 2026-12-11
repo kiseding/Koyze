@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:koyze/l10n/app_strings.dart';
 import 'package:flutter/services.dart';
-import '../performance/low_memory.dart';
+import '../motion/motion_tokens.dart';
 import '../theme/app_colors.dart';
 
 /// 播放/暂停：lx2cf 风格
@@ -41,7 +41,14 @@ class _PlayPulseButtonState extends State<PlayPulseButton>
   late final AnimationController _pressCtrl;
   Animation<double>? _scaleAnim;
   double _scale = 1.0;
+  bool _reducedMotion = false;
   final FocusNode _focusNode = FocusNode();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reducedMotion = reduceMotion(context);
+  }
 
   @override
   void initState() {
@@ -82,7 +89,7 @@ class _PlayPulseButtonState extends State<PlayPulseButton>
   }
 
   Future<void> _runPlayOn() async {
-    if (LowMemory.active) {
+    if (_reducedMotion) {
       _scale = 1;
       if (mounted) setState(() {});
       return;
@@ -104,7 +111,7 @@ class _PlayPulseButtonState extends State<PlayPulseButton>
   }
 
   Future<void> _runPlayOff() async {
-    if (LowMemory.active) {
+    if (_reducedMotion) {
       _scale = 1;
       if (mounted) setState(() {});
       return;
@@ -168,12 +175,13 @@ class _PlayPulseButtonState extends State<PlayPulseButton>
           ? null
           : (_) {
               _focusNode.requestFocus();
-              if (!LowMemory.active) _pressCtrl.forward();
+              if (!_reducedMotion) _pressCtrl.forward();
             },
       onTapUp: disabled
           ? null
           : (_) {
               _pressCtrl.reverse();
+              HapticFeedback.lightImpact();
               widget.onPressed?.call();
             },
       onTapCancel: disabled ? null : () => _pressCtrl.reverse(),
@@ -200,10 +208,23 @@ class _PlayPulseButtonState extends State<PlayPulseButton>
                 ),
             ],
           ),
-          child: Icon(
-            widget.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            size: widget.iconSize,
-            color: fg,
+          child: AnimatedSwitcher(
+            duration: motionDuration(context, MotionDuration.micro),
+            switchInCurve: MotionCurve.easeOut,
+            switchOutCurve: MotionCurve.easeIn,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: animation.drive(Tween<double>(begin: 0.78, end: 1.0)),
+                child: child,
+              ),
+            ),
+            child: Icon(
+              widget.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              key: ValueKey<bool>(widget.isPlaying),
+              size: widget.iconSize,
+              color: fg,
+            ),
           ),
         ),
       ),

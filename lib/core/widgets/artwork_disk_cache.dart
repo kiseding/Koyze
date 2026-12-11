@@ -107,11 +107,21 @@ class ArtworkDiskCache {
       _memory.remove(key);
       return null;
     }
-    _diskTouched[key] = _clock();
-    try {
-      await file.setLastModified(_clock());
-    } catch (error) {
-      AppLog.instance.record('cache.artwork', 'touching artwork mtime failed: $error', level: AppLogLevel.info);
+    final now = _clock();
+    // 命中缓存时仅在距离上次触碰超过 1 小时才回写 mtime，避免每次滚动都做闪存元数据写。
+    if (now.difference(touched) > const Duration(hours: 1)) {
+      _diskTouched[key] = now;
+      try {
+        await file.setLastModified(now);
+      } catch (error) {
+        AppLog.instance.record(
+          'cache.artwork',
+          'touching artwork mtime failed: $error',
+          level: AppLogLevel.info,
+        );
+      }
+    } else {
+      _diskTouched.putIfAbsent(key, () => touched);
     }
     return file;
   }

@@ -125,6 +125,7 @@ class _CustomSourceScreenState extends ConsumerState<CustomSourceScreen> {
       padding: const EdgeInsets.only(bottom: 12),
       child: GlassSurface(
         style: AppGlassStyle.regular,
+        solidBehind: true,
         borderRadius: BorderRadius.circular(18),
         border: Border.fromBorderSide(
           AppGlass.hairline(context, emphasized: false),

@@ -142,6 +142,11 @@ abstract interface class SynchronousPlaylistSongPageRepository {
   });
 }
 
+/// 写入完成后已在内存中持有最新摘要快照的仓库，避免调用方立即重新读盘解码。
+abstract interface class CachedPlaylistSnapshotRepository {
+  PlaylistSnapshot? peekSnapshot();
+}
+
 final class PlaylistSnapshotCodec {
   const PlaylistSnapshotCodec();
 

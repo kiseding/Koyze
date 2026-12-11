@@ -35,14 +35,13 @@ void main() {
     });
 
     test('滑块压住起点时填充仍然延伸到圆心', () {
-      // center = 13，滑块左缘只离开起点 3px。旧实现会在这里把填充压成 0，
-      // 于是开头的已播放段整段消失，等滑块离开 4px 再一次性跳出来。
+      // center = 13，滑块圆心位于 13px；填充延伸到圆心不归零。
       final geometry = PlayerProgressGeometry.resolve(
         trackWidth: 300,
         ratio: 13 / 300,
       );
 
-      expect(geometry.thumbLeft, 3);
+      expect(geometry.thumbLeft, 13 - PlayerProgressGeometry.thumbRadius);
       expect(geometry.fillWidth, 13);
     });
 
@@ -78,7 +77,7 @@ void main() {
         ratio: 0.5,
       );
 
-      expect(geometry.thumbLeft, 140);
+      expect(geometry.thumbLeft, 150 - PlayerProgressGeometry.thumbRadius);
       expect(geometry.fillWidth, 150);
       expect(
         geometry.fillWidth,
@@ -92,7 +91,7 @@ void main() {
         ratio: 20 / 300,
       );
 
-      expect(geometry.thumbLeft, 10);
+      expect(geometry.thumbLeft, 20 - PlayerProgressGeometry.thumbRadius);
       expect(geometry.fillWidth, 20);
     });
 
@@ -102,7 +101,7 @@ void main() {
         ratio: 1,
       );
 
-      expect(geometry.thumbLeft, 280);
+      expect(geometry.thumbLeft, 300 - PlayerProgressGeometry.thumbSize);
       expect(geometry.fillWidth, 300);
     });
 
@@ -121,7 +120,7 @@ void main() {
       expect(narrow.fillWidth, lessThanOrEqualTo(8));
 
       final over = PlayerProgressGeometry.resolve(trackWidth: 300, ratio: 2);
-      expect(over.thumbLeft, 280);
+      expect(over.thumbLeft, 300 - PlayerProgressGeometry.thumbSize);
       expect(over.fillWidth, 300);
     });
   });
@@ -157,7 +156,7 @@ void main() {
       final bar = tester.getRect(find.byType(PlayerProgressBar));
       final thumb = tester.getRect(find.byKey(PlayerProgressBar.thumbKey));
 
-      expect(thumb.left - bar.left, 140);
+      expect(thumb.left - bar.left, 150 - PlayerProgressGeometry.thumbRadius);
       expect(thumb.width, PlayerProgressGeometry.thumbSize);
       expect(thumb.right, lessThanOrEqualTo(bar.right));
     });

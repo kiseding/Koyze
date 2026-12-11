@@ -115,15 +115,16 @@ class SpectrumPainter extends CustomPainter {
     );
     final peakColor = accent.withValues(alpha: 0.38);
 
+    // 纵向渐变仅按整个频谱条区域创建一次 Shader，避免每帧循环内分配 32 个着色器。
+    paint.shader = gradient.createShader(Offset.zero & size);
+    peakPaint.color = peakColor;
+
     for (var i = 0; i < count; i++) {
       final value = display[i].clamp(0.0, 1.0);
       final height = math.max(1.5, value * size.height);
       final left = i * step + (step - barWidth) / 2;
       final top = size.height - height;
       final rect = Rect.fromLTWH(left, top, barWidth, height);
-
-      // 纵向渐变：低处偏暗、高处偏亮，让「响度」有纵向的读法。
-      paint.shader = gradient.createShader(rect);
 
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect, Radius.circular(radius)),
@@ -133,7 +134,6 @@ class SpectrumPainter extends CustomPainter {
       final peakValue = peak.length > i ? peak[i].clamp(0.0, 1.0) : value;
       final peakTop = size.height - math.max(1.5, peakValue * size.height);
       if (top - peakTop > 1.5) {
-        peakPaint.color = peakColor;
         canvas.drawRRect(
           RRect.fromRectAndRadius(
             Rect.fromLTWH(left, peakTop - 1.5, barWidth, 1.5),
