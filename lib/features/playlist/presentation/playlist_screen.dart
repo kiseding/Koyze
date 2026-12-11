@@ -176,6 +176,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                     actions: [
                       FrostedHeaderButton(
                         icon: Icons.playlist_add_rounded,
+                        label: s.importAction,
                         semanticLabel: s.importPlaylist,
                         onTap: openImport,
                       ),
@@ -370,11 +371,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
         const _BodyPresetGrid(),
         const _BodyGap(24),
         _BodyHeader(title: S.of(context).customPlaylists, trailing: true),
-        const _BodyGap(12),
-        if (filteredPlaylists.isEmpty)
-          const _BodyEmptyCustomPlaylists()
-        else
+        if (filteredPlaylists.isNotEmpty) ...[
+          const _BodyGap(12),
           ...playlistRows(filteredPlaylists),
+        ],
       ];
     }
     final items = <_PlaylistBodyItem>[
@@ -495,10 +495,6 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
           ),
         ],
       ),
-      _BodyEmptyCustomPlaylists() => _buildEmptyCustomPlaylistsCard(
-        context,
-        ref,
-      ),
       _BodySongHitItem(:final hit) => _buildSongHitItem(
         context,
         ref,
@@ -550,80 +546,6 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
     };
   }
 
-  Widget _buildEmptyCustomPlaylistsCard(BuildContext context, WidgetRef ref) {
-    final accent = AppColors.accentOf(context);
-    final accentText = AppColors.accentTextOf(context);
-    return OrigoChromeSurface(
-      borderRadius: BorderRadius.circular(18),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-      backdrop: false,
-      solidBehind: true,
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(
-              Icons.queue_music_rounded,
-              color: accentText,
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  S.of(context).createPlaylist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.onScaffold(context),
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  S.of(context).importPlaylist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.secondaryText(context),
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          FilledButton(
-            onPressed: () => _showCreateDialog(context, ref),
-            style: FilledButton.styleFrom(
-              backgroundColor: accent,
-              foregroundColor: AppColors.onAccentOf(context),
-              elevation: 0,
-              minimumSize: const Size(0, 38),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-            child: Text(
-              S.of(context).newPlaylist,
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildSongHitItem(
     BuildContext context,
     WidgetRef ref,
@@ -640,6 +562,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
         : '${song.singer} · $playlistLabel';
     return KoyzeSongTile(
       song: song,
+      index: index >= 0 ? index : null,
       subtitle: subtitle,
       playFeedbackOnTap: false,
       margin: const EdgeInsets.only(bottom: 8),
@@ -2092,10 +2015,6 @@ class _BodyPlaylistPair extends _PlaylistBodyItem {
 
   final Playlist first;
   final Playlist? second;
-}
-
-class _BodyEmptyCustomPlaylists extends _PlaylistBodyItem {
-  const _BodyEmptyCustomPlaylists();
 }
 
 class _BodySongHitItem extends _PlaylistBodyItem {

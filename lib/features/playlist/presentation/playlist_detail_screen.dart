@@ -789,6 +789,26 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                           Icons.drag_handle_rounded,
                           color: AppColors.mutedText(context),
                         ),
+                        const SizedBox(width: 4),
+                        SizedBox(
+                          width: 28,
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${range.start + index + 1}',
+                                maxLines: 1,
+                                softWrap: false,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.mutedText(context),
+                                  fontFeatures: AppText.tabular,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                         const SizedBox(width: 8),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(
@@ -931,6 +951,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                                 _removeSongFromPlaylist(playlist.id, songIndex),
                             child: KoyzeSongTile(
                               song: song,
+                              index: isSelectionMode ? null : songIndex,
                               focused: focused,
                               selected: selected,
                               showAlbum: true,
@@ -1001,7 +1022,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
           child: SingleChildScrollView(
             physics: const NeverScrollableScrollPhysics(),
             padding: koyzeAppBarContentPadding(context, extra: 12, bottom: 88),
-            child: const KoyzeSongListSkeleton(),
+            child: const KoyzeSongListSkeleton(showIndex: true),
           ),
         ),
         Positioned(

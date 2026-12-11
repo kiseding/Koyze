@@ -206,7 +206,7 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
                       AppSpace.pageHorizontal,
                       24,
                     ),
-                    child: KoyzeSongListSkeleton(),
+                    child: KoyzeSongListSkeleton(showIndex: true),
                   ),
                 ),
                 error: (error, _) => _status(

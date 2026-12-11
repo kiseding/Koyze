@@ -128,7 +128,7 @@ class _NasLibraryScreenState extends ConsumerState<NasLibraryScreen> {
                     AppSpace.pageHorizontal,
                     24,
                   ),
-                  child: KoyzeSongListSkeleton(),
+                  child: KoyzeSongListSkeleton(showIndex: true),
                 ),
               ),
               error: (error, _) => SliverFillRemaining(
@@ -342,6 +342,7 @@ class NasSongSliver extends ConsumerWidget {
       final song = songs[index];
       return KoyzeSongTile(
         song: song,
+        index: index,
         showAlbum: true,
         showDuration: true,
         margin: const EdgeInsets.only(bottom: 8),

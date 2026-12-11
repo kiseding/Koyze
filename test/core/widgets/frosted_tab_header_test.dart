@@ -293,6 +293,87 @@ void main() {
       expect(frostBox.height, top + FrostedTabHeader.barHeight);
     });
   });
+
+  group('重构后的 Tab 栏右侧胶囊按钮', () {
+    testWidgets('带两字标签时与左侧 Tab 胶囊等高且不新增背景采样', (tester) async {
+      GlassEffectConfig.setSurfaceBlur(1);
+      var tapped = 0;
+      await tester.pumpWidget(
+        _host(
+          RootTabScope(
+            selectedIndex: 2,
+            onTap: (_) {},
+            child: FrostedTabHeader(
+              title: '',
+              actions: [
+                FrostedHeaderButton(
+                  icon: Icons.playlist_add_rounded,
+                  label: '导入',
+                  semanticLabel: '导入歌单',
+                  onTap: () => tapped++,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('导入'), findsOneWidget);
+      expect(find.byIcon(Icons.playlist_add_rounded), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(FrostedHeaderButton)).height,
+        kRootTabBarHeight,
+      );
+      expect(
+        tester.getSize(find.byType(FrostedHeaderButton)).width,
+        greaterThan(kRootTabBarHeight),
+      );
+      // 顶栏仍保持单次 BackdropFilter 采样，按钮不叠第二层玻璃采样。
+      expect(find.byType(BackdropFilter), findsOneWidget);
+
+      await tester.tap(find.text('导入'));
+      await tester.pumpAndSettle();
+      expect(tapped, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('320px 窄屏下 Tab 栏与右侧带字按钮并排不溢出', (tester) async {
+      GlassEffectConfig.setSurfaceBlur(1);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 568),
+              padding: EdgeInsets.only(top: 20),
+              viewPadding: EdgeInsets.only(top: 20),
+            ),
+            child: Scaffold(
+              body: RootTabScope(
+                selectedIndex: 0,
+                onTap: (_) {},
+                child: FrostedTabHeader(
+                  title: '',
+                  actions: [
+                    FrostedHeaderButton(
+                      icon: Icons.tune_rounded,
+                      label: '卡片',
+                      emphasized: true,
+                      onTap: () {},
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('卡片'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }
 
 /// 当前树里第一个 [GradientFrost]（tab 栏和独立页面各自只有一个）。

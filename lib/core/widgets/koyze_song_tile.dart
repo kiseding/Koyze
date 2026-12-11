@@ -440,18 +440,23 @@ class _KoyzeSongTileState extends ConsumerState<KoyzeSongTile>
         ? (widget.rankAccentColor ?? accentText)
         : AppColors.mutedText(context);
     return SizedBox(
-      width: 26,
+      width: 28,
       child: Center(
         child: effectivePlaying
             ? Icon(Icons.graphic_eq_rounded, size: 18, color: accentText)
-            : Text(
-                '${index + 1}',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: isTop ? FontWeight.w700 : FontWeight.w600,
-                  color: rankColor,
-                  fontFeatures: AppText.tabular,
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${index + 1}',
+                  maxLines: 1,
+                  softWrap: false,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: isTop ? FontWeight.w700 : FontWeight.w600,
+                    color: rankColor,
+                    fontFeatures: AppText.tabular,
+                  ),
                 ),
               ),
       ),

@@ -94,6 +94,7 @@ class HomeScreen extends ConsumerWidget {
                   actions: [
                     FrostedHeaderButton(
                       icon: Icons.tune_rounded,
+                      label: S.of(context).heroCardActionShort,
                       semanticLabel: S.of(context).heroCardSettingsAction,
                       onTap: () => _showHeroCardSettings(context),
                     ),

@@ -65,7 +65,7 @@ class SubsonicPlaylistDetailScreen extends ConsumerWidget {
           child: SingleChildScrollView(
             physics: const NeverScrollableScrollPhysics(),
             padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 24),
-            child: const KoyzeSongListSkeleton(),
+            child: const KoyzeSongListSkeleton(showIndex: true),
           ),
         ),
         error: (error, _) => KoyzeAppBarBody(
@@ -102,6 +102,7 @@ class SubsonicPlaylistDetailScreen extends ConsumerWidget {
                 final song = songs[index];
                 return KoyzeSongTile(
                   song: song,
+                  index: index,
                   showAlbum: true,
                   showDuration: true,
                   margin: const EdgeInsets.only(bottom: 8),

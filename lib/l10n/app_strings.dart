@@ -315,6 +315,7 @@ class S {
   String get searchSongsHint => _l10n.searchSongsHint;
   String get heroCardSettings => _l10n.heroCardSettings;
   String get heroCardSettingsAction => _l10n.heroCardSettingsAction;
+  String get heroCardActionShort => _l10n.heroCardActionShort;
   String get closeHeroCardSettings => _l10n.closeHeroCardSettings;
   String get heroCardHint => _l10n.heroCardHint;
   String get heroPlayMode => _l10n.heroPlayMode;
@@ -345,6 +346,7 @@ class S {
   String get noChartData => _l10n.noChartData;
   String get chartsHidden => _l10n.chartsHidden;
   String get chartSettings => _l10n.chartSettings;
+  String get chartSettingsShort => _l10n.chartSettingsShort;
   String chartVisibilityRatio(int visible, int total) =>
       _l10n.chartVisibilityRatio(visible, total);
   String get chartSettingsHint => _l10n.chartSettingsHint;

@@ -105,7 +105,9 @@ void main() {
           playlists: playlists,
         );
 
-        // Song rows must not have any trailing three-dot menu icon.
+        // Song rows show 1-based sequential numbers and have no 3-dot button.
+        expect(find.text('1'), findsOneWidget);
+        expect(find.text('2'), findsOneWidget);
         final rowOverflowIcons = find.descendant(
           of: find.byType(KoyzeSwipeActionTile),
           matching: find.byIcon(Icons.more_vert),

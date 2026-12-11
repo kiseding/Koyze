@@ -204,6 +204,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                           actions: [
                             FrostedHeaderButton(
                               icon: Icons.dashboard_customize_rounded,
+                              label: s.chartSettingsShort,
                               semanticLabel: s.chartSettings,
                               onTap: openSettings,
                             ),

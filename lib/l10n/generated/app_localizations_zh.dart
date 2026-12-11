@@ -458,6 +458,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get heroCardSettingsAction => '设置首页大卡片';
 
   @override
+  String get heroCardActionShort => '卡片';
+
+  @override
   String get closeHeroCardSettings => '关闭首页大卡片设置';
 
   @override
@@ -546,6 +549,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chartSettings => '榜单设置';
+
+  @override
+  String get chartSettingsShort => '管理';
 
   @override
   String chartVisibilityRatio(int visible, int total) {

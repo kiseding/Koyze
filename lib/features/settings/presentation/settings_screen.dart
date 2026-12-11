@@ -296,6 +296,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     actions: [
                       FrostedHeaderButton(
                         icon: searchIcon,
+                        label: _searching ? s.close : s.searchAction,
+                        emphasized: _searching,
                         semanticLabel: searchLabel,
                         onTap: toggleSearch,
                       ),

@@ -171,4 +171,12 @@ void main() {
       reason: '标题前再垫 12pt 会比其它动作面板矮一截',
     );
   });
+
+  test('无自定义歌单时不渲染底部占位空态卡片', () {
+    final source = readSource(
+      'lib/features/playlist/presentation/playlist_screen.dart',
+    );
+    expect(source, isNot(contains('_BodyEmptyCustomPlaylists')));
+    expect(source, isNot(contains('_buildEmptyCustomPlaylistsCard')));
+  });
 }

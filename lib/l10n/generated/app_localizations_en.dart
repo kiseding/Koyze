@@ -476,6 +476,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get heroCardSettingsAction => 'Home card settings';
 
   @override
+  String get heroCardActionShort => 'Card';
+
+  @override
   String get closeHeroCardSettings => 'Close home card settings';
 
   @override
@@ -565,6 +568,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chartSettings => 'Chart settings';
+
+  @override
+  String get chartSettingsShort => 'Manage';
 
   @override
   String chartVisibilityRatio(int visible, int total) {

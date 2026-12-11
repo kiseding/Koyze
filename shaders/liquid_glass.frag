@@ -86,11 +86,10 @@ void main() {
   vec2 p = frag - uOrigin - uShape * 0.5;
 
   // 玻璃以外输出透明：滤镜结果以 srcOver 叠回背景，这些像素保持原样（「柔和」的模糊不会溢出到圆角外）。
+  // 使用单出口 if/else 避免在采样纹理的 main() 中出现多个 return（见 flutter#190809）。
   if (abs(p.x) > uShape.x * 0.5 + 2.0 || abs(p.y) > uShape.y * 0.5 + 2.0) {
     fragColor = vec4(0.0);
-    return;
-  }
-
+  } else {
   float sd = shapeSDF(p);
 
   // 进入玻璃的深度（逻辑像素）。小尺寸控件限制厚度，避免整块都处在弯折区。
@@ -104,15 +103,6 @@ void main() {
   // 由 SDF 切断，形状之内靠菲涅尔提亮。
   float coverage = 1.0 - smoothstep(-0.5, 0.5, sd);
   float tintAmount = uTint * uOpacity * 0.8;
-  if (bottomEdge) {
-    float rimBlend = 1.0 - smoothstep(thickness * 0.3, thickness, depth);
-    // 连续的纵向折射场铺满通栏，不用顶边或侧边的法线。采样位移从
-    // 屏幕顶端缓慢增加，在底部平滑交给原有的玻璃收边。
-    float fromTop = max((p.y + uShape.y * 0.5) / uDpr, 0.0);
-    float faceBend = 11.0 * fromTop / (fromTop + 16.0);
-    uv.y -= faceBend * (1.0 - rimBlend) * uRefraction * uOpacity * uDpr / uSize.y;
-  }
-  vec4 bg = sampleBg(uv);
   float edgeFactor = 0.0;
   if (depth < thickness) {
     float ratio = 1.0 - max(depth, 0.0) / thickness;
@@ -120,6 +110,18 @@ void main() {
     float thetaT = asin(clamp(sin(thetaI) / REF_FACTOR, -1.0, 1.0));
     edgeFactor = -1.0 * tan(thetaT - thetaI);
   }
+  if (bottomEdge) {
+    // 在底缘 20pt 弯折带内按 edgeFactor 线性交接，使总折射位移从上到下单调递增，
+    // 消除原先 10–18pt 处的反向波纹；depth <= 6pt 时 edgeFactor >= 0.155，
+    // rimBlend 恒为 1，下缘 6px 与卡片/迷你栏收边逐像素一致。
+    float rimBlend = clamp(edgeFactor / 0.155, 0.0, 1.0);
+    // 连续的纵向折射场铺满通栏，不用顶边或侧边的法线。采样位移从
+    // 屏幕顶端缓慢增加，在底部平滑交给原有的玻璃收边。
+    float fromTop = max((p.y + uShape.y * 0.5) / uDpr, 0.0);
+    float faceBend = 11.0 * fromTop / (fromTop + 16.0);
+    uv.y -= faceBend * (1.0 - rimBlend) * uRefraction * uOpacity * uDpr / uSize.y;
+  }
+  vec4 bg = sampleBg(uv);
 
   vec4 outColor;
   if (edgeFactor <= 0.0) {
@@ -178,4 +180,5 @@ void main() {
   }
 
   fragColor = outColor * coverage;
+  }
 }

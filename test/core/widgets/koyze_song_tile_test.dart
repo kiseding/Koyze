@@ -110,4 +110,26 @@ void main() {
     );
     expect(find.byIcon(Icons.graphic_eq_rounded), findsOneWidget);
   });
+
+  testWidgets('高序号歌曲（如 1024）单行缩放不换行不溢出', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: KoyzeSongTile(
+              song: sampleSong,
+              index: 1023,
+              showAlbum: true,
+              showDuration: true,
+              onTap: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('1024'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
