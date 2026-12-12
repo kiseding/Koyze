@@ -237,8 +237,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             ),
             const Spacer(),
-            SizedBox(
-              width: 150,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 96, maxWidth: 140),
               child: SearchSourceSelectButton(
                 sources: allSources,
                 selectedId: selectedSourceId,

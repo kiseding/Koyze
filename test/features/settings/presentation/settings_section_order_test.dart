@@ -11,14 +11,14 @@ import 'package:koyze/l10n/generated/app_localizations.dart';
 
 /// 设置页的分区顺序不是随手排的，它是一条叙述线：
 ///
-///   音源（从哪来）→ 音乐库（存哪）→ 下载（怎么拿到）→ 播放（怎么听）
-///   → 歌词 → 外观 → 数据 → 通用 → 关于
+///   AI → 曲库与音源（从哪来、存哪）→ 下载（怎么拿到）→ 播放（怎么听）
+///   → 歌词 → 外观 → 数据与同步 → 通用 → 关于
 ///
 /// 这条线一断，用户就得重新猜「这个设置会在哪」。所以这里把它钉住：
 /// 分区顺序，以及最容易漂移的两处归属（歌词、重置设置）；另外钉住「下载目录
-/// 不在这一页」——它已经移进「本地音乐设置」页面。
+/// 不在这一页」与「默认搜索平台已移除」。
 ///
-/// 用超高的视口一次把十张分区卡全部建出来，再按纵坐标比较先后——
+/// 用超高的视口一次把九张分区卡全部建出来，再按纵坐标比较先后——
 /// 懒加载列表在 844 高的手机视口里只会建出前三四个分区。
 void main() {
   testWidgets('分区按「一首歌的一生」排，歌词独立成区', (tester) async {
@@ -68,8 +68,7 @@ void main() {
 
     const sections = [
       'AI',
-      '音源',
-      '音乐库',
+      '曲库与音源',
       '下载',
       '播放',
       '歌词',
@@ -87,12 +86,22 @@ void main() {
       );
     }
 
+    // 音源与音乐库已合并为「曲库与音源」，旧分组名和「默认搜索平台」不再出现。
+    expect(find.text('音源'), findsNothing);
+    expect(find.text('音乐库'), findsNothing);
+    expect(find.text('默认搜索平台'), findsNothing);
+    for (final label in ['自定义源', '平台接口', '本地音乐设置', '智能歌单']) {
+      final y = topOf(label);
+      expect(y, greaterThan(tops[1]), reason: '「$label」应落在曲库与音源区内');
+      expect(y, lessThan(tops[2]), reason: '「$label」应在下载区之前');
+    }
+
     // 歌词四项以前一半在播放、一半在外观，用户只能猜。现在整区落在
     // 播放和外观之间，且样式页在最前（它是唯一改「长什么样」的）。
     final lyricDisplay = topOf('歌词显示');
     final lockScreen = topOf('锁屏歌词');
-    expect(lyricDisplay, greaterThan(tops[4]), reason: '歌词区应在播放之后');
-    expect(lyricDisplay, lessThan(tops[6]), reason: '歌词区应在外观之前');
+    expect(lyricDisplay, greaterThan(tops[3]), reason: '歌词区应在播放之后');
+    expect(lyricDisplay, lessThan(tops[5]), reason: '歌词区应在外观之前');
     expect(lockScreen, greaterThan(lyricDisplay), reason: '样式在开关之前');
 
     // 下载目录不再是设置页的一行：它已经收进「本地音乐设置」页面（那一页
@@ -107,7 +116,7 @@ void main() {
     // 重置设置是唯一不可撤销的入口，排在「关于」之前最后一个位置。
     final reset = topOf('恢复默认设置');
     expect(reset, greaterThan(topOf('清除缓存')));
-    expect(reset, lessThan(tops[9]));
+    expect(reset, lessThan(tops[8]));
   });
 
   testWidgets('音效项整组搬进均衡器页，频谱留在播放区', (tester) async {

@@ -522,7 +522,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
               for (var index = 0; index < visible.length; index++) ...[
                 if (index > 0) Container(width: 0.5, color: divider),
                 Expanded(
-                  child: _buildPlatformColumn(context, visible[index], names),
+                  child: _buildPlatformColumn(context, visible[index]),
                 ),
               ],
             ],
@@ -532,85 +532,74 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     );
   }
 
-  /// 横屏的一列：列头（平台色点 + 名称 + 数量）+ 该平台的榜单列表。
+  /// 横屏的榜单列：顶部平台胶囊已经标明当前平台与数量，下方不再重复画列头。
   Widget _buildPlatformColumn(
     BuildContext context,
     _LeaderboardSection section,
-    Map<String, String> names,
   ) {
     final charts = section.allCards;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-          child: _buildColumnHeader(context, section, names),
-        ),
-        Expanded(
-          child: charts.isEmpty
-              ? Center(
-                  child: Text(
-                    S.of(context).noChartData,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: AppColors.mutedText(context),
-                    ),
-                  ),
-                )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final columns = constraints.maxWidth >= 1080
-                        ? 4
-                        : (constraints.maxWidth >= 760
-                              ? 3
-                              : (constraints.maxWidth >= 460 ? 2 : 1));
-                    final listPadding = EdgeInsets.only(
-                      left: 14,
-                      right: 14,
-                      bottom: 12 + RootShellLayout.obscuredBottomOf(context),
-                    );
-                    if (columns == 1) {
-                      return ListView.builder(
-                        padding: listPadding,
-                        itemCount: charts.length,
-                        itemBuilder: (context, index) {
-                          final chart = charts[index];
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: _LeaderboardChartCell(
-                              category: chart,
-                              onOpen: () => _openCategory(context, chart),
-                              onPlay: () => _playLeaderboard(ref, chart),
-                            ),
-                          );
-                        },
-                      );
-                    }
-                    final spacious = constraints.maxWidth >= 1080;
-                    return GridView.builder(
-                      padding: listPadding,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: columns,
-                        mainAxisExtent: spacious ? 92 : 74,
-                        crossAxisSpacing: spacious ? 14 : 10,
-                        mainAxisSpacing: spacious ? 14 : 10,
+    return charts.isEmpty
+        ? Center(
+            child: Text(
+              S.of(context).noChartData,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: AppColors.mutedText(context),
+              ),
+            ),
+          )
+        : LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 1080
+                  ? 4
+                  : (constraints.maxWidth >= 760
+                        ? 3
+                        : (constraints.maxWidth >= 460 ? 2 : 1));
+              final listPadding = EdgeInsets.only(
+                left: 14,
+                right: 14,
+                top: 4,
+                bottom: 12 + RootShellLayout.obscuredBottomOf(context),
+              );
+              if (columns == 1) {
+                return ListView.builder(
+                  padding: listPadding,
+                  itemCount: charts.length,
+                  itemBuilder: (context, index) {
+                    final chart = charts[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _LeaderboardChartCell(
+                        category: chart,
+                        onOpen: () => _openCategory(context, chart),
+                        onPlay: () => _playLeaderboard(ref, chart),
                       ),
-                      itemCount: charts.length,
-                      itemBuilder: (context, index) {
-                        final chart = charts[index];
-                        return _LeaderboardChartCell(
-                          category: chart,
-                          spacious: spacious,
-                          onOpen: () => _openCategory(context, chart),
-                          onPlay: () => _playLeaderboard(ref, chart),
-                        );
-                      },
                     );
                   },
+                );
+              }
+              final spacious = constraints.maxWidth >= 1080;
+              return GridView.builder(
+                padding: listPadding,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisExtent: spacious ? 92 : 74,
+                  crossAxisSpacing: spacious ? 14 : 10,
+                  mainAxisSpacing: spacious ? 14 : 10,
                 ),
-        ),
-      ],
-    );
+                itemCount: charts.length,
+                itemBuilder: (context, index) {
+                  final chart = charts[index];
+                  return _LeaderboardChartCell(
+                    category: chart,
+                    spacious: spacious,
+                    onOpen: () => _openCategory(context, chart),
+                    onPlay: () => _playLeaderboard(ref, chart),
+                  );
+                },
+              );
+            },
+          );
   }
 
   /// 分段里出现过的平台，按首次出现顺序（即用户排好的顺序）。
@@ -698,57 +687,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     return sections;
   }
 
-  /// 横屏列头：平台色点 + 名称 + 数量，底部一条细线。
-  Widget _buildColumnHeader(
-    BuildContext context,
-    _LeaderboardSection section,
-    Map<String, String> names,
-  ) {
-    final platform = section.platform ?? 'other';
-    final divider = AppColors.onScaffold(context).withValues(alpha: 0.07);
-    return Container(
-      padding: const EdgeInsets.only(bottom: 7),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: divider, width: 0.5)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 5,
-            height: 5,
-            decoration: BoxDecoration(
-              color: _platformColor(context, platform),
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              names[platform] ?? platform,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.2,
-                color: AppColors.onScaffold(context),
-              ),
-            ),
-          ),
-          if (section.chartCount > 0)
-            Text(
-              '${section.chartCount}',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppColors.mutedText(context),
-                fontFeatures: AppText.tabular,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   void _openCategory(BuildContext context, LeaderboardCategory category) {
     context.push(
       '/leaderboard/detail?id=${Uri.encodeComponent(category.id)}'
@@ -780,11 +718,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
       // 播放失败由 PlayerMessageListener 统一提示。
     }
   }
-
-  /// 平台品牌色集中在 [platformBrandColor] 里，榜单设置与导入弹窗共用
-  /// 同一份取值，换色不会只改到其中一页。
-  Color _platformColor(BuildContext context, String platform) =>
-      platformBrandColor(context, platform);
 }
 
 /// 榜单卡的底色，与「歌单」页 `_PresetCard`（OrigoChromeSurface → chrome 档）

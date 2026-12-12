@@ -17,6 +17,8 @@
   "nasServer": "NAS 音乐服务器",
   "sources": "音源",
   "musicLibrary": "音乐库",
+  "libraryAndSources": "曲库与音源",
+  "pasteAction": "粘贴",
   "playback": "播放",
   "audioQuality": "播放音质",
   "chooseQuality": "选择音质",

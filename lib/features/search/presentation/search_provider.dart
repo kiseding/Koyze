@@ -48,10 +48,13 @@ class SearchSourceItem {
   final String id;
   final String name;
 
-  SearchSourceItem({required this.id, required this.name});
+  /// 外部导入平台 JSON 中声明的图标地址；内置来源为空。
+  final String iconUrl;
+
+  SearchSourceItem({required this.id, required this.name, this.iconUrl = ''});
 }
 
-// 搜索下拉 / 设置「默认搜索平台」共用这份列表。
+// 搜索下拉共用的音源列表。
 // 所有自建音乐服务器对外只有一条 NAS，未连接时搜索会回退到全网。
 final allSearchSourcesProvider = Provider<List<SearchSourceItem>>((ref) {
   // 搜索来源完全由用户导入的平台配置决定，这里不认识任何具体平台名。
@@ -64,6 +67,7 @@ final allSearchSourcesProvider = Provider<List<SearchSourceItem>>((ref) {
         name: platform.api.shortName.isEmpty
             ? platform.api.name
             : platform.api.shortName,
+        iconUrl: platform.api.iconUrl,
       ),
     SearchSourceItem(id: 'local', name: '本地'),
     SearchSourceItem(id: 'favorites', name: '收藏'),

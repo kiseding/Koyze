@@ -68,6 +68,8 @@ class S {
   String get nasServer => _l10n.nasServer;
   String get sources => _l10n.sources;
   String get musicLibrary => _l10n.musicLibrary;
+  String get libraryAndSources => _l10n.libraryAndSources;
+  String get pasteAction => _l10n.pasteAction;
   String get playback => _l10n.playback;
   String get audioQuality => _l10n.audioQuality;
   String get chooseQuality => _l10n.chooseQuality;

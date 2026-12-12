@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/music_source/platform/imported_platform_store.dart';
 import 'package:koyze/core/music_source/platform/platform_api_import.dart';
 import 'package:koyze/core/widgets/koyze_song_tile.dart';
+import 'package:koyze/core/widgets/platform_icon.dart';
 import 'package:koyze/core/widgets/song_artwork.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/player/presentation/player_provider.dart';
@@ -868,5 +869,101 @@ void main() {
     // 来源声明了歌单检索，流里就有「歌单」这一节。
     expect(find.text('Playlists'), findsOneWidget);
     expect(find.text('周杰伦精选'), findsOneWidget);
+  });
+
+  testWidgets('音源选择下拉菜单保持紧凑宽度，并为内置源和外部导入源展示对应图标', (tester) async {
+    ImportedPlatformRegistry.clearForTesting();
+    addTearDown(ImportedPlatformRegistry.clearForTesting);
+    const iconUrl = 'https://img.example.com/migu.png';
+    ImportedPlatformRegistry.upsert(
+      ImportedPlatform(
+        api: parsePlatformApiMap({
+          'platform': 'migu',
+          'name': '咪咕音乐',
+          'shortName': '咪咕',
+          'iconUrl': iconUrl,
+          'baseUrl': 'https://api.example.com',
+          'calls': [
+            {
+              'id': 'search',
+              'label': '搜索',
+              'method': 'GET',
+              'url': 'https://api.example.com/search',
+              'query': {'q': '{keyword}'},
+              'response': {
+                'listPath': 'data.songs',
+                'fields': {'id': 'id', 'name': 'name'},
+              },
+            },
+          ],
+        }),
+        importedAt: DateTime(2026, 1, 1),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchStateProvider.overrideWith(
+            () => SearchNotifier((query, sourceId, page) async => const []),
+          ),
+          hotSearchProvider.overrideWith((ref) async => const []),
+          searchHistoryProvider.overrideWith(SearchHistoryNotifier.new),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SearchScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final trigger = find.byType(SearchSourceSelectButton);
+    expect(trigger, findsOneWidget);
+    // 触发胶囊紧凑，不占据过宽的标题栏空间。
+    expect(tester.getSize(trigger).width, lessThanOrEqualTo(140));
+    // 默认「全网」带地球图标。
+    expect(
+      find.descendant(
+        of: trigger,
+        matching: find.byIcon(Icons.public_rounded),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+
+    // 下拉菜单按实际文字+图标紧致定宽，不再大片留空（短名列表应 <= 160dp，远窄于旧的 200+dp）。
+    final menuSurface = find.byKey(const ValueKey('koyze-menu-morph-surface'));
+    expect(menuSurface, findsOneWidget);
+    expect(tester.getSize(menuSurface).width, lessThanOrEqualTo(160));
+
+    // 外部导入平台按平台 JSON 声明的 iconUrl 渲染 PlatformIcon。
+    final menuPlatformIcon = find.descendant(
+      of: menuSurface,
+      matching: find.byType(PlatformIcon),
+    );
+    expect(menuPlatformIcon, findsOneWidget);
+    expect(tester.widget<PlatformIcon>(menuPlatformIcon).url, iconUrl);
+
+    // 内置源（本地、收藏）同样带有清晰矢量图标。
+    expect(
+      find.descendant(of: menuSurface, matching: find.byIcon(Icons.folder_rounded)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: menuSurface, matching: find.byIcon(Icons.favorite_rounded)),
+      findsOneWidget,
+    );
+
+    // 选中导入平台后，触发胶囊也显示同一张 PlatformIcon。
+    await tester.tap(find.text('咪咕'));
+    await tester.pumpAndSettle();
+    final triggerPlatformIcon = find.descendant(
+      of: trigger,
+      matching: find.byType(PlatformIcon),
+    );
+    expect(triggerPlatformIcon, findsOneWidget);
+    expect(tester.widget<PlatformIcon>(triggerPlatformIcon).url, iconUrl);
+
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

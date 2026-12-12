@@ -100,7 +100,7 @@ void main() {
     }
 
     await open('Audio quality');
-    await open('Default search source');
+    expect(find.text('Default search source'), findsNothing);
     await open('Language');
     await open('Download quality');
   });
@@ -266,7 +266,7 @@ void main() {
     expect(screen, isNot(contains('MaterialPageRoute(')));
   });
 
-  test('default search picker includes self-hosted and nas sources', () {
+  test('default search setting is removed while search keeps self-hosted and nas sources', () {
     final settings = File(
       'lib/features/settings/presentation/settings_screen.dart',
     ).readAsStringSync();
@@ -274,13 +274,9 @@ void main() {
       'lib/features/search/presentation/search_provider.dart',
     ).readAsStringSync();
 
-    expect(settings, contains('allSearchSourcesProvider'));
-    expect(settings, contains('platformPickerDescription'));
+    expect(settings, isNot(contains('_showDefaultPlatformDialog')));
+    expect(settings, isNot(contains('s.defaultSearchPlatform')));
     expect(settings, contains('platformPickerIcon'));
-    expect(settings, contains("case 'subsonic':"));
-    expect(settings, contains("en ? 'NAS library' : 'NAS 乐库'"));
-    expect(settings, isNot(contains("case 'emby':")));
-    expect(settings, isNot(contains('static const _options')));
 
     expect(search, contains("SearchSourceItem(id: 'subsonic', name: 'NAS')"));
     expect(search, contains('_searchConnectedNas'));

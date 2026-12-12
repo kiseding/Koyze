@@ -256,14 +256,6 @@ const homeQuickFeatures = <HomeQuickFeature>[
     color: Color(0xFF1E88E5),
   ),
   HomeQuickFeature(
-    id: 'default_search',
-    title: '默认搜索平台',
-    subtitle: '调整搜索默认来源',
-    icon: Icons.travel_explore_rounded,
-    route: '/quick/settings?action=default-search',
-    color: Color(0xFF5E35B1),
-  ),
-  HomeQuickFeature(
     id: 'backup',
     title: '备份数据',
     subtitle: '导出歌单和设置',

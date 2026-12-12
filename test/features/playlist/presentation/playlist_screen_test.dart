@@ -53,6 +53,9 @@ void main() {
     expect(importDialog, isNot(contains('DropdownButtonFormField')));
     expect(importDialog, contains('_importPlaylistFile('));
     expect(importDialog, contains('_PlaylistFormatChips'));
+    expect(importDialog, contains('pasteAction'));
+    expect(importDialog, contains('Clipboard.getData'));
+    expect(source, contains('PlatformIcon('));
   });
 
   test('playlist login copy and account tab are removed from locales', () {

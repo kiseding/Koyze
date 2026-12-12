@@ -118,8 +118,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _showAudioQualityDialog(context, ref);
         case 'download-quality':
           _showDownloadQualityDialog(context, ref);
-        case 'default-search':
-          _showDefaultPlatformDialog(context, ref);
         case 'backup':
           _backupData(context, ref);
         case 'restore':
@@ -498,28 +496,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
       ),
       SettingsSectionSpec(
-        title: s.sources,
-        // 「从哪找歌」和「我的歌怎么组织」是两件事，以前挤在一格里，
-        // 结果「默认搜索平台」跟「本地音乐目录」并排。拆开后这一格只剩
-        // 内容来源：默认的、自己加的、自己建的。
+        title: s.libraryAndSources,
+        // 音源与音乐库统一归为一区：外部音源与接口配置、自建 NAS 服务器、
+        // 本地曲库设置与智能歌单按「外部来源 → 自建 → 本地与歌单」顺次排列。
         entries: [
-          SettingsEntry(
-            title: s.defaultSearchPlatform,
-            subtitle: _platformName(ref.watch(defaultSearchPlatformProvider)),
-            icon: Icons.travel_explore_rounded,
-            iconTone: toneSources,
-            keywords: const [
-              '搜索',
-              'search',
-              '平台',
-              'platform',
-              '默认',
-              'default',
-              '音源',
-              'source',
-            ],
-            onTap: () => _showDefaultPlatformDialog(context, ref),
-          ),
           SettingsEntry(
             title: s.customSources,
             // 副标题给的是「已经接了几个」，而不是把标题再说一遍。
@@ -534,6 +514,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             captureExpandOrigin: true,
           ),
           SettingsEntry(
+            title: s.platformApis,
+            subtitle: s.platformApisSubtitle,
+            icon: Icons.api_rounded,
+            iconTone: toneSources,
+            keywords: const [
+              '接口',
+              'api',
+              '平台',
+              'platform',
+              'endpoint',
+              '请求',
+              'request',
+              '响应',
+              'response',
+            ],
+            onTap: () => context.push('/platform-apis'),
+            captureExpandOrigin: true,
+          ),
+          SettingsEntry(
             title: s.nasServer,
             subtitle: platformPickerDescription(
               'subsonic',
@@ -545,18 +544,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onTap: () => context.push('/subsonic-settings'),
             captureExpandOrigin: true,
           ),
-        ],
-      ),
-      SettingsSectionSpec(
-        title: s.musicLibrary,
-        // 顺序就是「文件 → 视图」：先定文件放哪（读的一端本地目录、写的一端
-        // 下载目录），最后才是歌单这种派生出来的视图。
-        //
-        // 「下载目录」和「扫描规则」都不再单独占一行：它们都已经进了
-        // 「本地音乐设置」页面（那一页列出的正是"这个库由哪些目录组成、
-        // 扫描时过滤什么"）。设置页这层再摆一行，等于同一个设置有两个入口，
-        // 用户还得猜哪个才是"真正的"设置。
-        entries: [
           SettingsEntry(
             title: s.localMusicSettings,
             subtitle: s.localLibrarySubtitle,
@@ -607,29 +594,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               '最常播放',
             ],
             onTap: () => context.push('/smart-playlists'),
-            captureExpandOrigin: true,
-          ),
-          SettingsEntry(
-            title: s.platformApis,
-            // 这一项是给「想接第五家平台」和排查接口的人看的：不改任何设置，
-            // 只把四家实际在调的请求摊开，并能复制成 JSON。挂在音乐库末尾，
-            // 是因为它和本地目录、扫描规则一样在描述「这个库由什么组成」，
-            // 而不是一个可以切换的音源开关。
-            subtitle: s.platformApisSubtitle,
-            icon: Icons.api_rounded,
-            iconTone: toneLibrary,
-            keywords: const [
-              '接口',
-              'api',
-              '平台',
-              'platform',
-              'endpoint',
-              '请求',
-              'request',
-              '响应',
-              'response',
-            ],
-            onTap: () => context.push('/platform-apis'),
             captureExpandOrigin: true,
           ),
         ],
@@ -1424,17 +1388,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   void _showSleepTimerMenu(BuildContext context, WidgetRef ref) {
     showSleepTimerSheet(context, ref);
-  }
-
-  String _platformName(String id) =>
-      platformDisplayName(id, locale: Localizations.localeOf(context));
-
-  void _showDefaultPlatformDialog(BuildContext context, WidgetRef ref) {
-    showKoyzeSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => const _PlatformPickerDialog(),
-    );
   }
 
   void _showLanguageDialog(BuildContext context) {
@@ -2466,12 +2419,10 @@ class _SettingsOptionPanel extends StatelessWidget {
   const _SettingsOptionPanel({
     required this.title,
     required this.child,
-    this.maxHeight,
   });
 
   final String title;
   final Widget child;
-  final double? maxHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -2482,68 +2433,9 @@ class _SettingsOptionPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         KoyzeSheetTitle(title: title, onClose: () => Navigator.pop(context)),
-        Flexible(
-          child: maxHeight == null
-              ? child
-              : ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: maxHeight!),
-                  child: child,
-                ),
-        ),
+        Flexible(child: child),
         const SizedBox(height: 4),
       ],
-    );
-  }
-}
-
-/// 默认搜索平台选择弹窗：与"音质选择"弹窗同款视觉语言
-/// （圆角 24 卡片 + 图标块 + 勾选胶囊 + easeOutBack 入场）。
-/// 选项跟搜索源列表走，NAS 乐库始终出现。
-class _PlatformPickerDialog extends ConsumerWidget {
-  const _PlatformPickerDialog();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final current = canonicalSearchPlatform(
-      ref.watch(defaultSearchPlatformProvider),
-    );
-    final accent = AppColors.accentOf(context);
-    final options = [
-      for (final source in ref.watch(allSearchSourcesProvider))
-        if (source.id != 'all') source,
-    ];
-    return _SettingsOptionPanel(
-      title: S.of(context).defaultSearchPlatform,
-      maxHeight: MediaQuery.sizeOf(context).height * 0.72,
-      child: ListView.builder(
-        shrinkWrap: true,
-        padding: const EdgeInsets.only(bottom: 12),
-        itemCount: options.length,
-        itemBuilder: (context, index) {
-          final id = options[index].id;
-          return _SettingsOptionTile(
-            icon: platformPickerIcon(id),
-            name: platformDisplayName(
-              id,
-              locale: Localizations.localeOf(context),
-            ),
-            description: platformPickerDescription(
-              id,
-              locale: Localizations.localeOf(context),
-            ),
-            selected: current == id,
-            accent: accent,
-            onTap: () {
-              final platform = canonicalSearchPlatform(id);
-              ref
-                  .read(defaultSearchPlatformProvider.notifier)
-                  .setPlatform(platform);
-              ref.read(selectedSourceIdProvider.notifier).state = platform;
-              Navigator.pop(context);
-            },
-          );
-        },
-      ),
     );
   }
 }

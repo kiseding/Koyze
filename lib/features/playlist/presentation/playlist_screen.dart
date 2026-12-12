@@ -1,9 +1,12 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../core/animations/micro_animations.dart';
+import '../../../core/music_source/platform/imported_platform_store.dart';
+import '../../../core/widgets/platform_icon.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../../core/widgets/frosted_tab_header.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
@@ -1609,7 +1612,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
     final manager = ref.read(musicSourceServiceProvider).platformManager;
     final linkOptions = [
       for (final item in manager.playlistImporters)
-        _ImportPlatformOption(item.id, item.shortName, Icons.language_rounded),
+        _ImportPlatformOption(
+          item.id,
+          item.shortName,
+          Icons.language_rounded,
+          iconUrl: ImportedPlatformRegistry.get(item.id)?.api.iconUrl ?? '',
+        ),
     ];
     var platform = linkOptions.isNotEmpty ? linkOptions.first.id : '';
     var importTab = 0;
@@ -1632,6 +1640,22 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                 retryDelay: const Duration(milliseconds: 220),
               );
             }
+            final isDark = AppColors.isDark(ctx);
+            final accent = AppColors.accentOf(ctx);
+            final accentText = AppColors.accentTextOf(ctx);
+            final borderColor = AppColors.cardBorder(ctx);
+            final fillColor = AppColors.fill(ctx);
+            final actionButtonStyle = FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(15),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.1,
+              ),
+            );
             return KoyzeDialog(
               backgroundColor: AppColors.dialogBg(context),
               insetPadding: const EdgeInsets.symmetric(
@@ -1642,38 +1666,47 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
               contentPadding: EdgeInsets.zero,
               content: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: 440,
-                  maxHeight: MediaQuery.sizeOf(ctx).height * .82,
+                  maxWidth: 460,
+                  maxHeight: MediaQuery.sizeOf(ctx).height * .84,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 20, 12, 16),
+                      padding: const EdgeInsets.fromLTRB(22, 20, 14, 14),
                       child: Row(
                         children: [
                           Container(
-                            width: 42,
-                            height: 42,
+                            width: 44,
+                            height: 44,
                             decoration: BoxDecoration(
-                              color: Theme.of(ctx).colorScheme.primaryContainer,
+                              color: accent.withValues(
+                                alpha: isDark ? 0.18 : 0.12,
+                              ),
                               borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: accent.withValues(alpha: 0.24),
+                                width: 0.8,
+                              ),
                             ),
                             child: Icon(
                               Icons.playlist_add_rounded,
-                              color: AppColors.accentOf(ctx),
+                              color: accentText,
+                              size: 23,
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: 13),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   S.of(context).importPlaylist,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 18,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.3,
+                                    color: AppColors.onScaffold(ctx),
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -1681,79 +1714,148 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                                   importTab == 0
                                       ? S.of(context).pastePlaylistLink
                                       : S.of(context).importM3uHint,
-                                  style: const TextStyle(fontSize: 12),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.secondaryText(ctx),
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                          FxIconButton(
-                            tooltip: S.of(context).closeImport,
-                            onPressed: busy ? null : () => Navigator.pop(ctx),
-                            color: AppColors.error,
-                            icon: const Icon(Icons.close_rounded),
+                          const SizedBox(width: 6),
+                          Material(
+                            color: fillColor,
+                            shape: const CircleBorder(),
+                            clipBehavior: Clip.antiAlias,
+                            child: IconButton(
+                              tooltip: S.of(context).closeImport,
+                              onPressed: busy ? null : () => Navigator.pop(ctx),
+                              constraints: const BoxConstraints.tightFor(
+                                width: 36,
+                                height: 36,
+                              ),
+                              padding: EdgeInsets.zero,
+                              icon: Icon(
+                                Icons.close_rounded,
+                                size: 19,
+                                color: AppColors.secondaryText(ctx),
+                              ),
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<int>(
+                          style: SegmentedButton.styleFrom(
+                            backgroundColor: fillColor,
+                            selectedBackgroundColor: accent.withValues(
+                              alpha: isDark ? 0.22 : 0.14,
+                            ),
+                            selectedForegroundColor: accentText,
+                            foregroundColor: AppColors.secondaryText(ctx),
+                            side: BorderSide(
+                              color: borderColor.withValues(alpha: 0.75),
+                              width: 0.8,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 11,
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          segments: [
+                            ButtonSegment(
+                              value: 0,
+                              label: Text(S.of(context).importTabLink),
+                              icon: const Icon(Icons.link_rounded, size: 17),
+                            ),
+                            ButtonSegment(
+                              value: 1,
+                              label: Text(S.of(context).importTabFile),
+                              icon: const Icon(
+                                Icons.insert_drive_file_outlined,
+                                size: 16,
+                              ),
+                            ),
+                          ],
+                          selected: {importTab},
+                          showSelectedIcon: false,
+                          onSelectionChanged: busy
+                              ? null
+                              : (value) => setLocal(() {
+                                  importTab = value.first;
+                                  error = null;
+                                }),
+                        ),
+                      ),
+                    ),
                     Flexible(
                       child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                        padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            SegmentedButton<int>(
-                              segments: [
-                                ButtonSegment(
-                                  value: 0,
-                                  label: Text(S.of(context).importTabLink),
-                                  icon: const Icon(Icons.link_rounded),
-                                ),
-                                ButtonSegment(
-                                  value: 1,
-                                  label: Text(S.of(context).importTabFile),
-                                  icon: const Icon(
-                                    Icons.insert_drive_file_outlined,
-                                  ),
-                                ),
-                              ],
-                              selected: {importTab},
-                              showSelectedIcon: false,
-                              onSelectionChanged: busy
-                                  ? null
-                                  : (value) => setLocal(() {
-                                      importTab = value.first;
-                                      error = null;
-                                    }),
-                            ),
-                            const SizedBox(height: 20),
                             if (importTab == 0) ...[
                               Text(
                                 S.of(context).sourcePlatform,
                                 style: TextStyle(
                                   color: AppColors.secondaryText(ctx),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                               const SizedBox(height: 8),
                               if (linkOptions.isEmpty)
-                                DecoratedBox(
+                                Container(
+                                  padding: const EdgeInsets.all(13),
                                   decoration: BoxDecoration(
                                     color: AppColors.error.withValues(
                                       alpha: .10,
                                     ),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: Text(
-                                      S.of(context).playlistImportNoPlatforms,
-                                      style: const TextStyle(
-                                        color: AppColors.error,
-                                        fontSize: 12,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: AppColors.error.withValues(
+                                        alpha: 0.24,
                                       ),
+                                      width: 0.8,
                                     ),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Icon(
+                                        Icons.info_outline_rounded,
+                                        color: AppColors.error,
+                                        size: 16,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          S
+                                              .of(context)
+                                              .playlistImportNoPlatforms,
+                                          style: const TextStyle(
+                                            color: AppColors.error,
+                                            fontSize: 12.5,
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 )
                               else
@@ -1765,134 +1867,303 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                                       setLocal(() => platform = value),
                                 ),
                               const SizedBox(height: 16),
-                              Text(
-                                S.of(context).playlistLinkOrId,
-                                style: TextStyle(
-                                  color: AppColors.secondaryText(ctx),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextField(
-                                controller: inputCtrl,
-                                focusNode: inputFocus,
-                                keyboardType: desktopSafeKeyboardType(
-                                  TextInputType.url,
-                                ),
-                                textInputAction: TextInputAction.done,
-                                autocorrect: false,
-                                enabled: !busy,
-                                minLines: 2,
-                                maxLines: 3,
-                                style: TextStyle(
-                                  color: AppColors.onScaffold(ctx),
-                                ),
-                                decoration:
-                                    InputDecoration(
-                                      hintText: S
-                                          .of(context)
-                                          .playlistLinkExample,
-                                      alignLabelWithHint: true,
-                                      prefixIcon: const Icon(
-                                        Icons.link_rounded,
-                                      ),
-                                    ).applyDefaults(
-                                      Theme.of(ctx).inputDecorationTheme,
+                              Row(
+                                children: [
+                                  Text(
+                                    S.of(context).playlistLinkOrId,
+                                    style: TextStyle(
+                                      color: AppColors.secondaryText(ctx),
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
                                     ),
-                              ),
-                            ] else if (importTab == 1) ...[
-                              Text(
-                                S.of(context).importM3uHint,
-                                style: TextStyle(
-                                  color: AppColors.secondaryText(ctx),
-                                  fontSize: 13,
-                                  height: 1.35,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Container(
-                                padding: const EdgeInsets.fromLTRB(
-                                  14,
-                                  12,
-                                  14,
-                                  14,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.fill(ctx),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: AppColors.cardBorder(ctx),
-                                    width: 0.6,
                                   ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Icon(
-                                          Icons.description_outlined,
-                                          size: 16,
-                                          color: AppColors.accentOf(ctx),
+                                  const Spacer(),
+                                  Pressable(
+                                    borderRadius: BorderRadius.circular(999),
+                                    onTap: busy
+                                        ? null
+                                        : () async {
+                                            final clip =
+                                                await Clipboard.getData(
+                                                  Clipboard.kTextPlain,
+                                                );
+                                            final pasted =
+                                                clip?.text?.trim() ?? '';
+                                            if (!ctx.mounted ||
+                                                pasted.isEmpty) {
+                                              return;
+                                            }
+                                            setLocal(() {
+                                              inputCtrl.text = pasted;
+                                              inputCtrl.selection =
+                                                  TextSelection.collapsed(
+                                                    offset: pasted.length,
+                                                  );
+                                              error = null;
+                                            });
+                                          },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: accent.withValues(
+                                          alpha: isDark ? 0.16 : 0.10,
                                         ),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: Text(
-                                            S.of(context).importM3uPickHint,
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.content_paste_rounded,
+                                            size: 13,
+                                            color: accentText,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            S.of(context).pasteAction,
                                             style: TextStyle(
-                                              color: AppColors.mutedText(ctx),
                                               fontSize: 12,
-                                              height: 1.35,
+                                              fontWeight: FontWeight.w700,
+                                              color: accentText,
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 10),
-                                    const _PlaylistFormatChips(),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(
-                                    Icons.info_outline_rounded,
-                                    size: 15,
-                                    color: AppColors.mutedText(ctx),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      S.of(context).importM3uOnlyLocal,
-                                      style: TextStyle(
-                                        color: AppColors.mutedText(ctx),
-                                        fontSize: 12,
-                                        height: 1.35,
+                                        ],
                                       ),
                                     ),
                                   ),
                                 ],
                               ),
+                              const SizedBox(height: 8),
+                              ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: inputCtrl,
+                                builder: (ctx, value, _) {
+                                  return TextField(
+                                    controller: inputCtrl,
+                                    focusNode: inputFocus,
+                                    keyboardType: desktopSafeKeyboardType(
+                                      TextInputType.url,
+                                    ),
+                                    textInputAction: TextInputAction.done,
+                                    autocorrect: false,
+                                    enabled: !busy,
+                                    minLines: 2,
+                                    maxLines: 3,
+                                    style: TextStyle(
+                                      color: AppColors.onScaffold(ctx),
+                                      fontSize: 14,
+                                      height: 1.4,
+                                    ),
+                                    decoration: InputDecoration(
+                                      hintText: S
+                                          .of(context)
+                                          .playlistLinkExample,
+                                      hintStyle: TextStyle(
+                                        color: AppColors.mutedText(ctx),
+                                        fontSize: 13.5,
+                                      ),
+                                      filled: true,
+                                      fillColor: fillColor,
+                                      alignLabelWithHint: true,
+                                      contentPadding:
+                                          const EdgeInsets.fromLTRB(
+                                            14,
+                                            12,
+                                            10,
+                                            12,
+                                          ),
+                                      prefixIcon: Padding(
+                                        padding: const EdgeInsets.only(
+                                          left: 4,
+                                          bottom: 20,
+                                        ),
+                                        child: Icon(
+                                          Icons.link_rounded,
+                                          size: 19,
+                                          color: AppColors.secondaryText(ctx),
+                                        ),
+                                      ),
+                                      suffixIcon: value.text.isEmpty || busy
+                                          ? null
+                                          : Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: 20,
+                                              ),
+                                              child: IconButton(
+                                                tooltip: S
+                                                    .of(context)
+                                                    .clearSearch,
+                                                icon: Icon(
+                                                  Icons.cancel_rounded,
+                                                  size: 18,
+                                                  color: AppColors.mutedText(
+                                                    ctx,
+                                                  ),
+                                                ),
+                                                onPressed: () {
+                                                  inputCtrl.clear();
+                                                  setLocal(() => error = null);
+                                                },
+                                              ),
+                                            ),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(15),
+                                        borderSide: BorderSide(
+                                          color: borderColor.withValues(
+                                            alpha: 0.75,
+                                          ),
+                                          width: 0.8,
+                                        ),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(15),
+                                        borderSide: BorderSide(
+                                          color: borderColor.withValues(
+                                            alpha: 0.75,
+                                          ),
+                                          width: 0.8,
+                                        ),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(15),
+                                        borderSide: BorderSide(
+                                          color: accent.withValues(alpha: 0.75),
+                                          width: 1.3,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ] else if (importTab == 1) ...[
+                              Container(
+                                padding: const EdgeInsets.fromLTRB(
+                                  18,
+                                  20,
+                                  18,
+                                  18,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: fillColor,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: borderColor.withValues(alpha: 0.85),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Container(
+                                      width: 50,
+                                      height: 50,
+                                      decoration: BoxDecoration(
+                                        color: accent.withValues(
+                                          alpha: isDark ? 0.18 : 0.12,
+                                        ),
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: Icon(
+                                        Icons.description_rounded,
+                                        size: 25,
+                                        color: accentText,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      S.of(context).importM3uHint,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: AppColors.onScaffold(ctx),
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      S.of(context).importM3uPickHint,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: AppColors.secondaryText(ctx),
+                                        fontSize: 12.5,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    const _PlaylistFormatChips(),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: fillColor.withValues(alpha: 0.6),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      Icons.info_outline_rounded,
+                                      size: 15,
+                                      color: AppColors.mutedText(ctx),
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Expanded(
+                                      child: Text(
+                                        S.of(context).importM3uOnlyLocal,
+                                        style: TextStyle(
+                                          color: AppColors.mutedText(ctx),
+                                          fontSize: 12,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ],
                             if (error != null) ...[
                               const SizedBox(height: 12),
-                              DecoratedBox(
+                              Container(
+                                padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
                                   color: AppColors.error.withValues(alpha: .12),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(12),
-                                  child: Text(
-                                    error!,
-                                    style: const TextStyle(
-                                      color: AppColors.error,
-                                      fontSize: 12,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: AppColors.error.withValues(
+                                      alpha: 0.26,
                                     ),
+                                    width: 0.8,
                                   ),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(
+                                      Icons.error_outline_rounded,
+                                      size: 16,
+                                      color: AppColors.error,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        error!,
+                                        style: const TextStyle(
+                                          color: AppColors.error,
+                                          fontSize: 12.5,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -1901,19 +2172,20 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                      padding: const EdgeInsets.fromLTRB(22, 12, 22, 20),
                       decoration: BoxDecoration(
                         border: Border(
-                          top: BorderSide(color: AppColors.cardBorder(ctx)),
+                          top: BorderSide(
+                            color: AppColors.hairline(ctx),
+                            width: 0.8,
+                          ),
                         ),
                         color: AppColors.dialogBg(ctx),
                       ),
                       child: importTab == 0
                           ? FilledButton.icon(
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size.fromHeight(50),
-                              ),
-                              onPressed: busy
+                              style: actionButtonStyle,
+                              onPressed: busy || linkOptions.isEmpty
                                   ? null
                                   : () async {
                                       final input = inputCtrl.text.trim();
@@ -2018,9 +2290,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                             )
                           : importTab == 1
                           ? FilledButton.icon(
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size.fromHeight(50),
-                              ),
+                              style: actionButtonStyle,
                               onPressed: busy
                                   ? null
                                   : () async {
@@ -2380,11 +2650,17 @@ class _BodyEmptyResult extends _PlaylistBodyItem {
 /// 同一套视觉语言，也不用再弹一层菜单。
 /// 导入弹窗里的一个平台选项。
 class _ImportPlatformOption {
-  const _ImportPlatformOption(this.id, this.label, this.icon);
+  const _ImportPlatformOption(
+    this.id,
+    this.label,
+    this.icon, {
+    this.iconUrl = '',
+  });
 
   final String id;
   final String label;
   final IconData icon;
+  final String iconUrl;
 }
 
 class _ImportPlatformSelector extends StatelessWidget {
@@ -2407,14 +2683,22 @@ class _ImportPlatformSelector extends StatelessWidget {
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 160),
       opacity: enabled ? 1 : 0.55,
-      child: Row(
-        children: [
-          for (var index = 0; index < options.length; index++) ...[
-            if (index > 0) const SizedBox(width: 6),
-            Expanded(child: _buildOption(context, options[index])),
-          ],
-        ],
-      ),
+      child: options.length <= 4
+          ? Row(
+              children: [
+                for (var index = 0; index < options.length; index++) ...[
+                  if (index > 0) const SizedBox(width: 8),
+                  Expanded(child: _buildOption(context, options[index])),
+                ],
+              ],
+            )
+          : Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final option in options) _buildOption(context, option),
+              ],
+            ),
     );
   }
 
@@ -2422,35 +2706,45 @@ class _ImportPlatformSelector extends StatelessWidget {
     final selected = value == option.id;
     final color = platformBrandColor(context, option.id);
     final isDark = AppColors.isDark(context);
+    final fallbackIcon = Icon(
+      option.icon,
+      size: 16,
+      color: selected ? color : AppColors.mutedText(context),
+    );
     return Pressable(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(13),
       selected: selected,
       onTap: enabled ? () => onChanged(option.id) : null,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOut,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: selected
-              ? color.withValues(alpha: isDark ? 0.20 : 0.10)
+              ? color.withValues(alpha: isDark ? 0.20 : 0.11)
               : AppColors.fill(context),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(13),
           border: Border.all(
             color: selected
                 ? color.withValues(alpha: 0.55)
-                : Colors.transparent,
-            width: 1,
+                : AppColors.cardBorder(context).withValues(alpha: 0.55),
+            width: selected ? 1.1 : 0.7,
           ),
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              option.icon,
-              size: 14,
-              color: selected ? color : AppColors.mutedText(context),
-            ),
-            const SizedBox(width: 5),
+            if (option.iconUrl.isNotEmpty)
+              PlatformIcon(
+                url: option.iconUrl,
+                size: 17,
+                fallback: fallbackIcon,
+              )
+            else
+              fallbackIcon,
+            const SizedBox(width: 6),
             Flexible(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -2458,9 +2752,9 @@ class _ImportPlatformSelector extends StatelessWidget {
                   option.label,
                   maxLines: 1,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 12.5,
                     height: 1.1,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                     color: selected ? color : AppColors.secondaryText(context),
                   ),
                 ),
@@ -2490,22 +2784,27 @@ class _PlaylistFormatChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Wrap(
+      alignment: WrapAlignment.center,
       spacing: 6,
       runSpacing: 6,
       children: [
         for (final format in _formats)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
             decoration: BoxDecoration(
               color: AppColors.fill2(context),
               borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: AppColors.cardBorder(context).withValues(alpha: 0.55),
+                width: 0.6,
+              ),
             ),
             child: Text(
               format,
               style: TextStyle(
                 fontSize: 11.5,
                 height: 1.1,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
                 letterSpacing: 0.4,
                 color: AppColors.secondaryText(context),
               ),

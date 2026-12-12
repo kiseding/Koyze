@@ -62,6 +62,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get musicLibrary => '音乐库';
 
   @override
+  String get libraryAndSources => '曲库与音源';
+
+  @override
+  String get pasteAction => '粘贴';
+
+  @override
   String get playback => '播放';
 
   @override

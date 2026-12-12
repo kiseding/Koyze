@@ -17,6 +17,8 @@
   "nasServer": "NAS music server",
   "sources": "Music sources",
   "musicLibrary": "Music library",
+  "libraryAndSources": "Library & sources",
+  "pasteAction": "Paste",
   "playback": "Playback",
   "audioQuality": "Audio quality",
   "chooseQuality": "Choose quality",

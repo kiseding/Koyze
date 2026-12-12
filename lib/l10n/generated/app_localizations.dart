@@ -197,6 +197,18 @@ abstract class AppLocalizations {
   /// **'Music library'**
   String get musicLibrary;
 
+  /// No description provided for @libraryAndSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Library & sources'**
+  String get libraryAndSources;
+
+  /// No description provided for @pasteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get pasteAction;
+
   /// No description provided for @playback.
   ///
   /// In en, this message translates to:

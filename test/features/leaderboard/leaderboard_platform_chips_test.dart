@@ -750,7 +750,7 @@ void main() {
     expect(after.a, closeTo(GlassEffectConfig.minSurfaceOpacity, 1e-9));
   });
 
-  testWidgets('横屏也默认只显示一个平台', (tester) async {
+  testWidgets('横屏默认只显示一个平台，且药丸下方不再重复显示平台名与榜单数量行', (tester) async {
     await pumpLeaderboard(
       tester,
       size: const Size(2340, 1080),
@@ -758,12 +758,15 @@ void main() {
     );
 
     expect(find.text('全部'), findsNothing);
-    // 横屏走的是三列；只选中一个平台时三列只剩一列，所以另外三个平台
-    // 只该在胶囊里出现一次。选中的那一家会多出一份列头——列头标的是
-    // 「这一列是哪个平台的榜」，和胶囊不是同一件事，横屏下该留着。
-    expect(find.text('音乐甲'), findsNWidgets(2));
+    // 横屏顶部平台药丸已经标明当前平台和榜单数量，药丸下方不再多出一行
+    // 「平台名 + N 个榜单」列头，因此四个平台名都只各在药丸里出现一次。
+    expect(find.text('音乐甲'), findsOneWidget);
     expect(find.text('音乐乙'), findsOneWidget);
     expect(find.text('音乐丙'), findsOneWidget);
     expect(find.text('音乐丁'), findsOneWidget);
+    final redundantCounts = tester
+        .widgetList<Text>(find.byType(Text))
+        .where((text) => (text.data ?? '').endsWith('个榜单'));
+    expect(redundantCounts, isEmpty);
   });
 }

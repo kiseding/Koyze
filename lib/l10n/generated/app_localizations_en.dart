@@ -63,6 +63,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get musicLibrary => 'Music library';
 
   @override
+  String get libraryAndSources => 'Library & sources';
+
+  @override
+  String get pasteAction => 'Paste';
+
+  @override
   String get playback => 'Playback';
 
   @override

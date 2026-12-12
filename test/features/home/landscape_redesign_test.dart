@@ -434,9 +434,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('搜索'), findsOneWidget);
-    // AI 与 音源 分别落在左右两列
+    // AI 与 曲库与音源 分别落在左右两列
     final ai = find.text('AI');
-    final source = find.text('音源');
+    final source = find.text('曲库与音源');
     expect(ai, findsOneWidget);
     expect(source, findsOneWidget);
     expect(
@@ -795,11 +795,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 前三组（AI、音源、音乐库）应落在 3 个不同的水平列中
+    // 前三组（AI、曲库与音源、下载）应落在 3 个不同的水平列中
     final xs = {
       tester.getTopLeft(find.text('AI')).dx.round(),
-      tester.getTopLeft(find.text('音源')).dx.round(),
-      tester.getTopLeft(find.text('音乐库')).dx.round(),
+      tester.getTopLeft(find.text('曲库与音源')).dx.round(),
+      tester.getTopLeft(find.text('下载')).dx.round(),
     };
     expect(xs.length, 3);
     expect(tester.takeException(), isNull);
