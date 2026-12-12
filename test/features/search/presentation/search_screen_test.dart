@@ -234,23 +234,20 @@ void main() {
     expect(find.byTooltip('Favorite'), findsOneWidget);
     expect(find.byTooltip('More'), findsOneWidget);
 
-    final coverTop = tester.getRect(find.byType(SongArtwork).first).top;
-    final titleTop = tester
-        .getRect(
-          find.descendant(
-            of: find.byType(KoyzeCoverAlignedText).first,
-            matching: find.text('稻香'),
-          ),
-        )
-        .top;
-    expect(titleTop, closeTo(coverTop, 0.5), reason: '横屏搜索结果歌名顶边应平齐封面顶部');
+    final coverCenter = tester.getRect(find.byType(SongArtwork).first).center.dy;
+    final textCenter = tester.getRect(find.byType(KoyzeCoverAlignedText).first).center.dy;
+    expect(
+      textCenter,
+      closeTo(coverCenter, 4),
+      reason: '横屏搜索结果的歌名与歌手文字块应与封面垂直居中',
+    );
 
     await tester.tap(find.byTooltip('Favorite'));
     await tester.pumpAndSettle();
     expect(toggled, 1);
   });
 
-  testWidgets('竖屏搜索结果列表歌名顶边与封面顶部严格平齐', (tester) async {
+  testWidgets('竖屏搜索结果列表歌名与封面垂直居中', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(393, 852);
     addTearDown(tester.view.reset);
@@ -288,20 +285,21 @@ void main() {
     await tester.pumpAndSettle();
 
     final resultTile = find.byType(ListTile).first;
-    final coverTop = tester
+    final coverCenter = tester
         .getRect(
           find.descendant(of: resultTile, matching: find.byType(SongArtwork)),
         )
-        .top;
-    final titleTop = tester
-        .getRect(
-          find.descendant(
-            of: find.byType(KoyzeCoverAlignedText).first,
-            matching: find.text('晴天'),
-          ),
-        )
-        .top;
-    expect(titleTop, closeTo(coverTop, 0.5), reason: '竖屏搜索结果歌名顶边应平齐封面顶部');
+        .center
+        .dy;
+    final textCenter = tester
+        .getRect(find.byType(KoyzeCoverAlignedText).first)
+        .center
+        .dy;
+    expect(
+      textCenter,
+      closeTo(coverCenter, 4),
+      reason: '竖屏搜索结果的歌名与歌手文字块应与封面垂直居中',
+    );
   });
 
   testWidgets('独立搜索页在入场动效期间照常构建结果区', (tester) async {
