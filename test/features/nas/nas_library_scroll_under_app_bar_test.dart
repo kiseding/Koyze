@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koyze/core/widgets/koyze_page_app_bar.dart';
+import 'package:koyze/core/widgets/koyze_song_tile.dart';
 import 'package:koyze/features/nas/domain/nas_config.dart';
 import 'package:koyze/features/nas/domain/nas_kind.dart';
 import 'package:koyze/features/nas/domain/nas_library_groups.dart';
@@ -209,12 +210,21 @@ void main() {
     expect(summaryY, barBottom + 8 + 36);
 
     final firstRow = _row('Track 0');
-    final secondRow = _row('Track 1');
-    expect(tester.getRect(firstRow).top, barBottom + 8 + 72 + 12);
-    expect(tester.getRect(firstRow).top, tester.getRect(secondRow).top);
+    // 断言卡片本身的位置，而不是卡片内部 ListTile 的位置：内容在卡片内
+    // 垂直居中后，ListTile 会比卡片顶边低 (行高 - 62) / 2。
+    final firstCard = find.ancestor(
+      of: find.text('Track 0'),
+      matching: find.byType(KoyzeSongTile),
+    );
+    final secondCard = find.ancestor(
+      of: find.text('Track 1'),
+      matching: find.byType(KoyzeSongTile),
+    );
+    expect(tester.getRect(firstCard).top, barBottom + 8 + 72 + 12);
+    expect(tester.getRect(firstCard).top, tester.getRect(secondCard).top);
     expect(
-      tester.getRect(secondRow).left,
-      greaterThan(tester.getRect(firstRow).left),
+      tester.getRect(secondCard).left,
+      greaterThan(tester.getRect(firstCard).left),
     );
     await _expectScrollsUnderAppBar(tester, firstRow, barBottom);
     expect(tester.getCenter(summary).dy, lessThan(barBottom));

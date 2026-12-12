@@ -186,4 +186,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('行槽比卡片高时，序号/封面/文字仍以卡片中心垂直对齐', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              height: 76,
+              child: KoyzeSongTile(
+                song: sampleSong,
+                index: 0,
+                showAlbum: true,
+                showDuration: true,
+                margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                onTap: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final cardCenter = tester.getRect(find.byType(KoyzeSongTile)).center.dy;
+    final coverCenter = tester.getRect(find.byType(SongArtwork)).center.dy;
+    final titleRect = tester.getRect(find.text('晴天'));
+    final subtitleRect = tester.getRect(find.text('周杰伦 · 叶惠美'));
+    final textBlockCenter = (titleRect.top + subtitleRect.bottom) / 2;
+    final rankCenter = tester.getRect(find.text('1')).center.dy;
+
+    expect(coverCenter, closeTo(cardCenter, 1), reason: '封面应与卡片中心对齐');
+    expect(rankCenter, closeTo(cardCenter, 1), reason: '序号应与卡片中心对齐');
+    expect(textBlockCenter, closeTo(cardCenter, 2), reason: '文字块应与卡片中心对齐');
+  });
 }

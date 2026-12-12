@@ -311,6 +311,9 @@ class _KoyzeSongTileState extends ConsumerState<KoyzeSongTile>
         : null;
 
     Widget surface = Stack(
+      // 行槽给的通常是紧约束，让 Stack 撑满整张卡片，下面的 Align 才能以
+      // 卡片中心为准；无界高度时 passthrough 保持原样。
+      fit: StackFit.passthrough,
       children: [
         if (stateFill != null)
           Positioned.fill(
@@ -349,7 +352,15 @@ class _KoyzeSongTileState extends ConsumerState<KoyzeSongTile>
             ),
           ),
         ),
-        tile,
+        // ListTile 只按自身 minTileHeight(62) 排版，卡片被行槽撑到 68 时它会
+        // 贴顶，内容整体比卡片中心高 3px。这里把 ListTile 在卡片内居中，
+        // 让封面、序号、歌名和收藏按钮都以卡片中心对齐；无界高度下
+        // heightFactor 1.0 会收缩到内容高度，不影响单独使用。
+        Align(
+          alignment: Alignment.center,
+          heightFactor: 1.0,
+          child: tile,
+        ),
         if (effectivePlaying)
           Positioned(
             left: 0,
