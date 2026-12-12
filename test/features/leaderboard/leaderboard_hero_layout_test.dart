@@ -149,7 +149,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('主卡大、方形副卡并排、紧凑行在后，标签夹在中间', (tester) async {
+  testWidgets('主卡大、等高长方形副卡并排、紧凑行在后，标签夹在中间', (tester) async {
     await pumpLeaderboard(tester);
 
     Rect cardOf(String name) {
@@ -167,16 +167,19 @@ void main() {
     final compact1 = cardOf('欧美榜');
     final compact2 = cardOf('抖音热歌榜');
 
-    // 主卡在最上且比副卡宽；两张方形副卡同一水平线、左右并排，且高宽
-    // 相等（AspectRatio 钉死的 1:1）。
+    // 主卡在最上且比副卡宽；两张副卡同一水平线、左右并排，且高度与主卡一致、
+    // 呈宽大于高的长方形，不再喧宾夺主。
     expect(hero.top, lessThan(half1.top));
     expect(hero.width, greaterThan(half1.width));
     expect(half1.top, half2.top);
     expect(half2.left, greaterThan(half1.left));
     expect(half2.left - half1.right, closeTo(10, 0.5));
-    expect(half1.height, closeTo(half1.width, 0.5));
-    expect(half2.height, closeTo(half2.width, 0.5));
-    // 紧凑行在半宽卡之后，保持自己那一档的高度，不再跟着副卡变方。
+    expect(half1.height, closeTo(hero.height, 0.5));
+    expect(half2.height, closeTo(hero.height, 0.5));
+    expect(half1.height, closeTo(kHeroChartCardHeight, 0.5));
+    expect(half1.width, greaterThan(half1.height));
+    expect(half2.width, greaterThan(half2.height));
+    // 紧凑行在半宽卡之后，保持自己那一档的高度。
     expect(compact1.top, greaterThan(half2.bottom));
     expect(compact1.height, closeTo(kSecondaryChartHeight, 0.5));
     expect(compact2.top, greaterThan(compact1.top));
@@ -221,8 +224,10 @@ void main() {
     );
     expect(left.top, right.top);
     expect(right.left, greaterThan(left.left));
-    // 占位卡与真副卡同版式：同样是方形。
-    expect(left.height, closeTo(left.width, 0.5));
+    // 占位卡与真副卡同版式：同样是与主卡等高的长方形。
+    expect(left.height, closeTo(boss.height, 0.5));
+    expect(left.height, closeTo(kHeroChartCardHeight, 0.5));
+    expect(left.width, greaterThan(left.height));
     expect(boss.width, greaterThan(left.width));
   });
 

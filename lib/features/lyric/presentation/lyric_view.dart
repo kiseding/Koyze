@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 import 'package:koyze/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
@@ -32,13 +34,19 @@ class LyricView extends ConsumerStatefulWidget {
   ConsumerState<LyricView> createState() => _LyricViewState();
 }
 
-class _LyricViewState extends ConsumerState<LyricView> {
+class _LyricViewState extends ConsumerState<LyricView>
+    with SingleTickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
   int _lastScrolledIndex = -1;
   String _lyricsIdentity = '';
   bool _isUserScrolling = false;
-  bool _scrollListenerAttached = false;
   bool _programmaticScroll = false;
+
+  /// 1.0 = 正常跟唱（景深虚化 + 远行渐隐）；0.0 = 用户手动滚词浏览（全行清晰）。
+  late final AnimationController _focusBlurController = AnimationController(
+    vsync: this,
+    value: 1.0,
+  );
 
   /// 是否已经完整显示过一次歌词。首屏那次不播入场动画（页面转场已经够了），
   /// 之后每次从加载态回到歌词都算换歌，值得播。
@@ -76,29 +84,61 @@ class _LyricViewState extends ConsumerState<LyricView> {
     );
   }
 
-  void _attachScrollListener() {
-    if (_scrollListenerAttached || !_scrollController.hasClients) return;
-    _scrollListenerAttached = true;
-    _scrollController.position.isScrollingNotifier.addListener(() {
-      if (_programmaticScroll) return;
-      if (_scrollController.position.isScrollingNotifier.value) {
-        _isUserScrolling = true;
-        _resumeFollowTimer?.cancel();
-      } else {
-        _resumeFollowTimer?.cancel();
-        _resumeFollowTimer = Timer(const Duration(seconds: 5), () {
-          if (!mounted) return;
-          setState(() => _isUserScrolling = false);
-          _lastScrolledIndex = -1;
-          _scrollToCurrent(force: true);
-        });
-      }
+  void _setUserScrolling(bool active) {
+    if (_isUserScrolling == active) return;
+    _isUserScrolling = active;
+    final target = active ? 0.0 : 1.0;
+    if (!mounted || reduceMotion(context)) {
+      _focusBlurController.value = target;
+      return;
+    }
+    _focusBlurController.animateTo(
+      target,
+      duration: active
+          ? const Duration(milliseconds: 160)
+          : const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _enterManualScroll() {
+    _resumeFollowTimer?.cancel();
+    _setUserScrolling(true);
+  }
+
+  void _scheduleResumeFollow() {
+    _resumeFollowTimer?.cancel();
+    _resumeFollowTimer = Timer(const Duration(seconds: 5), () {
+      if (!mounted) return;
+      _setUserScrolling(false);
+      _lastScrolledIndex = -1;
+      _scrollToCurrent(force: true);
     });
+  }
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification is UserScrollNotification) {
+      if (notification.direction != ScrollDirection.idle) {
+        _programmaticScroll = false;
+        _enterManualScroll();
+      }
+    } else if (notification is ScrollStartNotification) {
+      if (notification.dragDetails != null || !_programmaticScroll) {
+        _programmaticScroll = false;
+        _enterManualScroll();
+      }
+    } else if (notification is ScrollEndNotification) {
+      if (_isUserScrolling && !_programmaticScroll) {
+        _scheduleResumeFollow();
+      }
+    }
+    return false;
   }
 
   @override
   void dispose() {
     _resumeFollowTimer?.cancel();
+    _focusBlurController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -120,7 +160,6 @@ class _LyricViewState extends ConsumerState<LyricView> {
       });
       return;
     }
-    _attachScrollListener();
     final position = _scrollController.position;
     final viewport = position.viewportDimension;
     final itemExtent =
@@ -170,7 +209,9 @@ class _LyricViewState extends ConsumerState<LyricView> {
     if (identity != _lyricsIdentity) {
       _lyricsIdentity = identity;
       _lastScrolledIndex = -1;
+      _resumeFollowTimer?.cancel();
       _isUserScrolling = false;
+      _focusBlurController.value = 1.0;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _scrollToCurrent(force: true);
       });
@@ -180,10 +221,6 @@ class _LyricViewState extends ConsumerState<LyricView> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _scrollToCurrent();
       });
-    } else {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _attachScrollListener(),
-      );
     }
 
     if (loadState.isLoading) {
@@ -242,134 +279,170 @@ class _LyricViewState extends ConsumerState<LyricView> {
     final lyricFamily = ref.watch(lyricFontProvider).family;
     final itemExtent = _itemExtent(lyrics, scale);
     final upcomingColor = AppColors.isDark(context) ? AppColors.white : primary;
-    final inactiveColor = widget.isFullScreen
+    final restInactiveColor = widget.isFullScreen
         ? primary.withValues(alpha: 0.35)
         : muted;
-    Color fadeByDistance(Color base, int index) {
-      if (currentLineIndex < 0) return base;
-      final distance = (index - currentLineIndex).abs();
-      if (distance <= 1) return base;
-      // 远处歌词自然淡出，省去包裹整屏列表的高开销 ShaderMask saveLayer。
-      final factor = (1.0 - (distance - 1) * 0.22).clamp(0.12, 1.0);
-      return base.withValues(alpha: base.a * factor);
-    }
+    final browseInactiveColor = primary.withValues(
+      alpha: widget.isFullScreen ? 0.78 : 0.80,
+    );
+    final restTransColor = muted.withValues(alpha: 0.55);
+    final browseTransColor = secondary.withValues(alpha: 0.78);
 
-    final lyricList = ListView.builder(
-      controller: _scrollController,
-      padding: EdgeInsets.symmetric(vertical: _verticalPadding),
-      itemExtent: itemExtent,
-      itemCount: lyrics.lines.length,
-      itemBuilder: (context, index) {
-        final line = lyrics.lines[index];
-        final isCurrent = index == currentLineIndex;
-        final isHighlighted = isCurrent && index == timedLineIndex;
-        final lineColor = isCurrent
-            ? (isHighlighted ? accent : upcomingColor)
-            : fadeByDistance(inactiveColor, index);
-        final transColor = fadeByDistance(
-          isCurrent ? secondary : muted.withValues(alpha: 0.55),
-          index,
-        );
+    final lyricList = NotificationListener<ScrollNotification>(
+      onNotification: _handleScrollNotification,
+      child: AnimatedBuilder(
+        animation: _focusBlurController,
+        builder: (context, _) {
+          final focus = _focusBlurController.value.clamp(0.0, 1.0);
+          final inactiveColor = Color.lerp(
+            browseInactiveColor,
+            restInactiveColor,
+            focus,
+          )!;
+          final inactiveTransBase = Color.lerp(
+            browseTransColor,
+            restTransColor,
+            focus,
+          )!;
+          final effectiveBlurAmount = blurAmount * focus;
 
-        final baseFontSize = isCurrent
-            ? (widget.isFullScreen ? 20.0 : 16.0)
-            : (widget.isFullScreen ? 16.0 : 14.0);
-        final fontSize = baseFontSize * scale;
-        final weight = isCurrent ? FontWeight.bold : FontWeight.normal;
+          Color fadeByDistance(Color base, int index) {
+            if (currentLineIndex < 0 || focus <= 0.001) return base;
+            final distance = (index - currentLineIndex).abs();
+            if (distance <= 1) return base;
+            // 远处歌词自然淡出，省去包裹整屏列表的高开销 ShaderMask saveLayer；
+            // 手动滚动浏览时平滑恢复清晰不透明度，避免远行歌词看不清。
+            final restFactor = (1.0 - (distance - 1) * 0.22).clamp(0.12, 1.0);
+            final factor = ui.lerpDouble(1.0, restFactor, focus)!;
+            return base.withValues(alpha: base.a * factor);
+          }
 
-        // AnimatedDefaultTextStyle 的样式是整体替换而非合并：直接给一个裸
-        // TextStyle 会把主题字体（以及中文回退）一起丢掉。
-        final baseStyle = DefaultTextStyle.of(context).style;
-        final blur = lyricBlurSigmaFor(
-          distance: (index - currentLineIndex).abs(),
-          amount: blurAmount,
-        );
+          return ListView.builder(
+            controller: _scrollController,
+            padding: EdgeInsets.symmetric(vertical: _verticalPadding),
+            itemExtent: itemExtent,
+            itemCount: lyrics.lines.length,
+            itemBuilder: (context, index) {
+              final line = lyrics.lines[index];
+              final isCurrent = index == currentLineIndex;
+              final isHighlighted = isCurrent && index == timedLineIndex;
+              final lineColor = isCurrent
+                  ? (isHighlighted ? accent : upcomingColor)
+                  : fadeByDistance(inactiveColor, index);
+              final transColor = fadeByDistance(
+                isCurrent ? secondary : inactiveTransBase,
+                index,
+              );
 
-        // 原文与译文合并进单个 RepaintBoundary + 单次 lyricBlurred，
-        // 将每行离屏模糊层减半，并让非当前行免受逐字 KTV 刷新牵连。
-        final lineContent = Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: RepaintBoundary(
-            child: lyricBlurred(
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                // 必须 stretch：Column 默认 center 会让子项按内容宽度收缩，
-                // TextAlign / WrapAlignment 在没有富余宽度时完全不起作用，
-                // 设置里切换靠左/居中/靠右在真机上就看不到任何变化。
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // 整行套一层动画样式，而不是给 Text 单独套：当前行放大时，逐字
-                  // 歌词也要跟着同一个插值变大。分开套的话，切到 KTV 的那一帧
-                  // 字号会直接跳到终值，看起来就是"闪一下"。
-                  AnimatedDefaultTextStyle(
-                    duration: MotionDuration.normal,
-                    curve: MotionCurve.easeOut,
-                    style: baseStyle.copyWith(
-                      color: lineColor,
-                      fontFamily: lyricFamily,
-                      fontSize: fontSize,
-                      fontWeight: weight,
-                      height: 1.15,
-                    ),
-                    child: isHighlighted && line.hasWordTiming
-                        ? _PositionedKtvLyricLine(
-                            line: line,
-                            lineIndex: index,
-                            lyrics: lyrics,
-                            activeColor: accent,
-                            dimColor: primary,
-                            textAlign: textAlign,
-                          )
-                        : Text(
-                            line.text,
-                            // 回拖到开唱之前时，未开唱的行立即恢复非高亮色。
-                            style: index > timedLineIndex
-                                ? TextStyle(color: lineColor)
-                                : null,
-                            textAlign: lyricTextAlignOf(textAlign),
-                            maxLines: isCurrent && widget.isFullScreen ? 2 : 1,
-                            overflow: TextOverflow.ellipsis,
+              final baseFontSize = isCurrent
+                  ? (widget.isFullScreen ? 20.0 : 16.0)
+                  : (widget.isFullScreen ? 16.0 : 14.0);
+              final fontSize = baseFontSize * scale;
+              final weight = isCurrent ? FontWeight.bold : FontWeight.normal;
+
+              // AnimatedDefaultTextStyle 的样式是整体替换而非合并：直接给一个裸
+              // TextStyle 会把主题字体（以及中文回退）一起丢掉。
+              final baseStyle = DefaultTextStyle.of(context).style;
+              final blur = lyricBlurSigmaFor(
+                distance: (index - currentLineIndex).abs(),
+                amount: effectiveBlurAmount,
+              );
+
+              // 原文与译文合并进单个 RepaintBoundary + 单次 lyricBlurred，
+              // 将每行离屏模糊层减半，并让非当前行免受逐字 KTV 刷新牵连。
+              final lineContent = Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: RepaintBoundary(
+                  child: lyricBlurred(
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      // 必须 stretch：Column 默认 center 会让子项按内容宽度收缩，
+                      // TextAlign / WrapAlignment 在没有富余宽度时完全不起作用，
+                      // 设置里切换靠左/居中/靠右在真机上就看不到任何变化。
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // 整行套一层动画样式，而不是给 Text 单独套：当前行放大时，逐字
+                        // 歌词也要跟着同一个插值变大。分开套的话，切到 KTV 的那一帧
+                        // 字号会直接跳到终值，看起来就是"闪一下"。
+                        AnimatedDefaultTextStyle(
+                          duration: MotionDuration.normal,
+                          curve: MotionCurve.easeOut,
+                          style: baseStyle.copyWith(
+                            color: lineColor,
+                            fontFamily: lyricFamily,
+                            fontSize: fontSize,
+                            fontWeight: weight,
+                            height: 1.15,
                           ),
-                  ),
-                  if (showTranslation &&
-                      line.translation != null &&
-                      line.translation!.isNotEmpty)
-                    AnimatedDefaultTextStyle(
-                      duration: MotionDuration.normal,
-                      curve: MotionCurve.easeOut,
-                      style: baseStyle.copyWith(
-                        color: transColor,
-                        fontFamily: lyricFamily,
-                        fontSize: (isCurrent ? 13.0 : 11.0) * scale,
-                        height: 1.15,
-                      ),
-                      child: Text(
-                        line.translation!,
-                        textAlign: lyricTextAlignOf(textAlign),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                          child: isHighlighted && line.hasWordTiming
+                              ? _PositionedKtvLyricLine(
+                                  line: line,
+                                  lineIndex: index,
+                                  lyrics: lyrics,
+                                  activeColor: accent,
+                                  dimColor: primary,
+                                  textAlign: textAlign,
+                                )
+                              : Text(
+                                  line.text,
+                                  // 回拖到开唱之前时，未开唱的行立即恢复非高亮色。
+                                  style: index > timedLineIndex
+                                      ? TextStyle(color: lineColor)
+                                      : null,
+                                  textAlign: lyricTextAlignOf(textAlign),
+                                  maxLines:
+                                      isCurrent && widget.isFullScreen ? 2 : 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                        ),
+                        if (showTranslation &&
+                            line.translation != null &&
+                            line.translation!.isNotEmpty)
+                          AnimatedDefaultTextStyle(
+                            duration: MotionDuration.normal,
+                            curve: MotionCurve.easeOut,
+                            style: baseStyle.copyWith(
+                              color: transColor,
+                              fontFamily: lyricFamily,
+                              fontSize: (isCurrent ? 13.0 : 11.0) * scale,
+                              height: 1.15,
+                            ),
+                            child: Text(
+                              line.translation!,
+                              textAlign: lyricTextAlignOf(textAlign),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
                     ),
-                ],
-              ),
-              blur,
-            ),
-          ),
-        );
+                    blur,
+                  ),
+                ),
+              );
 
-        return GestureDetector(
-          onTap: () => ref.read(seekProvider)(line.time),
-          behavior: HitTestBehavior.opaque,
-          child: Semantics(
-            button: true,
-            selected: isCurrent,
-            label: line.text,
-            value: _formatLyricTime(line.time),
-            onTap: () => ref.read(seekProvider)(line.time),
-            child: ExcludeSemantics(child: lineContent),
-          ),
-        );
-      },
+              void seekToLine() {
+                _resumeFollowTimer?.cancel();
+                _setUserScrolling(false);
+                ref.read(seekProvider)(line.time);
+              }
+
+              return GestureDetector(
+                onTap: seekToLine,
+                behavior: HitTestBehavior.opaque,
+                child: Semantics(
+                  button: true,
+                  selected: isCurrent,
+                  label: line.text,
+                  value: _formatLyricTime(line.time),
+                  onTap: seekToLine,
+                  child: ExcludeSemantics(child: lineContent),
+                ),
+              );
+            },
+          );
+        },
+      ),
     );
 
     final currentText =

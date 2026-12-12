@@ -257,6 +257,7 @@ int artworkCachePixels({
 class ArtworkImage extends StatelessWidget {
   final String url;
   final BoxFit fit;
+  final AlignmentGeometry alignment;
   final double? width;
   final double? height;
   final int? cacheWidth;
@@ -280,6 +281,7 @@ class ArtworkImage extends StatelessWidget {
     this.url, {
     super.key,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.width,
     this.height,
     this.cacheWidth,
@@ -307,6 +309,7 @@ class ArtworkImage extends StatelessWidget {
         final image = Image(
           image: provider,
           fit: fit,
+          alignment: alignment,
           width: width,
           height: height,
           errorBuilder: errorBuilder,

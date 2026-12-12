@@ -1657,7 +1657,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
               ),
             );
             return KoyzeDialog(
-              backgroundColor: AppColors.dialogBg(context),
+              maxWidth: 460,
               insetPadding: const EdgeInsets.symmetric(
                 horizontal: 20,
                 vertical: 24,
@@ -1725,22 +1725,14 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                             ),
                           ),
                           const SizedBox(width: 6),
-                          Material(
-                            color: fillColor,
-                            shape: const CircleBorder(),
-                            clipBehavior: Clip.antiAlias,
-                            child: IconButton(
-                              tooltip: S.of(context).closeImport,
-                              onPressed: busy ? null : () => Navigator.pop(ctx),
-                              constraints: const BoxConstraints.tightFor(
-                                width: 36,
-                                height: 36,
-                              ),
-                              padding: EdgeInsets.zero,
-                              icon: Icon(
-                                Icons.close_rounded,
-                                size: 19,
-                                color: AppColors.secondaryText(ctx),
+                          IgnorePointer(
+                            ignoring: busy,
+                            child: AnimatedOpacity(
+                              opacity: busy ? 0.45 : 1,
+                              duration: const Duration(milliseconds: 160),
+                              child: KoyzeSheetClose(
+                                tooltip: S.of(context).closeImport,
+                                onTap: () => Navigator.pop(ctx),
                               ),
                             ),
                           ),
@@ -2171,17 +2163,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                         ),
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(22, 12, 22, 20),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          top: BorderSide(
-                            color: AppColors.hairline(ctx),
-                            width: 0.8,
-                          ),
-                        ),
-                        color: AppColors.dialogBg(ctx),
-                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 4, 22, 20),
                       child: importTab == 0
                           ? FilledButton.icon(
                               style: actionButtonStyle,
@@ -2333,7 +2316,6 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
     final ok = await showKoyzeDialog<bool>(
       context: context,
       builder: (c2) => KoyzeDialog(
-        backgroundColor: AppColors.dialogBg(context),
         title: Text(
           imported.name,
           style: TextStyle(color: AppColors.onScaffold(context)),

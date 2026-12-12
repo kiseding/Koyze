@@ -55,6 +55,8 @@ void main() {
     expect(importDialog, contains('_PlaylistFormatChips'));
     expect(importDialog, contains('pasteAction'));
     expect(importDialog, contains('Clipboard.getData'));
+    expect(importDialog, contains('KoyzeSheetClose('));
+    expect(importDialog, isNot(contains('AppColors.dialogBg')));
     expect(source, contains('PlatformIcon('));
   });
 

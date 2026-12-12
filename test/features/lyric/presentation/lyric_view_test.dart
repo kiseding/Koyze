@@ -8,6 +8,7 @@ import 'package:koyze/features/lyric/presentation/lyric_provider.dart';
 import 'package:koyze/features/lyric/presentation/lyric_view.dart';
 import 'package:koyze/features/player/domain/music_item.dart';
 import 'package:koyze/features/player/presentation/player_provider.dart';
+import 'package:koyze/features/settings/presentation/settings_provider.dart';
 
 void main() {
   testWidgets('shows loading state while the current lyric request is pending',
@@ -71,6 +72,84 @@ void main() {
     expect(find.text('retry success'), findsOneWidget);
     expect(find.text('Could not load lyrics'), findsNothing);
   });
+
+  testWidgets('手动上下滚动歌词时清除景深虚化并提高远行清晰度，点选后恢复', (tester) async {
+    final lines = [
+      for (var i = 0; i < 16; i++)
+        LyricLine(time: Duration(seconds: i * 4), text: '第 $i 行歌词'),
+    ];
+    final sought = <Duration>[];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          currentMusicProvider.overrideWithValue(_music('scroll-song')),
+          currentLineIndexProvider.overrideWithValue(0),
+          timedLineIndexProvider.overrideWithValue(0),
+          playerPositionProvider.overrideWith(PositionNotifier.new),
+          lyricLoaderProvider.overrideWithValue(
+            (_) async => Lyrics(raw: 'scroll-lyrics', lines: lines),
+          ),
+          lyricBlurProvider.overrideWith(() => _FixedLyricBlurNotifier(1.0)),
+          seekProvider.overrideWithValue((position) async {
+            sought.add(position);
+          }),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: LyricView(isFullScreen: true)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 静止跟唱态：远离当前行的歌词带有 ImageFiltered 景深虚化。
+    expect(find.byType(ImageFiltered), findsWidgets);
+
+    // 手动向上拖动歌词列表查看后面的歌词：虚化必须立即清除，远行歌词保持高可读性。
+    await tester.drag(find.byType(ListView), const Offset(0, -340));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byType(ImageFiltered),
+      findsNothing,
+      reason: '手动滚动浏览歌词时不应被景深虚化糊住',
+    );
+    final distantFinder = find.text('第 8 行歌词');
+    expect(distantFinder, findsOneWidget);
+    final distantStyle = tester
+        .widget<AnimatedDefaultTextStyle>(
+          find
+              .ancestor(
+                of: distantFinder,
+                matching: find.byType(AnimatedDefaultTextStyle),
+              )
+              .first,
+        )
+        .style;
+    expect(
+      distantStyle.color!.a,
+      greaterThanOrEqualTo(0.70),
+      reason: '手动滚动时远行歌词也应清晰可见，不能淡到看不清',
+    );
+
+    // 点击远行歌词跳转后立刻退出手动浏览态并恢复景深虚化。
+    await tester.tap(distantFinder);
+    await tester.pumpAndSettle();
+    expect(sought, [const Duration(seconds: 32)]);
+    expect(find.byType(ImageFiltered), findsWidgets);
+
+    // 显式卸载以取消内部倒计时器。
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+class _FixedLyricBlurNotifier extends LyricBlurNotifier {
+  _FixedLyricBlurNotifier(this.initial);
+
+  final double initial;
+
+  @override
+  double build() => initial;
 }
 
 Future<void> _pumpView(WidgetTester tester, LyricLoader loader) async {

@@ -125,6 +125,7 @@ class SongArtwork extends ConsumerStatefulWidget {
     this.height,
     this.cacheWidth,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.placeholder,
     this.deferDuringEntrance = true,
   });
@@ -134,6 +135,7 @@ class SongArtwork extends ConsumerStatefulWidget {
   final double? height;
   final int? cacheWidth;
   final BoxFit fit;
+  final AlignmentGeometry alignment;
   final Widget? placeholder;
   final bool deferDuringEntrance;
 
@@ -197,6 +199,7 @@ class _SongArtworkState extends ConsumerState<SongArtwork> {
       height: widget.height,
       cacheWidth: widget.cacheWidth,
       fit: widget.fit,
+      alignment: widget.alignment,
       deferDuringEntrance: widget.deferDuringEntrance,
       // 不把自定义占位传给 ArtworkImage：入场动效期间它应该用统一的中性
       // 占位，自定义图标只用于「确实没有封面」的情况。

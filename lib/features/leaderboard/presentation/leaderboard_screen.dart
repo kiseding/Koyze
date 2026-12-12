@@ -32,9 +32,13 @@ import '../../../core/theme/platform_colors.dart';
 import 'leaderboard_settings_screen.dart';
 import '../../../core/logging/app_log.dart';
 
+/// 主卡区卡片高度：主卡与下方两张并排长方形副卡共用同一高度，避免副卡喧宾夺主。
+/// 由 `_HeroCollage._boxHeight` (72) + 上下内边距 (14×2) 得出。
+const double kHeroChartCardHeight = 100;
+
 /// 「其他榜单」紧凑行的卡片高度：50 封面 + 上下各留 10。
 ///
-/// 主卡区副卡已改为方形（边长随半宽走，见 [_HeroChartArea]），不再与
+/// 主卡区副卡采用与主卡等高的长方形版式（见 [_HeroChartArea]），不再与
 /// 紧凑行共用这个高度；紧凑行保持原样，一页里除主卡区外仍是同一档。
 const double kSecondaryChartHeight = 70;
 
@@ -753,6 +757,7 @@ Widget _leaderboardCover(
   required String name,
   required int cacheWidth,
   required double iconSize,
+  AlignmentGeometry alignment = Alignment.center,
   int variant = 0,
 }) {
   final placeholder = _LeaderboardPlaceholder(
@@ -767,6 +772,7 @@ Widget _leaderboardCover(
           coverUrl,
           cacheWidth: cacheWidth,
           fit: BoxFit.cover,
+          alignment: alignment,
           errorBuilder: (_, __, ___) => placeholder,
         );
   if (song == null) return urlCover ?? placeholder;
@@ -774,17 +780,18 @@ Widget _leaderboardCover(
     song,
     cacheWidth: cacheWidth,
     fit: BoxFit.cover,
+    alignment: alignment,
     placeholder: urlCover ?? placeholder,
   );
 }
 
-/// 竖屏主卡区：第一个榜当 boss 大卡 + 后面两个榜当并排的方形副卡。
+/// 竖屏主卡区：第一个榜当全宽主卡 + 后面两个榜当并排的等高长方形副卡。
 ///
-/// 副卡是正方形：边长取半宽（两卡均分主卡区宽度、中间留 10），高度跟
-/// 宽度走，用 [AspectRatio] 钉死 1:1；封面 1:1 吃满卡内，榜名与榜首浮在
-/// 图上（见 [_HalfChartCard]）。主卡区最多三张（见 [_LeaderboardSection.heroes]），
-/// 一次构建不会引发全量详情请求；其余榜单仍交给 SliverList 懒构建（见
-/// [_buildPortraitBrowse]）。
+/// 两张并排副卡高度与主卡对齐（[kHeroChartCardHeight]），避免高大方卡
+/// 喧宾夺主；封面以 `BoxFit.cover` + `Alignment.center` 上下居中裁剪铺满，
+/// 榜名与榜首浮在图上（见 [_HalfChartCard]）。主卡区最多三张（见
+/// [_LeaderboardSection.heroes]），一次构建不会引发全量详情请求；其余榜单
+/// 仍交给 SliverList 懒构建（见 [_buildPortraitBrowse]）。
 class _HeroChartArea extends StatelessWidget {
   const _HeroChartArea({
     required this.heroes,
@@ -811,17 +818,24 @@ class _HeroChartArea extends StatelessWidget {
           onOpen: () => onOpen(first),
           onPlay: () => onPlay(first),
         ),
+        const SizedBox(height: 10),
         // 副卡固定两个位置：平台榜单不足三个时补一张占位卡，主卡区的
         // 版式在任何平台上都保持不变（不会只剩一张副卡、右边空一截）。
-        // 两张都是方形：Expanded 给死宽度，AspectRatio 把高度钉成同宽。
+        // 两张均为与主卡等高的长方形，视觉重心留在主卡，封面上下居中裁剪。
         Row(
           children: [
             Expanded(
-              child: AspectRatio(aspectRatio: 1, child: _heroSlot(first, 1)),
+              child: SizedBox(
+                height: kHeroChartCardHeight,
+                child: _heroSlot(first, 1),
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: AspectRatio(aspectRatio: 1, child: _heroSlot(first, 2)),
+              child: SizedBox(
+                height: kHeroChartCardHeight,
+                child: _heroSlot(first, 2),
+              ),
             ),
           ],
         ),
@@ -879,8 +893,8 @@ class _HeroChartCard extends ConsumerWidget {
       borderRadius: BorderRadius.circular(18),
       onTap: onOpen,
       semanticLabel: category.name,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 10),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: kHeroChartCardHeight),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(18),
           child: DecoratedBox(
@@ -1077,13 +1091,9 @@ const Shadow _overlayTextShadow = Shadow(
   offset: Offset(0, 1),
 );
 
-/// 主卡区的方形副卡（新歌榜 / 飙升榜）：封面 1:1 吃满内宽，榜名 + 榜首
-/// 一首浮在图上。
-///
-/// 边长由 [_HeroChartArea] 的 AspectRatio 钉成 1:1；方形内宽就是封面边长，
-/// 封面是真正的 1:1，不被裁横。封面旁边没有放文字的地方，于是白字压在
-/// 底部渐变遮罩上，播放键同样浮在封面右下角——方形、1:1 封面、独立文字行
-/// 三者只能取二，这版选了前两个。
+/// 主卡区的并排长方形副卡（新歌榜 / 飙升榜）：高度与主卡一致，封面按
+/// `BoxFit.cover` + `Alignment.center` 上下居中裁剪铺满卡内，榜名 + 榜首
+/// 浮在图上。
 class _HalfChartCard extends ConsumerWidget {
   const _HalfChartCard({
     required this.category,
@@ -1107,14 +1117,13 @@ class _HalfChartCard extends ConsumerWidget {
       onTap: onOpen,
       semanticLabel: category.name,
       child: Container(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: _leaderboardCardFill(context),
           borderRadius: BorderRadius.circular(18),
           border: Border.fromBorderSide(AppGlass.hairline(context)),
         ),
-        // 玻璃框留着（10 留白 + 发丝边可见），内里整块交给封面：方形内宽
-        // 即封面边长，真 1:1。文字与播放键浮在图上，见 Positioned 一层。
+        // 保留 8pt 玻璃外框 + 发丝边，内里长方形整块交给封面按上下居中裁剪铺满。
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: Stack(
@@ -1127,7 +1136,8 @@ class _HalfChartCard extends ConsumerWidget {
                   platform: platform,
                   name: category.name,
                   cacheWidth: 480,
-                  iconSize: 28,
+                  iconSize: 26,
+                  alignment: Alignment.center,
                 ),
               ),
               // 底部遮罩：只压暗下缘一条，给白字兜底可读性；上缘透明，
@@ -1136,7 +1146,7 @@ class _HalfChartCard extends ConsumerWidget {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                height: 64,
+                height: 52,
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -1213,8 +1223,8 @@ class _HalfChartCard extends ConsumerWidget {
 ///
 /// 它不是「加载中」骨架，而是一个常驻入口：点开榜单设置，看看有没有被
 /// 隐藏的榜单可以补回来。尺寸与版式与 [_HalfChartCard] 完全一致——同样
-/// 是方形、封面 1:1 吃满内宽、文字压图，只是封面恒为占位图、播放键换成
-/// 设置图标。
+/// 是与主卡等高的长方形、封面上下居中裁剪铺满、文字压图，只是封面恒为
+/// 占位图、播放键换成设置图标。
 class _PlaceholderChartCard extends StatelessWidget {
   const _PlaceholderChartCard({
     required this.platform,
@@ -1233,15 +1243,14 @@ class _PlaceholderChartCard extends StatelessWidget {
       onTap: onTap,
       semanticLabel: S.of(context).moreCharts,
       child: Container(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: _leaderboardCardFill(context),
           borderRadius: BorderRadius.circular(18),
           border: Border.fromBorderSide(AppGlass.hairline(context)),
         ),
-        // 与 [_HalfChartCard] 同一套压图版式：封面 1:1 吃满内宽，文字浮
-        // 在遮罩上；播放键换成设置图标，占位封面本身就是浅色渐变，白字
-        // 一样要靠遮罩兜底。
+        // 与 [_HalfChartCard] 同一套长方形压图版式：封面上下居中裁剪铺满，
+        // 文字浮在遮罩上；播放键换成设置图标。
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: Stack(
@@ -1254,7 +1263,8 @@ class _PlaceholderChartCard extends StatelessWidget {
                   platform: platform,
                   name: 'more-charts',
                   cacheWidth: 480,
-                  iconSize: 28,
+                  iconSize: 26,
+                  alignment: Alignment.center,
                   variant: variant,
                 ),
               ),
@@ -1262,7 +1272,7 @@ class _PlaceholderChartCard extends StatelessWidget {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                height: 64,
+                height: 52,
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
