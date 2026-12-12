@@ -281,6 +281,36 @@ abstract class AppLocalizations {
   /// **''**
   String get forceLandscapeSubtitle;
 
+  /// No description provided for @landscapeScale.
+  ///
+  /// In en, this message translates to:
+  /// **'Landscape scale'**
+  String get landscapeScale;
+
+  /// No description provided for @landscapeScaleSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose display scale for landscape mode'**
+  String get landscapeScaleSubtitle;
+
+  /// No description provided for @landscapeScaleDesc10.
+  ///
+  /// In en, this message translates to:
+  /// **'Native wide view, ideal for car & wide screens'**
+  String get landscapeScaleDesc10;
+
+  /// No description provided for @landscapeScaleDesc15.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard zoom, balanced view & touch targets'**
+  String get landscapeScaleDesc15;
+
+  /// No description provided for @landscapeScaleDesc20.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra-large type for minimal driving layout'**
+  String get landscapeScaleDesc20;
+
   /// No description provided for @simplifyEffects.
   ///
   /// In en, this message translates to:

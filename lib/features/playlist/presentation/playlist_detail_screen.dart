@@ -901,7 +901,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
       required bool splitMode,
       required double listWidth,
     }) {
-      final columns = AdaptiveSongList.columnCountFor(listWidth);
+      final maxCols = splitMode ? 2 : null;
+      final columns = AdaptiveSongList.columnCountFor(
+        listWidth,
+        maxColumns: maxCols,
+      );
       _lastListColumns = columns;
       final multiCol = columns > 1;
       return NotificationListener<ScrollStartNotification>(
@@ -916,6 +920,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
           landscapeItemExtent: AppSong.rowExtent + 4,
           crossAxisSpacing: 12,
           mainAxisSpacing: 8,
+          maxColumns: maxCols,
           itemCount: songs.length,
           padding: EdgeInsets.only(
             left: multiCol ? (splitMode ? 0 : AppSpace.pageHorizontal) : 0,
@@ -1030,8 +1035,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                   );
                   if (!useSplit) return compactBody;
                   const gap = 18.0;
-                  final leadingWidth = (availableWidth * 0.32)
-                      .clamp(224.0, 296.0)
+                  final maxLeading = availableWidth >= 1200 ? 364.0 : 296.0;
+                  final leadingWidth = (availableWidth * 0.30)
+                      .clamp(224.0, maxLeading)
                       .toDouble();
                   final trailingWidth = math.max(
                     0.0,
@@ -1039,9 +1045,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                   );
                   return LandscapeSplitPane(
                     breakpoint: 640,
-                    leadingFraction: 0.32,
+                    leadingFraction: 0.30,
                     minLeadingWidth: 224,
-                    maxLeadingWidth: 296,
+                    maxLeadingWidth: maxLeading,
                     gap: gap,
                     leadingPadding: EdgeInsets.fromLTRB(
                       AppSpace.pageHorizontal,

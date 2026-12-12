@@ -174,10 +174,14 @@ class HomeScreen extends ConsumerWidget {
     final screenH = MediaQuery.sizeOf(context).height;
     final tightCockpit = isUltraWide && screenH < 540;
     final top = headerExtent == 0
-        ? (tightCockpit ? 10.0 : 16.0)
+        ? landscapeFramelessTopInset(context)
         : headerExtent + 8;
-    final bottomPad = (tightCockpit ? 10.0 : 16.0) + obscuredBottom;
-    final horizontalPad = contentWidth >= 900 ? 22.0 : 16.0;
+    final bottomPad =
+        (tightCockpit ? 10.0 : landscapeFramelessBottomGap(context)) +
+        obscuredBottom;
+    final horizontalPad = contentWidth >= 1100
+        ? 24.0
+        : (contentWidth >= 900 ? 20.0 : 16.0);
     return Align(
       alignment: Alignment.topCenter,
       child: Padding(
@@ -190,16 +194,20 @@ class HomeScreen extends ConsumerWidget {
         child: LayoutBuilder(
           builder: (context, outer) {
             final spacious = outer.maxHeight >= 460;
-            // 手机/车机矮横屏紧贴视口高度；平板/桌面高横屏给到 520pt 舒展高度，
-            // 让左侧主卡与右侧快捷看板上下缘对齐且不留大片底部空洞。
+            final largeCockpit =
+                isUltraWide && contentWidth >= 1200 && outer.maxHeight >= 520;
+            // 手机/车机矮横屏紧贴视口高度；平板/桌面高横屏给到 520pt 舒展高度；
+            // 1.0x 原生 1920×720 车机屏舒展至最高 590pt，与底部悬浮迷你条精确衔接。
             final rowHeight = min(
               outer.maxHeight,
-              spacious
-                  ? 520.0
-                  : (screenH * (isUltraWide ? 0.86 : 0.80)).clamp(
-                      240.0,
-                      430.0,
-                    ),
+              largeCockpit
+                  ? 590.0
+                  : (spacious
+                        ? 520.0
+                        : (screenH * (isUltraWide ? 0.86 : 0.80)).clamp(
+                            240.0,
+                            430.0,
+                          )),
             );
             return SizedBox(
               width: contentWidth,
@@ -273,7 +281,7 @@ class HomeScreen extends ConsumerWidget {
                                         minTileHeight,
                                         dense
                                             ? (isUltraWide ? 96.0 : 74.0)
-                                            : 104.0,
+                                            : (largeCockpit ? 244.0 : 120.0),
                                       );
                               final grid = _buildQuickGrid(
                                 context,
@@ -649,6 +657,71 @@ class _QuickEntryCard extends ConsumerWidget {
     // 卡间也从 10 拉到 12——要的呼吸感是「留白变多」，不是「整块变小」，
     // 所以卡压 6、图标压 10，留白反而涨了。
     final height = tileHeight ?? (dense ? 46.0 : 56.0);
+    // 1.0x 1920×720 等高宽屏下快捷卡可自然撑高至 120–244pt：切为座舱竖排布局
+    // （左上大图标徽章 + 左下大号标题与实时状态），让快捷卡底缘与左侧主卡精确齐平。
+    if (!dense && height >= 120) {
+      final badgeExtent = (height * 0.30).clamp(44.0, 56.0).toDouble();
+      return SizedBox(
+        height: height,
+        child: OrigoChromeSurface(
+          borderRadius: BorderRadius.circular(20),
+          padding: const EdgeInsets.all(18),
+          backdrop: false,
+          solidBehind: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: badgeExtent,
+                    height: badgeExtent,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(badgeExtent * 0.30),
+                      border: Border.all(color: color.withValues(alpha: 0.22)),
+                    ),
+                    child: Icon(
+                      entry.icon,
+                      color: color,
+                      size: badgeExtent * 0.52,
+                    ),
+                  ),
+                  if (_activeDownloadCount(ref) case final count when count > 0)
+                    Positioned(
+                      right: -2,
+                      top: -2,
+                      child: _StatusDot(count: count, color: color),
+                    ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    S.of(context).quickTitle(entry.id),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      height: 1.18,
+                      letterSpacing: -0.25,
+                      color: AppColors.onScaffold(context),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  _QuickStatusSubtitle(entry: entry, fontSize: 13),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     // 图标固定占卡高 2/3，剩下三分之一平分给上下留白。写死数值的话，
     // 横屏那列是按可用高度撑开的（52~78 都可能），同一个 36 在矮卡里顶边、
     // 在高卡里又会浮在中间。
@@ -778,14 +851,15 @@ class _QuickEditPenPainter extends CustomPainter {
 
 /// 快捷卡副标题：默认是静态说明，状态类卡片改成实时状态。
 class _QuickStatusSubtitle extends ConsumerWidget {
-  const _QuickStatusSubtitle({required this.entry});
+  const _QuickStatusSubtitle({required this.entry, this.fontSize = 11.5});
 
   final HomeQuickFeature entry;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final style = TextStyle(
-      fontSize: 11.5,
+      fontSize: fontSize,
       height: 1.16,
       letterSpacing: 0,
       color: AppColors.secondaryText(context),

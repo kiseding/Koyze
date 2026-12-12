@@ -50,15 +50,17 @@ bool isUltraWideViewport(Size size) {
 
 /// 由 [IndependentSideRail] 根据**完整物理窗口**长宽比（>= 2.35）向下注入，
 /// 让高 DPI 车机（如 1920×720 @ 2.0x = 960×360，右侧仅 749×360）内的所有页面
-/// 也能准确感知 8:3 超宽座舱形态。
+/// 也能准确感知 8:3 超宽座舱形态，并共享无顶栏横屏顶部呼吸留白状态。
 class UltraWideCockpitScope extends InheritedWidget {
   const UltraWideCockpitScope({
     super.key,
     required this.isUltraWide,
+    this.hasInjectedTopInset = false,
     required super.child,
   });
 
   final bool isUltraWide;
+  final bool hasInjectedTopInset;
 
   static bool of(BuildContext context) {
     return context
@@ -67,15 +69,61 @@ class UltraWideCockpitScope extends InheritedWidget {
         false;
   }
 
+  static bool hasInjectedTopInsetOf(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<UltraWideCockpitScope>()
+            ?.hasInjectedTopInset ??
+        false;
+  }
+
   @override
   bool updateShouldNotify(UltraWideCockpitScope oldWidget) =>
-      isUltraWide != oldWidget.isUltraWide;
+      isUltraWide != oldWidget.isUltraWide ||
+      hasInjectedTopInset != oldWidget.hasInjectedTopInset;
 }
 
 /// 当前页面是否处于 8:3 超宽座舱视口。
 bool isUltraWideCockpitOf(BuildContext context) {
   return UltraWideCockpitScope.of(context) ||
       isUltraWideViewport(MediaQuery.sizeOf(context));
+}
+
+/// 横屏无顶栏（系统顶部安全区 <= 4）时的统一顶部呼吸留白基准。
+///
+/// - 1.0× 原生大屏/座舱（高度 >= 540）：`34dp`，左侧栏与右侧内容区顶缘严格齐平；
+/// - 1.5× 中等横屏（高度 >= 430）：`22dp`；
+/// - 2.0× / 矮横屏（高度 < 430）：`14dp`；
+/// - 若存在真实系统状态栏/车机顶栏（`systemTopInset > 4`）：只补轻微呼吸间距。
+double landscapeTopBreathingGap({
+  required double viewportHeight,
+  required double systemTopInset,
+}) {
+  if (systemTopInset > 4) {
+    return systemTopInset + (viewportHeight >= 540 ? 14.0 : 10.0);
+  }
+  if (viewportHeight >= 540) return 34.0;
+  if (viewportHeight >= 430) return 22.0;
+  return 14.0;
+}
+
+/// 当前横屏页面顶部距窗口上缘的统一呼吸留白（避免与 [IndependentSideRail] 或
+/// [MainScaffold] 壳层已消化的顶距重复叠加）。
+double landscapeFramelessTopInset(BuildContext context) {
+  if (RootShellLayout.topInsetConsumedOf(context)) return 0.0;
+  final media = MediaQuery.of(context);
+  final systemTop = max(media.padding.top, media.viewPadding.top);
+  if (UltraWideCockpitScope.hasInjectedTopInsetOf(context)) {
+    return systemTop;
+  }
+  return landscapeTopBreathingGap(
+    viewportHeight: media.size.height,
+    systemTopInset: systemTop,
+  );
+}
+
+/// 横屏底缘呼吸留白（1.0× 大座舱 20dp，较矮横屏 10dp）。
+double landscapeFramelessBottomGap(BuildContext context) {
+  return MediaQuery.sizeOf(context).height >= 540 ? 20.0 : 10.0;
 }
 
 /// Horizontal inset that lines the mini player up with [shellContentWidth].
@@ -150,6 +198,7 @@ class RootShellLayout extends InheritedWidget {
     super.key,
     required this.usesSideNavigation,
     this.obscuredBottom = 0,
+    this.topInsetConsumed = false,
     required super.child,
   });
 
@@ -158,6 +207,10 @@ class RootShellLayout extends InheritedWidget {
   /// Space covered by the floating mini player. Scrollables add this so the
   /// last item can clear the bar, while the page background continues behind it.
   final double obscuredBottom;
+
+  /// Whether the outer shell ([MainScaffold]) has already applied the landscape
+  /// top breathing margin above the root tab content.
+  final bool topInsetConsumed;
 
   static bool usesSideNavigationOf(BuildContext context) {
     return context
@@ -173,10 +226,18 @@ class RootShellLayout extends InheritedWidget {
         0;
   }
 
+  static bool topInsetConsumedOf(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<RootShellLayout>()
+            ?.topInsetConsumed ??
+        false;
+  }
+
   @override
   bool updateShouldNotify(RootShellLayout oldWidget) {
     return usesSideNavigation != oldWidget.usesSideNavigation ||
-        obscuredBottom != oldWidget.obscuredBottom;
+        obscuredBottom != oldWidget.obscuredBottom ||
+        topInsetConsumed != oldWidget.topInsetConsumed;
   }
 }
 

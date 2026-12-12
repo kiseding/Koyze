@@ -163,7 +163,9 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
           builder: (bodyContext) {
             final headerInset = widget.standalone
                 ? koyzeAppBarExtent(bodyContext)
-                : (isLandscapeShell ? 0.0 : FrostedTabHeader.extent(context));
+                : (isLandscapeShell
+                      ? landscapeFramelessTopInset(context)
+                      : FrostedTabHeader.extent(context));
             final bottomInset = widget.standalone
                 ? MediaQuery.paddingOf(bodyContext).bottom + 16
                 : RootShellLayout.obscuredBottomOf(context);
@@ -236,10 +238,11 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
               ),
             );
 
-            // 横屏侧栏且无搜索词时：采用左「5 大内置歌单」+ 右「自定义歌单」双区同屏，
-            // 顶部单行融合搜索框与「导入」胶囊按钮，既消除上方 10pt 透出漏光，
-            // 也让自定义歌单首屏即见，不再被 5 张预设卡顶到屏外。
-            final showLandscapeSplit =
+            // 横屏侧栏且无搜索词时：采用全宽自适应 Bento 网格——
+            // 无自建歌单时 5 张内置卡铺满「上 2 主推 + 下 3 等宽」不留右半空洞，
+            // 也不显示空的自定义栏；有自建歌单时内置卡在上方紧凑展开（超宽屏单行 5 列、
+            // 常规横屏 2+3），下方全宽 2–4 列展示自建歌单。
+            final showLandscapeBento =
                 isLandscapeShell && !widget.standalone && _searchQuery.isEmpty;
 
             return Stack(
@@ -257,64 +260,61 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                       ),
                     ],
                   ),
-                if (showLandscapeSplit)
+                if (showLandscapeBento)
                   ShellContentFrame(
                     maxWidth: 1180,
                     child: LayoutBuilder(
                       builder: (context, constraints) {
-                        if (constraints.maxWidth < 540) {
-                          return ListView.builder(
-                            padding: EdgeInsets.fromLTRB(
-                              16,
-                              searchBlockHeight,
-                              16,
-                              bottomInset,
+                        final innerWidth = constraints.maxWidth - 32;
+                        final hasCustom = filteredPlaylists.isNotEmpty;
+                        final customCols = innerWidth >= 1200
+                            ? 4
+                            : (innerWidth >= 820
+                                  ? 3
+                                  : (innerWidth >= 500 ? 2 : 1));
+                        // 1.0x 原生 1920×720 等高宽屏下若无自建歌单，5 张内置卡下方
+                        // 会有约 380pt 空域：就地承接最近/收藏的真实曲目做「快速续播」
+                        // 多列卡片，绝不留大片空白，也绝不显示空自定义歌单占位栏。
+                        final quickResumePlaylist = !hasCustom
+                            ? (recent != null && recent.songs.isNotEmpty
+                                  ? recent
+                                  : (favorites != null &&
+                                            favorites.songs.isNotEmpty
+                                        ? favorites
+                                        : (local != null &&
+                                                  local.songs.isNotEmpty
+                                              ? local
+                                              : null)))
+                            : null;
+                        final showQuickResume =
+                            quickResumePlaylist != null &&
+                            innerWidth >= 880 &&
+                            constraints.maxHeight >= 460;
+                        final customRows = <_PlaylistBodyItem>[
+                          if (hasCustom) ...[
+                            const _BodyGap(18),
+                            _BodyHeader(
+                              title: S.of(context).customPlaylists,
+                              trailing: true,
                             ),
-                            keyboardDismissBehavior:
-                                ScrollViewKeyboardDismissBehavior.onDrag,
-                            itemCount: bodyItems.length,
-                            itemBuilder: (context, index) => _buildBodyItem(
-                              context,
-                              ref,
-                              playerService,
-                              bodyItems[index],
-                              favorites: favorites,
-                              local: local,
-                              recent: recent,
-                            ),
-                          );
-                        }
-                        final isUltraWide = isUltraWideCockpitOf(context);
-                        final leftW =
-                            (constraints.maxWidth *
-                                    (isUltraWide ? 0.34 : 0.42))
-                                .clamp(248.0, isUltraWide ? 380.0 : 356.0)
-                                .toDouble();
-                        final rightAvail = constraints.maxWidth - leftW - 48;
-                        final rightCols = rightAvail >= 720
-                            ? 3
-                            : (rightAvail >= 440 ? 2 : 1);
-                        final rightItems = <_PlaylistBodyItem>[
-                          _BodyHeader(
-                            title: S.of(context).customPlaylists,
-                            trailing: true,
-                          ),
-                          if (filteredPlaylists.isNotEmpty) ...[
                             const _BodyGap(10),
-                            if (rightCols == 3)
+                            if (customCols >= 3)
                               for (
                                 var i = 0;
                                 i < filteredPlaylists.length;
-                                i += 3
+                                i += customCols
                               )
                                 _BodyPlaylistRow(
                                   filteredPlaylists.sublist(
                                     i,
-                                    (i + 3).clamp(0, filteredPlaylists.length),
+                                    (i + customCols).clamp(
+                                      0,
+                                      filteredPlaylists.length,
+                                    ),
                                   ),
-                                  3,
+                                  customCols,
                                 )
-                            else if (rightCols == 2)
+                            else if (customCols == 2)
                               for (
                                 var i = 0;
                                 i < filteredPlaylists.length;
@@ -331,86 +331,50 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                                 _BodyPlaylistItem(p),
                           ],
                         ];
-                        return Padding(
-                          padding: const EdgeInsets.only(
-                            top: searchBlockHeight,
+                        final itemCount =
+                            1 + customRows.length + (showQuickResume ? 1 : 0);
+                        return ListView.builder(
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            headerInset + 60,
+                            16,
+                            bottomInset,
                           ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              SizedBox(
-                                width: leftW,
-                                child: ListView(
-                                  padding: EdgeInsets.fromLTRB(
-                                    16,
-                                    4,
-                                    0,
-                                    bottomInset,
-                                  ),
-                                  keyboardDismissBehavior:
-                                      ScrollViewKeyboardDismissBehavior.onDrag,
-                                  children: [
-                                    _buildFavoritesCard(
-                                      context,
-                                      ref,
-                                      favorites,
-                                      playerService,
-                                    ),
-                                    const SizedBox(height: 10),
-                                    _buildRecommendCard(
-                                      context,
-                                      ref,
-                                      playerService,
-                                    ),
-                                    const SizedBox(height: 10),
-                                    _buildLocalCard(
-                                      context,
-                                      ref,
-                                      local,
-                                      playerService,
-                                    ),
-                                    const SizedBox(height: 10),
-                                    _buildSubsonicCard(
-                                      context,
-                                      ref,
-                                      playerService,
-                                    ),
-                                    const SizedBox(height: 10),
-                                    _buildRecentCard(
-                                      context,
-                                      ref,
-                                      recent,
-                                      playerService,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: ListView.builder(
-                                  padding: EdgeInsets.fromLTRB(
-                                    0,
-                                    2,
-                                    16,
-                                    bottomInset,
-                                  ),
-                                  keyboardDismissBehavior:
-                                      ScrollViewKeyboardDismissBehavior.onDrag,
-                                  itemCount: rightItems.length,
-                                  itemBuilder: (context, index) =>
-                                      _buildBodyItem(
-                                        context,
-                                        ref,
-                                        playerService,
-                                        rightItems[index],
-                                        favorites: favorites,
-                                        local: local,
-                                        recent: recent,
-                                      ),
-                                ),
-                              ),
-                            ],
-                          ),
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          itemCount: itemCount,
+                          itemBuilder: (context, index) {
+                            if (index == 0) {
+                              return _buildLandscapePresetBento(
+                                context,
+                                ref,
+                                playerService,
+                                innerWidth: innerWidth,
+                                hasCustom: hasCustom,
+                                favorites: favorites,
+                                local: local,
+                                recent: recent,
+                              );
+                            }
+                            if (showQuickResume && index == 1) {
+                              return _buildLandscapeQuickResumeShelf(
+                                context,
+                                ref,
+                                playerService,
+                                playlist: quickResumePlaylist,
+                                innerWidth: innerWidth,
+                              );
+                            }
+                            return _buildBodyItem(
+                              context,
+                              ref,
+                              playerService,
+                              customRows[index - 1],
+                              favorites: favorites,
+                              local: local,
+                              recent: recent,
+                            );
+                          },
                         );
                       },
                     ),
@@ -440,7 +404,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                     ),
                   ),
                 Positioned(
-                  top: headerInset,
+                  top: isLandscapeShell && !widget.standalone ? 0 : headerInset,
                   left: 0,
                   right: 0,
                   child: DecoratedBox(
@@ -452,14 +416,29 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                     child: ShellContentFrame(
                       maxWidth: isLandscapeShell ? 1180 : null,
                       child: Padding(
-                        // 与卡片左边缘同一条线（16），上下的呼吸量也收在同一档，
-                        // 搜索条不再像被随手贴在标题下面。
-                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                        // 与卡片左边缘同一条线（16）；横屏无顶栏时由顶部安全呼吸区
+                        // 统一撑开（1.0x 为 34dp），滚动内容不会穿透顶部呼吸区。
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          isLandscapeShell && !widget.standalone
+                              ? headerInset
+                              : 10,
+                          16,
+                          12,
+                        ),
                         child: isLandscapeShell && !widget.standalone
                             ? Row(
                                 children: [
                                   Expanded(child: searchBar),
                                   const SizedBox(width: 10),
+                                  FrostedHeaderButton(
+                                    icon: Icons.add_rounded,
+                                    label: s.create,
+                                    semanticLabel: s.createPlaylist,
+                                    onTap: () =>
+                                        _showCreateDialog(context, ref),
+                                  ),
+                                  const SizedBox(width: 8),
                                   FrostedHeaderButton(
                                     icon: Icons.playlist_add_rounded,
                                     label: s.importAction,
@@ -770,6 +749,164 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
           await _playPlaylist(playerService, playlist, startIndex: index);
         },
       ),
+    );
+  }
+
+  /// 无自建歌单且视口高宽充裕（如 1.0x 原生 1920×720）时的「快速续播」曲目架：
+  /// 展示最近播放 / 收藏 / 本地曲库中的前 8–12 首真实可播歌曲，一点即播。
+  Widget _buildLandscapeQuickResumeShelf(
+    BuildContext context,
+    WidgetRef ref,
+    dynamic playerService, {
+    required Playlist playlist,
+    required double innerWidth,
+  }) {
+    final cols = innerWidth >= 1220 ? 4 : (innerWidth >= 880 ? 3 : 2);
+    final maxSongs = cols * 3;
+    final previewSongs = playlist.songs.take(maxSongs).toList(growable: false);
+    if (previewSongs.isEmpty) return const SizedBox.shrink();
+    final title = S
+        .of(context)
+        .builtinPlaylistName(playlist.id, playlist.name);
+    final rows = (previewSongs.length / cols).ceil();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 22),
+        Row(
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                color: AppColors.secondaryText(context),
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              S.of(context).songCount(playlist.songCount),
+              style: TextStyle(
+                color: AppColors.mutedText(context),
+                fontSize: 12,
+                fontFeatures: AppText.tabular,
+              ),
+            ),
+            const Spacer(),
+            TextButton(
+              onPressed: () => _openPlaylist(context, playlist),
+              child: Text(
+                S.of(context).viewAll,
+                style: TextStyle(
+                  color: AppColors.accentTextOf(context),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        for (var r = 0; r < rows; r++) ...[
+          if (r > 0) const SizedBox(height: 10),
+          Row(
+            children: [
+              for (var c = 0; c < cols; c++) ...[
+                if (c > 0) const SizedBox(width: 12),
+                Expanded(
+                  child: (r * cols + c) < previewSongs.length
+                      ? KoyzeSongTile(
+                          song: previewSongs[r * cols + c],
+                          index: r * cols + c,
+                          showAlbum: false,
+                          showDuration: true,
+                          margin: EdgeInsets.zero,
+                          onTap: () => _playPlaylist(
+                            playerService,
+                            playlist,
+                            startIndex: r * cols + c,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// 横屏/8:3 宽屏全宽 Bento 预设区：
+  /// - 超宽屏（>= 1340pt）且下方有自建歌单时，5 张内置卡单行 5 列一字排开；
+  /// - 常规横屏或无自建歌单时，采用对称的「上 2 主推（收藏/每日推荐）+ 下 3 等宽
+  ///   （本地/自建曲库/最近）」排布，彻底消除空半屏与第 5 张孤卡。
+  Widget _buildLandscapePresetBento(
+    BuildContext context,
+    WidgetRef ref,
+    dynamic playerService, {
+    required double innerWidth,
+    required bool hasCustom,
+    required Playlist? favorites,
+    required Playlist? local,
+    required Playlist? recent,
+  }) {
+    final favCard = _buildFavoritesCard(context, ref, favorites, playerService);
+    final recCard = _buildRecommendCard(context, ref, playerService);
+    final locCard = _buildLocalCard(context, ref, local, playerService);
+    final subCard = _buildSubsonicCard(context, ref, playerService);
+    final recentCard = _buildRecentCard(context, ref, recent, playerService);
+
+    if (hasCustom && innerWidth >= 1340) {
+      return Row(
+        children: [
+          Expanded(child: favCard),
+          const SizedBox(width: 10),
+          Expanded(child: recCard),
+          const SizedBox(width: 10),
+          Expanded(child: locCard),
+          const SizedBox(width: 10),
+          Expanded(child: subCard),
+          const SizedBox(width: 10),
+          Expanded(child: recentCard),
+        ],
+      );
+    }
+
+    if (innerWidth >= 640) {
+      final bentoGap = innerWidth >= 1000 ? 14.0 : 12.0;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: favCard),
+              SizedBox(width: bentoGap),
+              Expanded(child: recCard),
+            ],
+          ),
+          SizedBox(height: bentoGap),
+          Row(
+            children: [
+              Expanded(child: locCard),
+              SizedBox(width: bentoGap),
+              Expanded(child: subCard),
+              SizedBox(width: bentoGap),
+              Expanded(child: recentCard),
+            ],
+          ),
+        ],
+      );
+    }
+
+    return _buildPresetGrid(
+      context,
+      ref,
+      playerService,
+      favorites: favorites,
+      local: local,
+      recent: recent,
     );
   }
 

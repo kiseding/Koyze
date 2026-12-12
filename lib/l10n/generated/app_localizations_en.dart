@@ -106,6 +106,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get forceLandscapeSubtitle => '';
 
   @override
+  String get landscapeScale => 'Landscape scale';
+
+  @override
+  String get landscapeScaleSubtitle =>
+      'Choose display scale for landscape mode';
+
+  @override
+  String get landscapeScaleDesc10 =>
+      'Native wide view, ideal for car & wide screens';
+
+  @override
+  String get landscapeScaleDesc15 =>
+      'Standard zoom, balanced view & touch targets';
+
+  @override
+  String get landscapeScaleDesc20 =>
+      'Extra-large type for minimal driving layout';
+
+  @override
   String get simplifyEffects => 'Reduce effects';
 
   @override

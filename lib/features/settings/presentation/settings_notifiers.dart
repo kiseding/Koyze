@@ -357,6 +357,48 @@ class ForceLandscapeNotifier extends _PersistedSettingNotifier<bool> {
   }
 }
 
+/// 横屏缩放可选倍率（1.0× / 1.5× / 2.0×）。
+const List<double> landscapeScaleOptions = <double>[1.0, 1.5, 2.0];
+
+/// 将任意浮点值归约到合法的横屏缩放档位（默认 1.0×）。
+double normalizeLandscapeScale(double? raw) {
+  if (raw == null || !raw.isFinite) return 1.0;
+  var best = landscapeScaleOptions.first;
+  var bestDiff = (raw - best).abs();
+  for (final option in landscapeScaleOptions.skip(1)) {
+    final diff = (raw - option).abs();
+    if (diff < bestDiff) {
+      best = option;
+      bestDiff = diff;
+    }
+  }
+  return best;
+}
+
+String formatLandscapeScaleLabel(double scale) =>
+    '${normalizeLandscapeScale(scale).toStringAsFixed(1)}×';
+
+class LandscapeScaleNotifier extends _PersistedSettingNotifier<double> {
+  LandscapeScaleNotifier({StorageLoader? storage})
+    : super(1.0, storage: storage) {
+    startLoad();
+  }
+
+  @override
+  double? readFrom(StorageService storage) {
+    final raw = storage.getDouble('landscape_ui_scale');
+    return raw == null ? null : normalizeLandscapeScale(raw);
+  }
+
+  Future<void> setScale(double value) async {
+    final normalized = normalizeLandscapeScale(value);
+    await persist(
+      normalized,
+      (storage) => storage.setDouble('landscape_ui_scale', normalized),
+    );
+  }
+}
+
 class SimplifyEffectsNotifier extends _PersistedSettingNotifier<bool> {
   SimplifyEffectsNotifier({StorageLoader? storage})
     : super(LowMemory.active, storage: storage) {

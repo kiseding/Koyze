@@ -704,8 +704,13 @@ Rect _fullArtworkRect(
   required double screenH,
 }) {
   final media = MediaQuery.of(context);
-  final safeTop = media.padding.top;
-  final safeBottom = media.padding.bottom;
+  final landscapeFrame = screenW > screenH;
+  final safeTop = landscapeFrame
+      ? math.max(media.padding.top, landscapeFramelessTopInset(context))
+      : media.padding.top;
+  final safeBottom = landscapeFrame
+      ? math.max(media.padding.bottom, screenH >= 540 ? 16.0 : 4.0)
+      : media.padding.bottom;
   const appBarHeight = 52.0;
   const topGap = 12.0;
   const infoHeight = 128.0;
@@ -726,13 +731,16 @@ Rect _fullArtworkRect(
       final bodyH = (screenH - safeTop - safeBottom - cockpitBarH - 14.0)
           .clamp(0.0, screenH);
       final narrowCockpit = usableW < 840;
-      final hPad = narrowCockpit ? 16.0 : 20.0;
+      final largeCockpit = usableW >= 1200 && bodyH >= 540;
+      final hPad = narrowCockpit ? 16.0 : (largeCockpit ? 28.0 : 20.0);
       final innerW = (usableW - hPad * 2).clamp(0.0, usableW);
-      final widthCap = innerW * (narrowCockpit ? 0.22 : 0.27);
-      final heightCap = bodyH * (narrowCockpit ? 0.68 : 0.84);
+      final widthCap =
+          innerW * (narrowCockpit ? 0.22 : (largeCockpit ? 0.30 : 0.27));
+      final heightCap =
+          bodyH * (narrowCockpit ? 0.68 : (largeCockpit ? 0.78 : 0.84));
       final artSide = (heightCap < widthCap ? heightCap : widthCap).clamp(
-        narrowCockpit ? 132.0 : 156.0,
-        340.0,
+        narrowCockpit ? 132.0 : (largeCockpit ? 260.0 : 156.0),
+        largeCockpit ? 440.0 : 340.0,
       );
       return Rect.fromLTWH(
         safeLeft + hPad,
@@ -831,8 +839,13 @@ Rect _fullControlsPlayButtonRect(
   required double screenH,
 }) {
   final media = MediaQuery.of(context);
-  final safeTop = media.padding.top;
-  final safeBottom = media.padding.bottom;
+  final landscapeFrame = screenW > screenH;
+  final safeTop = landscapeFrame
+      ? math.max(media.padding.top, landscapeFramelessTopInset(context))
+      : media.padding.top;
+  final safeBottom = landscapeFrame
+      ? math.max(media.padding.bottom, screenH >= 540 ? 16.0 : 4.0)
+      : media.padding.bottom;
   const infoHeight = 128.0;
   const controlsTopPadding = 16.0;
   const controlsButton = 64.0;
@@ -1856,6 +1869,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               ),
             ),
             SafeArea(
+              minimum: landscape
+                  ? EdgeInsets.only(
+                      top: landscapeFramelessTopInset(context),
+                      bottom: screenH >= 540 ? 16.0 : 4.0,
+                    )
+                  : EdgeInsets.zero,
               child: GestureDetector(
                 onVerticalDragStart: (_) {
                   // 已开始关闭（pop 进行中）后不再响应新手势，防止
@@ -2468,21 +2487,31 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       child: LayoutBuilder(
         builder: (context, outer) {
           final narrowCockpit = outer.maxWidth < 840;
-          final hPad = narrowCockpit ? 16.0 : 20.0;
+          final largeCockpit = outer.maxWidth >= 1200 && outer.maxHeight >= 540;
+          final hPad = narrowCockpit ? 16.0 : (largeCockpit ? 28.0 : 20.0);
           final innerW = (outer.maxWidth - hPad * 2).clamp(0.0, outer.maxWidth);
           final innerH = (outer.maxHeight - 14.0).clamp(0.0, outer.maxHeight);
-          final widthCap = innerW * (narrowCockpit ? 0.22 : 0.27);
-          final heightCap = innerH * (narrowCockpit ? 0.68 : 0.84);
+          final widthCap =
+              innerW * (narrowCockpit ? 0.22 : (largeCockpit ? 0.30 : 0.27));
+          final heightCap =
+              innerH * (narrowCockpit ? 0.68 : (largeCockpit ? 0.78 : 0.84));
           final artSide = (heightCap < widthCap ? heightCap : widthCap).clamp(
-            narrowCockpit ? 132.0 : 156.0,
-            340.0,
+            narrowCockpit ? 132.0 : (largeCockpit ? 260.0 : 156.0),
+            largeCockpit ? 440.0 : 340.0,
           );
-          final gap = innerW >= 1100 ? 24.0 : (narrowCockpit ? 14.0 : 18.0);
+          final gap = largeCockpit
+              ? 30.0
+              : (innerW >= 1100 ? 24.0 : (narrowCockpit ? 14.0 : 18.0));
           final showSpectrum = spectrumEnabled && innerH >= 360;
           final tightHeight = innerH < 360;
           final compactControls = innerH < 430;
           return Padding(
-            padding: EdgeInsets.fromLTRB(hPad, 2, hPad, 12),
+            padding: EdgeInsets.fromLTRB(
+              hPad,
+              largeCockpit ? 8 : 2,
+              hPad,
+              largeCockpit ? 18 : 12,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -2544,25 +2573,33 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     child: SingleChildScrollView(
                       physics: const ClampingScrollPhysics(),
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 440),
+                        constraints: BoxConstraints(
+                          maxWidth: largeCockpit ? 520 : 440,
+                        ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             _buildSongInfo(
                               currentMusic,
-                              compact: true,
+                              compact: !largeCockpit,
                               horizontalVolume: true,
                               topPadding: 0,
                             ),
                             if (showSpectrum) ...[
-                              const SizedBox(height: 4),
+                              SizedBox(height: largeCockpit ? 10 : 4),
                               PlayerSpectrumStrip(
                                 style: spectrum.style,
-                                height: _compactSpectrumHeight,
+                                height: largeCockpit
+                                    ? _compactSpectrumHeight + 6
+                                    : _compactSpectrumHeight,
                                 horizontalInset: 10,
                               ),
                             ],
-                            SizedBox(height: tightHeight ? 2 : 6),
+                            SizedBox(
+                              height: largeCockpit
+                                  ? 14
+                                  : (tightHeight ? 2 : 6),
+                            ),
                             _PlayerProgress(
                               duration: duration,
                               seeking: _seeking,
@@ -2579,8 +2616,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                               ),
                               onSeekCancel: _cancelSeek,
                               pinTimesToEnds: true,
-                              horizontalInset: 8,
+                              horizontalInset: largeCockpit ? 12 : 8,
                             ),
+                            if (largeCockpit) const SizedBox(height: 10),
                             FittedBox(
                               fit: BoxFit.scaleDown,
                               child: _buildControls(
@@ -2591,6 +2629,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                 tightCompact: tightHeight,
                               ),
                             ),
+                            if (largeCockpit) const SizedBox(height: 8),
                             _buildSourceQualityBar(currentMusic),
                           ],
                         ),
@@ -2622,13 +2661,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         switchInCurve: MotionCurve.easeOut,
                         switchOutCurve: Curves.easeIn,
                         child: _studioRightTab == 0
-                            ? const Padding(
-                                key: ValueKey('studio-stage-lyrics'),
+                            ? Padding(
+                                key: const ValueKey('studio-stage-lyrics'),
                                 padding: EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 6,
+                                  horizontal: largeCockpit ? 26 : 14,
+                                  vertical: largeCockpit ? 12 : 6,
                                 ),
-                                child: LyricView(isFullScreen: true),
+                                child: const LyricView(isFullScreen: true),
                               )
                             : _StudioInlineQueue(
                                 key: const ValueKey('studio-stage-queue'),

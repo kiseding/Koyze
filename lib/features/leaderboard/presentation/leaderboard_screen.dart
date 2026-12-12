@@ -125,7 +125,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                             top: widget.standalone
                                 ? koyzeAppBarExtent(context) + 12
                                 : (isLandscapeShell
-                                      ? 12
+                                      ? landscapeFramelessTopInset(context)
                                       : FrostedTabHeader.extent(context) + 12),
                           ),
                           child: const SingleChildScrollView(
@@ -244,14 +244,11 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     // 这时退回单列：左栏最窄也要 240，右栏再留 300 才装得下歌名。
     final useColumns = isLandscapeShell && contentWidth >= 480;
     if (useColumns) {
-      // 横屏 / 桌面走左栏：MainScaffold 已在壳层消化顶安全区，这里留紧凑顶间距；
+      // 横屏 / 桌面无顶栏时与左侧栏共用统一顶部呼吸留白（1.0x 为 34dp）；
       // 独立宽屏路由则按 KoyzePageAppBar 高度让位，避免与返回顶栏重叠。
-      final tightTop =
-          isUltraWideCockpitOf(context) &&
-          MediaQuery.sizeOf(context).height < 520;
       final topPad = widget.standalone
           ? koyzeAppBarExtent(context) + 8
-          : (tightTop ? 8.0 : 12.0) + MediaQuery.paddingOf(context).top;
+          : landscapeFramelessTopInset(context);
       return Padding(
         padding: EdgeInsets.only(top: topPad),
         child: _buildBrowseColumns(
@@ -589,19 +586,21 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                         },
                       );
                     }
+                    final spacious = constraints.maxWidth >= 1080;
                     return GridView.builder(
                       padding: listPadding,
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: columns,
-                        mainAxisExtent: 74,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
+                        mainAxisExtent: spacious ? 92 : 74,
+                        crossAxisSpacing: spacious ? 14 : 10,
+                        mainAxisSpacing: spacious ? 14 : 10,
                       ),
                       itemCount: charts.length,
                       itemBuilder: (context, index) {
                         final chart = charts[index];
                         return _LeaderboardChartCell(
                           category: chart,
+                          spacious: spacious,
                           onOpen: () => _openCategory(context, chart),
                           onPlay: () => _playLeaderboard(ref, chart),
                         );
@@ -1543,11 +1542,13 @@ class _LeaderboardChartCell extends ConsumerWidget {
     required this.category,
     required this.onOpen,
     required this.onPlay,
+    this.spacious = false,
   });
 
   final LeaderboardCategory category;
   final VoidCallback onOpen;
   final VoidCallback onPlay;
+  final bool spacious;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1568,19 +1569,22 @@ class _LeaderboardChartCell extends ConsumerWidget {
       semanticLabel: category.name,
       // 和竖屏卡、歌单卡同一层底色，只是按列内尺寸收了一档。
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        padding: EdgeInsets.symmetric(
+          horizontal: spacious ? 12 : 8,
+          vertical: spacious ? 10 : 7,
+        ),
         decoration: BoxDecoration(
           color: _leaderboardCardFill(context),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(spacious ? 16 : 14),
           border: Border.fromBorderSide(AppGlass.hairline(context)),
         ),
         child: Row(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(spacious ? 13 : 10),
               child: SizedBox(
-                width: 44,
-                height: 44,
+                width: spacious ? 54 : 44,
+                height: spacious ? 54 : 44,
                 child: _leaderboardCover(
                   context,
                   song: songs == null || songs.isEmpty ? null : songs.first,

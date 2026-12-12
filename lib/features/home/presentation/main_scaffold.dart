@@ -97,7 +97,14 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
     final topInset = media.padding.top > media.viewPadding.top
         ? media.padding.top
         : media.viewPadding.top;
-    final contentTopInset = usesSideNavigation ? topInset : 0.0;
+    final contentTopInset = usesSideNavigation
+        ? (UltraWideCockpitScope.hasInjectedTopInsetOf(context)
+              ? topInset
+              : landscapeTopBreathingGap(
+                  viewportHeight: media.size.height,
+                  systemTopInset: topInset,
+                ))
+        : 0.0;
     // The side rail is outside this navigator, and the media size already
     // excludes it. Do not reserve the rail width a second time.
     const sideRailWidth = 0.0;
@@ -143,6 +150,7 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
         // 的一层液态玻璃，滚动内容从它后面经过并透出来。各根页面用这个
         // 高度给自己的滚动列表留出底部安全距离。
         obscuredBottom: chromeBottom,
+        topInsetConsumed: contentTopInset > 0,
         child: navigationShell,
       ),
     );
@@ -832,8 +840,12 @@ const _sideNavTitleCompactExtent = 58.0;
 const _sideNavTabCompactExtent = 46.0;
 const _sideNavTabCompactGap = 6.0;
 
-/// 低于这个高度就换紧凑档（手机横屏 393、折叠屏展开后才回到常规）。
-const double _sideNavCompactBelow = 420;
+/// 低于这个高度就换紧凑档（手机横屏 393、1.5x 车机 444–460 均走紧凑主 tab，
+/// 为下方快捷曲库腾出空间；桌面 / 1.0x 车机 720 回到常规档）。
+const double _sideNavCompactBelow = 470;
+const double _sideNavQuickItemExtent = 36.0;
+const double _sideNavQuickLargeExtent = 40.0;
+const double _sideNavQuickCompactExtent = 32.0;
 
 /// Selected rail item: an accent wash, not an opaque card. A solid white pill
 /// on top of glass reads as a different material.
@@ -848,6 +860,7 @@ class RootSideNav extends ConsumerWidget {
   final ValueChanged<int> onTap;
   final String currentPath;
   final VoidCallback onOpenSync;
+  final ValueChanged<String>? onPushLocation;
 
   const RootSideNav({
     super.key,
@@ -856,6 +869,7 @@ class RootSideNav extends ConsumerWidget {
     required this.onTap,
     required this.currentPath,
     required this.onOpenSync,
+    this.onPushLocation,
   });
 
   @override
@@ -885,15 +899,81 @@ class RootSideNav extends ConsumerWidget {
                 _sideNavRuleExtent +
                 _sideNavFooterPadding +
                 tabExtent +
-                _sideNavShortcutExtent;
+                (compact ? 32.0 : _sideNavShortcutExtent);
             final showTitle =
                 constraints.maxHeight >=
                 titleExtent + _sideNavRuleExtent + bodyExtent;
+            final baseUsed =
+                (showTitle ? titleExtent + _sideNavRuleExtent : 8.0) +
+                bodyExtent;
+            final extraHeight = constraints.maxHeight - baseUsed;
+            final largeRail = !compact && constraints.maxHeight >= 560;
+            final useQuickGrid =
+                largeRail && constraints.maxWidth >= 230 && extraHeight >= 220;
+            final quickExtent = compact
+                ? _sideNavQuickCompactExtent
+                : (largeRail
+                      ? _sideNavQuickLargeExtent
+                      : _sideNavQuickItemExtent);
+            const quickGap = 4.0;
+            final quickEntries =
+                <({IconData icon, Color color, String label, String route})>[
+                  (
+                    icon: Icons.search_rounded,
+                    color: AppColors.accentOf(context),
+                    label: s.searchAction,
+                    route: '/search',
+                  ),
+                  (
+                    icon: Icons.favorite_rounded,
+                    color: const Color(0xFFFF453A),
+                    label: s.favorites,
+                    route: '/playlist/favorites',
+                  ),
+                  (
+                    icon: Icons.history_rounded,
+                    color: const Color(0xFF3E8BFF),
+                    label: s.recentPlays,
+                    route: '/playlist/recent',
+                  ),
+                  (
+                    icon: Icons.folder_rounded,
+                    color: const Color(0xFFAF6BFF),
+                    label: s.localMusic,
+                    route: '/playlist/local',
+                  ),
+                  (
+                    icon: Icons.download_rounded,
+                    color: const Color(0xFF10B981),
+                    label: s.downloadsTitle,
+                    route: '/downloads',
+                  ),
+                  (
+                    icon: Icons.bar_chart_rounded,
+                    color: const Color(0xFFF59E0B),
+                    label: s.listeningStats,
+                    route: '/stats',
+                  ),
+                ];
+            final showQuickLabel =
+                useQuickGrid || extraHeight >= quickExtent * 2 + 46;
+            final quickChrome = showQuickLabel ? 38.0 : 20.0;
+            final visibleQuickCount = useQuickGrid
+                ? quickEntries.length
+                : (extraHeight >= quickExtent + 24
+                      ? ((extraHeight - quickChrome) / (quickExtent + quickGap))
+                            .floor()
+                            .clamp(0, quickEntries.length)
+                      : 0);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (showTitle) ...[
-                  _title(context, compact: compact),
+                  _title(
+                    context,
+                    compact: compact,
+                    showHiResBadge: useQuickGrid,
+                  ),
                   _rule(context),
                 ] else
                   const SizedBox(height: 8),
@@ -926,6 +1006,114 @@ class RootSideNav extends ConsumerWidget {
                   s.playlists,
                   extent: tabExtent,
                 ),
+                if (visibleQuickCount > 0) ...[
+                  const SizedBox(height: 10),
+                  _rule(context),
+                  if (showQuickLabel)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 8, 12, 4),
+                      child: Text(
+                        s.shortcuts,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                          color: AppColors.mutedText(context),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 6),
+                  if (useQuickGrid)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                      child: Column(
+                        children: [
+                          for (
+                            var row = 0;
+                            row < quickEntries.length;
+                            row += 2
+                          ) ...[
+                            if (row > 0) const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _quickGridTile(
+                                    context,
+                                    icon: quickEntries[row].icon,
+                                    color: quickEntries[row].color,
+                                    label: quickEntries[row].label,
+                                    selected: _isPath(
+                                      path,
+                                      quickEntries[row].route,
+                                    ),
+                                    onTap: () {
+                                      final handler = onPushLocation;
+                                      if (handler != null) {
+                                        handler(quickEntries[row].route);
+                                      } else {
+                                        context.push(quickEntries[row].route);
+                                      }
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: row + 1 < quickEntries.length
+                                      ? _quickGridTile(
+                                          context,
+                                          icon: quickEntries[row + 1].icon,
+                                          color: quickEntries[row + 1].color,
+                                          label: quickEntries[row + 1].label,
+                                          selected: _isPath(
+                                            path,
+                                            quickEntries[row + 1].route,
+                                          ),
+                                          onTap: () {
+                                            final handler = onPushLocation;
+                                            if (handler != null) {
+                                              handler(
+                                                quickEntries[row + 1].route,
+                                              );
+                                            } else {
+                                              context.push(
+                                                quickEntries[row + 1].route,
+                                              );
+                                            }
+                                          },
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    )
+                  else
+                    for (var i = 0; i < visibleQuickCount; i++) ...[
+                      if (i > 0) const SizedBox(height: quickGap),
+                      _shortcut(
+                        context,
+                        icon: quickEntries[i].icon,
+                        color: quickEntries[i].color,
+                        label: quickEntries[i].label,
+                        selected: _isPath(path, quickEntries[i].route),
+                        compact: compact,
+                        large: largeRail,
+                        onTap: () {
+                          final handler = onPushLocation;
+                          if (handler != null) {
+                            handler(quickEntries[i].route);
+                          } else {
+                            context.push(quickEntries[i].route);
+                          }
+                        },
+                      ),
+                    ],
+                ],
                 const Spacer(),
                 _rule(context),
                 Padding(
@@ -970,29 +1158,123 @@ class RootSideNav extends ConsumerWidget {
     );
   }
 
-  Widget _title(BuildContext context, {required bool compact}) {
+  Widget _title(
+    BuildContext context, {
+    required bool compact,
+    bool showHiResBadge = false,
+  }) {
+    final accent = AppColors.accentOf(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         _sideNavItemOuterPadding + _sideNavItemInnerPadding,
         compact ? 12 : 18,
-        8,
+        14,
         compact ? 6 : 10,
       ),
       child: SizedBox(
         height: compact ? 40 : 52,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            'Koyze',
-            key: headers.headerFor(0)?.titleKey,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: compact ? 21 : 26,
-              height: 1,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              color: AppColors.accentOf(context),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Koyze',
+                key: headers.headerFor(0)?.titleKey,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: compact ? 21 : 26,
+                  height: 1,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                  color: accent,
+                ),
+              ),
+            ),
+            if (showHiResBadge)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.30),
+                    width: 0.8,
+                  ),
+                ),
+                child: Text(
+                  'HI-RES',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                    color: accent,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _quickGridTile(
+    BuildContext context, {
+    required IconData icon,
+    required Color color,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final isDark = AppColors.isDark(context);
+    final accent = AppColors.accentOf(context);
+    return SizedBox(
+      height: 60,
+      child: Pressable(
+        semanticLabel: label,
+        onTap: onTap,
+        scale: 0.97,
+        borderRadius: BorderRadius.circular(14),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: selected
+                ? _sideNavSelectedFill(context)
+                : (isDark
+                      ? Colors.white.withValues(alpha: 0.045)
+                      : Colors.black.withValues(alpha: 0.035)),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected
+                  ? accent.withValues(alpha: 0.35)
+                  : AppColors.hairline(context),
+              width: 0.8,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Icon(icon, size: 14, color: color),
+                ),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? accent : AppColors.onScaffold(context),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -1023,6 +1305,7 @@ class RootSideNav extends ConsumerWidget {
     String? semanticLabel,
     Widget? trailing,
     bool compact = false,
+    bool large = false,
   }) {
     final accent = Theme.of(context).colorScheme.primary;
     final isDark = AppColors.isDark(context);
@@ -1030,7 +1313,9 @@ class RootSideNav extends ConsumerWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(compact ? 0 : 2, 0, 8, 0),
       child: SizedBox(
-        height: compact ? 32 : _sideNavShortcutExtent,
+        height: compact
+            ? 32
+            : (large ? _sideNavQuickLargeExtent : _sideNavShortcutExtent),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: selected
@@ -1050,8 +1335,19 @@ class RootSideNav extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(10),
                     child: Row(
                       children: [
-                        Icon(icon, size: compact ? 14 : 16, color: color),
-                        SizedBox(width: compact ? 6 : 8),
+                        if (large)
+                          Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Icon(icon, size: 15, color: color),
+                          )
+                        else
+                          Icon(icon, size: compact ? 14 : 16, color: color),
+                        SizedBox(width: compact ? 6 : (large ? 10 : 8)),
                         Expanded(
                           child: Text(
                             label,
@@ -1059,7 +1355,7 @@ class RootSideNav extends ConsumerWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: selected ? accent : muted,
-                              fontSize: compact ? 13 : 14,
+                              fontSize: compact ? 13 : (large ? 14.5 : 14),
                               fontWeight: FontWeight.w600,
                             ),
                           ),

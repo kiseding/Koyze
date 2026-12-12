@@ -150,9 +150,9 @@ class _SongListDetailScreenState extends ConsumerState<SongListDetailScreen> {
                 )
               : LandscapeSplitPane(
                   breakpoint: 640,
-                  leadingFraction: 0.32,
+                  leadingFraction: 0.30,
                   minLeadingWidth: 224,
-                  maxLeadingWidth: 296,
+                  maxLeadingWidth: 364,
                   gap: 18,
                   leadingPadding: EdgeInsets.fromLTRB(
                     AppSpace.pageHorizontal,
@@ -202,9 +202,10 @@ class _SongListDetailScreenState extends ConsumerState<SongListDetailScreen> {
             AdaptiveSongList.columnCountFor(constraints.maxWidth) > 1;
         return AdaptiveSongList.builder(
           padding: padding,
-          landscapeItemExtent: AppSong.rowExtent,
+          landscapeItemExtent: AppSong.rowExtent + 2,
           crossAxisSpacing: 12,
           mainAxisSpacing: 8,
+          maxColumns: 2,
           itemCount: _songs.length,
           itemBuilder: (context, index) {
             final song = _songs[index];
@@ -265,12 +266,12 @@ class _SongListSidebar extends StatelessWidget {
         final available = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : 260.0;
-        final heightBudget = MediaQuery.sizeOf(context).height * 0.34;
+        final heightBudget = MediaQuery.sizeOf(context).height * 0.36;
         final widthBudget = available - 32;
         final rawCover = widthBudget < heightBudget
             ? widthBudget
             : heightBudget;
-        final coverSize = rawCover.clamp(96.0, 200.0).toDouble();
+        final coverSize = rawCover.clamp(96.0, 260.0).toDouble();
         return GlassSurface(
           style: AppGlassStyle.regular,
           backdrop: false,

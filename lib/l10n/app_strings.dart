@@ -82,6 +82,11 @@ class S {
   String get floatingPlayerPermission => _l10n.floatingPlayerPermission;
   String get forceLandscape => _l10n.forceLandscape;
   String get forceLandscapeSubtitle => _l10n.forceLandscapeSubtitle;
+  String get landscapeScale => _l10n.landscapeScale;
+  String get landscapeScaleSubtitle => _l10n.landscapeScaleSubtitle;
+  String get landscapeScaleDesc10 => _l10n.landscapeScaleDesc10;
+  String get landscapeScaleDesc15 => _l10n.landscapeScaleDesc15;
+  String get landscapeScaleDesc20 => _l10n.landscapeScaleDesc20;
   String get simplifyEffects => _l10n.simplifyEffects;
   String get simplifyEffectsSubtitle => _l10n.simplifyEffectsSubtitle;
   String get defaultSearchPlatform => _l10n.defaultSearchPlatform;

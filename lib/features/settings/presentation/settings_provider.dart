@@ -74,6 +74,12 @@ final forceLandscapeProvider = NotifierProvider<ForceLandscapeNotifier, bool>(
   ForceLandscapeNotifier.new,
 );
 
+/// Landscape display scale factor (`1.0`, `1.5`, or `2.0`). Only applied in landscape.
+final landscapeScaleProvider =
+    NotifierProvider<LandscapeScaleNotifier, double>(
+      LandscapeScaleNotifier.new,
+    );
+
 /// Skip frosted glass, transparency, and most motion. Defaults on at 4GB.
 final simplifyEffectsProvider = NotifierProvider<SimplifyEffectsNotifier, bool>(
   SimplifyEffectsNotifier.new,

@@ -98,8 +98,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                       breakpoint: 640,
                       leadingFraction: 0.50,
                       minLeadingWidth: 300,
-                      maxLeadingWidth: 560,
-                      gap: 16,
+                      maxLeadingWidth: 760,
+                      gap: 18,
                       scrollableLeading: false,
                       leading: ListView(
                         padding: EdgeInsets.fromLTRB(

@@ -216,14 +216,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ? MediaQuery.paddingOf(bodyContext).bottom
                 : RootShellLayout.obscuredBottomOf(context);
             final showLandscapeHeader = isLandscapeShell && !widget.standalone;
+            final landscapeTop = landscapeFramelessTopInset(context);
             Widget landscapeHeaderBar({double horizontal = 16}) => Padding(
-              padding: EdgeInsets.fromLTRB(horizontal, 14, horizontal, 6),
+              padding: EdgeInsets.fromLTRB(
+                horizontal,
+                landscapeTop,
+                horizontal,
+                10,
+              ),
               child: Row(
                 children: [
                   Text(
                     s.settings,
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: MediaQuery.sizeOf(context).height >= 540
+                          ? 26
+                          : 22,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.4,
                       color: AppColors.onScaffold(context),
@@ -1162,6 +1170,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ref.read(forceLandscapeProvider.notifier).setEnabled(value);
             },
           ),
+          if (RootShellLayout.usesSideNavigationOf(context) ||
+              MediaQuery.orientationOf(context) == Orientation.landscape)
+            SettingsEntry(
+              title: s.landscapeScale,
+              subtitle: formatLandscapeScaleLabel(
+                ref.watch(landscapeScaleProvider),
+              ),
+              icon: Icons.aspect_ratio_rounded,
+              iconTone: toneGeneral,
+              keywords: const [
+                '横屏缩放',
+                '缩放',
+                '比例',
+                'dpi',
+                '1.0x',
+                '1.5x',
+                '2.0x',
+                'scale',
+                'landscape',
+              ],
+              onTap: () => _showLandscapeScaleDialog(context),
+            ),
           SettingsEntry(
             title: s.simplifyEffects,
             subtitle: s.simplifyEffectsSubtitle,
@@ -1412,6 +1442,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  void _showLandscapeScaleDialog(BuildContext context) {
+    showKoyzeSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const _LandscapeScalePickerDialog(),
+    );
+  }
+
   void _showThemeColorDialog(BuildContext context) {
     showKoyzeSheet<void>(
       context: context,
@@ -1502,6 +1540,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         autoResumePlaybackProvider,
         androidFloatingPlayerProvider,
         forceLandscapeProvider,
+        landscapeScaleProvider,
         simplifyEffectsProvider,
         playbackVolumeProvider,
         playbackSpeedProvider,
@@ -2850,6 +2889,43 @@ class _ThemeModePickerDialog extends ConsumerWidget {
               accent: accent,
               onTap: () {
                 ref.read(themeModeProvider.notifier).setThemeMode(option.$1);
+                Navigator.pop(context);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LandscapeScalePickerDialog extends ConsumerWidget {
+  const _LandscapeScalePickerDialog();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = normalizeLandscapeScale(ref.watch(landscapeScaleProvider));
+    final s = S.of(context);
+    final accent = AppColors.accentOf(context);
+    final options = <(double, IconData, String)>[
+      (1.0, Icons.desktop_windows_rounded, s.landscapeScaleDesc10),
+      (1.5, Icons.tablet_mac_rounded, s.landscapeScaleDesc15),
+      (2.0, Icons.directions_car_rounded, s.landscapeScaleDesc20),
+    ];
+    return _SettingsOptionPanel(
+      title: s.landscapeScale,
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.only(bottom: 8),
+        children: [
+          for (final option in options)
+            _SettingsOptionTile(
+              icon: option.$2,
+              name: formatLandscapeScaleLabel(option.$1),
+              description: option.$3,
+              selected: (current - option.$1).abs() < 0.05,
+              accent: accent,
+              onTap: () {
+                ref.read(landscapeScaleProvider.notifier).setScale(option.$1);
                 Navigator.pop(context);
               },
             ),

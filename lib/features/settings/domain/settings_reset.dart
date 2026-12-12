@@ -17,6 +17,7 @@ const List<String> kResettablePreferenceKeys = <String>[
   'player_flowing_backdrop',
   // 通用
   'force_landscape',
+  'landscape_ui_scale',
   'simplify_effects',
   'car_mode_preference',
   // 播放

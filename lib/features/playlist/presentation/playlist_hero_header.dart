@@ -276,12 +276,12 @@ class PlaylistHeroSidebar extends StatelessWidget {
         final available = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : 260.0;
-        final heightBudget = MediaQuery.sizeOf(context).height * 0.34;
+        final heightBudget = MediaQuery.sizeOf(context).height * 0.36;
         final widthBudget = available - 32;
         final rawCover = widthBudget < heightBudget
             ? widthBudget
             : heightBudget;
-        final coverSize = rawCover.clamp(96.0, 196.0).toDouble();
+        final coverSize = rawCover.clamp(96.0, 260.0).toDouble();
         return GlassSurface(
           style: AppGlassStyle.regular,
           backdrop: false,

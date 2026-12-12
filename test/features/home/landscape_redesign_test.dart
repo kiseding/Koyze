@@ -11,12 +11,15 @@ import 'package:koyze/core/widgets/adaptive_song_list.dart';
 import 'package:koyze/core/widgets/frosted_tab_header.dart';
 import 'package:koyze/core/widgets/landscape_split_pane.dart';
 import 'package:koyze/core/widgets/root_shell_layout.dart';
+import 'package:koyze/features/cloud/presentation/cloud_provider.dart';
 import 'package:koyze/features/download/domain/download_task.dart';
 import 'package:koyze/features/download/presentation/download_provider.dart';
 import 'package:koyze/features/download/presentation/download_screen.dart';
 import 'package:koyze/features/equalizer/presentation/equalizer_provider.dart';
 import 'package:koyze/features/home/presentation/home_hero_card.dart';
 import 'package:koyze/features/home/presentation/home_screen.dart';
+import 'package:koyze/features/home/presentation/independent_side_rail.dart';
+import 'package:koyze/features/home/presentation/main_scaffold.dart';
 import 'package:koyze/features/lyric/domain/lyric.dart';
 import 'package:koyze/features/lyric/presentation/lyric_provider.dart';
 import 'package:koyze/features/lyric/presentation/lyric_view.dart';
@@ -31,10 +34,12 @@ import 'package:koyze/features/playlist/presentation/playlist_screen.dart';
 import 'package:koyze/features/search/domain/album_tracks.dart';
 import 'package:koyze/features/search/presentation/album_detail_screen.dart';
 import 'package:koyze/features/search/presentation/album_tracks_provider.dart';
+import 'package:koyze/features/settings/presentation/settings_provider.dart';
 import 'package:koyze/features/settings/presentation/settings_screen.dart';
 import 'package:koyze/features/stats/data/play_history_store.dart';
 import 'package:koyze/features/stats/presentation/play_history_provider.dart';
 import 'package:koyze/features/stats/presentation/stats_screen.dart';
+import 'package:koyze/l10n/app_strings.dart';
 import 'package:koyze/l10n/generated/app_localizations.dart';
 
 class _MemoryPlaylistRepository implements PlaylistRepository {
@@ -208,7 +213,80 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('横屏歌单页启用左内置右自建双区分栏并保留导入按钮', (tester) async {
+  testWidgets('横屏歌单页无自建歌单时采用全宽 2+3 对称 Bento 布局且不显示空自定义栏', (tester) async {
+    tester.view.physicalSize = const Size(1280, 480);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final container = ProviderContainer(
+      overrides: [
+        playlistRepositoryProvider.overrideWithValue(
+          _MemoryPlaylistRepository(
+            PlaylistSnapshot(schemaVersion: 1, playlists: const []),
+          ),
+        ),
+      ],
+    );
+    await container.read(playlistServiceProvider).init();
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: RootShellLayout(
+            usesSideNavigation: true,
+            child: Scaffold(body: PlaylistScreen()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final s = S.fromLocale(const Locale('zh'));
+    // 第一行 2 卡（收藏 + 推荐）并排
+    final favorites = find.text(s.favorites);
+    final recommend = find.text(s.forYou);
+    expect(favorites, findsOneWidget);
+    expect(recommend, findsOneWidget);
+    expect(
+      (tester.getTopLeft(favorites).dy - tester.getTopLeft(recommend).dy).abs(),
+      lessThan(2),
+    );
+    expect(
+      tester.getTopLeft(recommend).dx,
+      greaterThan(tester.getTopRight(favorites).dx),
+    );
+
+    // 第二行 3 卡（本地 + 自建曲库 + 最近播放）同排等宽分布
+    final local = find.text(s.localMusic);
+    final subsonic = find.text(s.nasLibrary);
+    final recent = find.text(s.recentPlays);
+    expect(local, findsOneWidget);
+    expect(subsonic, findsOneWidget);
+    expect(recent, findsOneWidget);
+    expect(
+      tester.getTopLeft(subsonic).dx,
+      greaterThan(tester.getTopRight(local).dx),
+    );
+    expect(
+      tester.getTopLeft(recent).dx,
+      greaterThan(tester.getTopRight(subsonic).dx),
+    );
+
+    // 无自建歌单时不显示空自定义栏，顶栏直接提供新建与导入入口
+    expect(find.text(s.customPlaylists), findsNothing);
+    expect(find.text(s.create), findsOneWidget);
+    expect(find.text(s.importAction), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+  });
+
+  testWidgets('横屏歌单页有自建歌单时上方全宽 Bento 下方多列展示自建歌单', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -251,15 +329,65 @@ void main() {
     final custom = find.text('夜听歌单');
     expect(favorites, findsOneWidget);
     expect(custom, findsOneWidget);
-    // 自建歌单在右侧分栏，位于内置歌单卡片右侧
+    // 自建歌单紧随全宽内置 Bento 区下方展示，不再产生半屏空洞
     expect(
-      tester.getTopLeft(custom).dx,
-      greaterThan(tester.getTopRight(favorites).dx),
+      tester.getTopLeft(custom).dy,
+      greaterThan(tester.getBottomLeft(favorites).dy),
     );
     expect(find.text('导入'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // 显式卸载并销毁容器，确保 RecommendationNotifier 启动延迟定时器在断言前清理。
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+  });
+
+  testWidgets('横屏侧栏在充裕高度下填充快捷曲库入口不再留大片空白', (tester) async {
+    tester.view.physicalSize = const Size(1280, 480);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final tappedRoutes = <String>[];
+    final container = ProviderContainer(
+      overrides: [
+        cloudSessionProvider.overrideWith(
+          () => CloudSessionNotifier(autoRefresh: false),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 260,
+              height: 456,
+              child: RootSideNav(
+                selectedIndex: 0,
+                headers: RootHeaderController(),
+                onTap: (_) {},
+                currentPath: '/',
+                onOpenSync: () {},
+                onPushLocation: tappedRoutes.add,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('搜索'), findsOneWidget);
+    expect(find.text('收藏列表'), findsOneWidget);
+    await tester.tap(find.text('收藏列表'));
+    await tester.pump();
+    expect(tappedRoutes, ['/playlist/favorites']);
+    expect(tester.takeException(), isNull);
+
     await tester.pumpWidget(const SizedBox.shrink());
     container.dispose();
   });
@@ -671,6 +799,184 @@ void main() {
     };
     expect(xs.length, 3);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('威朗 Pro 1.0x 原生 1920×720 (右侧 1600×720) 放大座舱播放器封面与首页竖排快捷卡', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // 1. 全屏播放器在 1.0x 大座舱下封面放大至 >= 400dp
+    final music = MusicItem(
+      id: 'verano-1x',
+      name: 'Verano 1.0x HD Track',
+      singer: 'Buick Studio',
+      duration: const Duration(seconds: 240),
+      source: 'local',
+    );
+    await tester.pumpWidget(
+      UltraWideCockpitScope(
+        isUltraWide: true,
+        child: playerHarness(music: music),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    final cover = find.byKey(const ValueKey('full-player-artwork-reveal'));
+    expect(tester.getSize(cover).width, greaterThanOrEqualTo(400));
+    expect(tester.takeException(), isNull);
+
+    // 2. 首页在 1.0x (1600×720) 下快捷卡自然撑高至 >= 150dp 与主卡齐平
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('verano-1x-home'),
+        overrides: [playlistsProvider.overrideWithValue(const [])],
+        child: const MaterialApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: UltraWideCockpitScope(
+            isUltraWide: true,
+            child: RootShellLayout(
+              usesSideNavigation: true,
+              obscuredBottom: 94,
+              child: Scaffold(body: HomeScreen()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    final heroRect = tester.getRect(find.byType(HomeHeroCard));
+    final firstQuick = tester.getRect(find.byKey(const ValueKey('quick-ai')));
+    final lastQuick = tester.getRect(find.byKey(const ValueKey('quick-theme')));
+    expect(firstQuick.height, greaterThanOrEqualTo(150));
+    expect(heroRect.height, greaterThanOrEqualTo(540));
+    expect(heroRect.top, closeTo(34.0, 1.0));
+    expect((heroRect.bottom - lastQuick.bottom).abs(), lessThanOrEqualTo(24));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('设置页「横屏缩放」仅在横屏下可见，并支持切换 1.0× / 1.5× / 2.0×', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        equalizerBridgeProvider.overrideWithValue(
+          const UnsupportedEqualizerBridge(),
+        ),
+        equalizerStorageProvider.overrideWithValue(() async => storage),
+        settingsDeviceIdProvider.overrideWith((ref) async => 'dev-scale'),
+        sleepTimerProvider.overrideWith(() => SleepTimerNotifier(() async {})),
+        playerSpectrumSupportedProvider.overrideWithValue(false),
+      ],
+    );
+
+    // 1. 竖屏下不显示「横屏缩放」
+    tester.view.physicalSize = const Size(390, 6000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: SettingsScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('横屏缩放'), findsNothing);
+
+    // 2. 进入横屏后显示「横屏缩放」，点开可选择 1.0× / 1.5× / 2.0×
+    tester.view.physicalSize = const Size(1600, 1400);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: UltraWideCockpitScope(
+            isUltraWide: true,
+            child: RootShellLayout(
+              usesSideNavigation: true,
+              child: Scaffold(body: SettingsScreen()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scaleRow = find.text('横屏缩放');
+    expect(scaleRow, findsOneWidget);
+    expect(find.text('1.0×'), findsOneWidget);
+
+    await tester.tap(scaleRow);
+    await tester.pumpAndSettle();
+    expect(find.text('1.5×'), findsOneWidget);
+    expect(find.text('2.0×'), findsOneWidget);
+
+    await tester.tap(find.text('1.5×'));
+    await tester.pumpAndSettle();
+    expect(container.read(landscapeScaleProvider), 1.5);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+  });
+
+  testWidgets('1.0x 无顶栏时 IndependentSideRail 与右主区统一距顶 34dp 且左侧呈 2×3 快捷宫格', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1920, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    double? rightInjectedTop;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          cloudSessionProvider.overrideWith(
+            () => CloudSessionNotifier(autoRefresh: false),
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) =>
+              IndependentSideRail(child: child ?? const SizedBox.shrink()),
+          home: Builder(
+            builder: (context) {
+              rightInjectedTop = MediaQuery.paddingOf(context).top;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(rightInjectedTop, 34.0);
+    expect(find.text('HI-RES'), findsOneWidget);
+    // 2×3 快捷宫格：第一项「搜索」与第二项「收藏列表」应并排处于同一行（y 坐标一致，x 坐标右移）
+    final firstTile = tester.getTopLeft(find.text('搜索'));
+    final secondTile = tester.getTopLeft(find.text('收藏列表'));
+    expect((firstTile.dy - secondTile.dy).abs(), lessThanOrEqualTo(1.0));
+    expect(secondTile.dx, greaterThan(firstTile.dx + 40));
+    expect(tester.takeException(), isNull);
+
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

@@ -25,12 +25,6 @@ const double fullscreenPlayerSideRailAspectRatio = 2.5;
 const double _railLeadingInset = 14;
 const double _railTrailingInset = 20;
 
-/// 侧栏卡片的上留白。
-///
-/// 横屏时顶部安全区通常是 0，卡片贴到离窗口边只剩 8 点，第一颗 tab
-/// 读起来像被顶到屏幕上沿。抬到 20 之后卡片整体往下落一档，与左右留白
-/// 也接近了（左 14 / 右 20）。
-const double _railTopGap = 20;
 const double _railBottomGap = 8;
 
 /// Longer side divided by the shorter side. Orientation does not matter.
@@ -235,6 +229,25 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
     // 铺页面底色，栏才像是浮在同一张纸上。
     final backdrop = Theme.of(context).scaffoldBackgroundColor;
 
+        final railLeading = leadingInset +
+            (media.size.width >= 1500 ? 22.0 : _railLeadingInset);
+        final railTrailing =
+            media.size.width >= 1500 ? 22.0 : _railTrailingInset;
+        final railTop = landscapeTopBreathingGap(
+          viewportHeight: media.size.height,
+          systemTopInset: topInset,
+        );
+        final railBottom =
+            bottomInset +
+            (media.size.height >= 540 ? 20.0 : _railBottomGap);
+        final injectFramelessTop = side && topInset <= 4;
+        final effectiveTopPadding = injectFramelessTop
+            ? railTop
+            : media.padding.top;
+        final effectiveTopViewPadding = injectFramelessTop
+            ? railTop
+            : media.viewPadding.top;
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -270,13 +283,10 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
                           // 左边也有地方放投影（原来 8 点连 blur 22 的一半都
                           // 不到）。
                           padding: EdgeInsets.fromLTRB(
-                            leadingInset + _railLeadingInset,
-                            topInset +
-                                (isUltraWideCockpit && media.size.height <= 540
-                                    ? 12.0
-                                    : _railTopGap),
-                            _railTrailingInset,
-                            bottomInset + _railBottomGap,
+                            railLeading,
+                            railTop,
+                            railTrailing,
+                            railBottom,
                           ),
                           child: OrigoChromeSurface(
                             borderRadius: BorderRadius.circular(24),
@@ -315,6 +325,11 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
                                           unawaited(appRouter.push('/sync'));
                                         }
                                       },
+                                      onPushLocation: (location) {
+                                        if (!routerMatchIs(location)) {
+                                          unawaited(appRouter.push(location));
+                                        }
+                                      },
                                     );
                                   },
                                 ),
@@ -333,11 +348,18 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
           key: const ValueKey('side-content'),
           child: UltraWideCockpitScope(
             isUltraWide: isUltraWideCockpit,
+            hasInjectedTopInset: injectFramelessTop,
             child: MediaQuery(
               data: media.copyWith(
                 size: Size(contentWidth, media.size.height),
-                padding: media.padding.copyWith(left: paddingLeft),
-                viewPadding: media.viewPadding.copyWith(left: viewPaddingLeft),
+                padding: media.padding.copyWith(
+                  left: paddingLeft,
+                  top: effectiveTopPadding,
+                ),
+                viewPadding: media.viewPadding.copyWith(
+                  left: viewPaddingLeft,
+                  top: effectiveTopViewPadding,
+                ),
               ),
               child: widget.child,
             ),

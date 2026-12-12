@@ -236,6 +236,8 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                 ),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
+                    final spaciousBar =
+                        widget.floating && constraints.maxWidth >= 960;
                     final showExtraTransport =
                         widget.floating && constraints.maxWidth >= 500;
                     final showTimeBadge =
@@ -333,9 +335,13 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                                       children: [
                                         Text(
                                           title,
-                                          style: AppText.cardTitle(
-                                            titleColor,
-                                          ).copyWith(height: 1.2),
+                                          style: AppText.cardTitle(titleColor)
+                                              .copyWith(
+                                                fontSize: spaciousBar
+                                                    ? 15.5
+                                                    : null,
+                                                height: 1.2,
+                                              ),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
