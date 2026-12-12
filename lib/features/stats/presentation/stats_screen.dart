@@ -12,6 +12,7 @@ import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/landscape_split_pane.dart';
 import '../../../core/widgets/origo_chrome.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 import '../data/play_history_store.dart';
@@ -92,29 +93,71 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             child: store.entries.isEmpty
                 ? _buildEmpty(context)
                 : ShellContentFrame(
-                    child: ListView(
-                      padding: koyzeAppBarContentPadding(
-                        context,
-                        extra: 16,
-                        bottom: 24 + bottomInset,
-                      ),
-                      children: [
-                        _buildRangeSelector(),
-                        const SizedBox(height: 12),
-                        _buildSummaryCards(summary),
-                        const SizedBox(height: 12),
-                        _buildHeatmap(heatmap),
-                        const SizedBox(height: 12),
-                        _buildHourChart(hourlySeconds, favoriteHour),
-                        const SizedBox(height: 12),
-                        _buildTopSection(
-                          context,
-                          topSongs,
-                          topArtists,
-                          topAlbums,
+                    maxWidth: 1180,
+                    child: LandscapeSplitPane(
+                      breakpoint: 640,
+                      leadingFraction: 0.50,
+                      minLeadingWidth: 300,
+                      maxLeadingWidth: 560,
+                      gap: 16,
+                      scrollableLeading: false,
+                      leading: ListView(
+                        padding: EdgeInsets.fromLTRB(
+                          AppSpace.pageHorizontal,
+                          koyzeAppBarExtent(context) + 12,
+                          0,
+                          24 + bottomInset,
                         ),
-                        const SizedBox(height: 24),
-                      ],
+                        children: [
+                          _buildRangeSelector(),
+                          const SizedBox(height: 12),
+                          _buildSummaryCards(summary),
+                          const SizedBox(height: 12),
+                          _buildHeatmap(heatmap),
+                          const SizedBox(height: 12),
+                          _buildHourChart(hourlySeconds, favoriteHour),
+                        ],
+                      ),
+                      trailing: ListView(
+                        padding: EdgeInsets.fromLTRB(
+                          0,
+                          koyzeAppBarExtent(context) + 12,
+                          AppSpace.pageHorizontal,
+                          24 + bottomInset,
+                        ),
+                        children: [
+                          _buildTopSection(
+                            context,
+                            topSongs,
+                            topArtists,
+                            topAlbums,
+                          ),
+                        ],
+                      ),
+                      compact: ListView(
+                        padding: koyzeAppBarContentPadding(
+                          context,
+                          extra: 16,
+                          bottom: 24 + bottomInset,
+                        ),
+                        children: [
+                          _buildRangeSelector(),
+                          const SizedBox(height: 12),
+                          _buildSummaryCards(summary),
+                          const SizedBox(height: 12),
+                          _buildHeatmap(heatmap),
+                          const SizedBox(height: 12),
+                          _buildHourChart(hourlySeconds, favoriteHour),
+                          const SizedBox(height: 12),
+                          _buildTopSection(
+                            context,
+                            topSongs,
+                            topArtists,
+                            topAlbums,
+                          ),
+                          const SizedBox(height: 24),
+                        ],
+                      ),
                     ),
                   ),
           ),

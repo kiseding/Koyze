@@ -303,100 +303,126 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
             AppSpace.pageHorizontal,
             32 + MediaQuery.paddingOf(context).bottom,
           ),
-          sliver: SliverList.builder(
-            itemCount: collections.length,
-            itemBuilder: (context, index) {
-              final collection = collections[index];
-              final coverRadius = BorderRadius.circular(AppSong.coverRadius);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Pressable(
-                  borderRadius: BorderRadius.circular(16),
-                  captureExpandRect: true,
-                  onTap: () =>
-                      context.push('/subsonic/collection', extra: collection),
-                  child: GlassSurface(
-                    style: AppGlassStyle.regular,
-                    backdrop: false,
-                    solidBehind: true,
+          sliver: SliverLayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.crossAxisExtent >= 960
+                  ? 3
+                  : (constraints.crossAxisExtent >= 560 ? 2 : 1);
+              final multiCol = columns > 1;
+              Widget buildCollectionTile(BuildContext context, int index) {
+                final collection = collections[index];
+                final coverRadius = BorderRadius.circular(AppSong.coverRadius);
+                return Padding(
+                  padding: multiCol
+                      ? EdgeInsets.zero
+                      : const EdgeInsets.only(bottom: 8),
+                  child: Pressable(
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.fromBorderSide(
-                      AppGlass.hairline(context, emphasized: false),
-                    ),
-                    child: ListTile(
-                      minTileHeight: 62,
-                      minVerticalPadding: 4,
-                      horizontalTitleGap: 12,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                    captureExpandRect: true,
+                    onTap: () =>
+                        context.push('/subsonic/collection', extra: collection),
+                    child: GlassSurface(
+                      style: AppGlassStyle.regular,
+                      backdrop: false,
+                      solidBehind: true,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.fromBorderSide(
+                        AppGlass.hairline(context, emphasized: false),
                       ),
-                      contentPadding: const EdgeInsets.fromLTRB(12, 0, 10, 0),
-                      leading: Container(
-                      width: 46,
-                      height: 46,
-                      foregroundDecoration: BoxDecoration(
-                        borderRadius: coverRadius,
-                        border: Border.all(
-                          color: AppColors.hairline(context),
-                          width: 0.6,
+                      child: ListTile(
+                        minTileHeight: 62,
+                        minVerticalPadding: 4,
+                        horizontalTitleGap: 12,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
                         ),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: coverRadius,
-                        child: collection.artwork == null
-                            ? ColoredBox(
-                                color: AppGlass.fill(
-                                  context,
-                                  style: AppGlassStyle.regular,
-                                ),
-                                child: Icon(icon, color: muted, size: 22),
-                              )
-                            : ArtworkImage(
-                                collection.artwork!,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) =>
-                                    Icon(icon, color: muted, size: 22),
-                              ),
-                      ),
-                    ),
-                    title: KoyzeCoverAlignedText(
-                      title: Text(
-                        collection.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textHeightBehavior: koyzeFlushTextHeightBehavior,
-                        style: TextStyle(
-                          color: on,
-                          fontSize: 14.5,
-                          height: 1.18,
-                          fontWeight: FontWeight.w600,
+                        contentPadding: const EdgeInsets.fromLTRB(12, 0, 10, 0),
+                        leading: Container(
+                          width: 46,
+                          height: 46,
+                          foregroundDecoration: BoxDecoration(
+                            borderRadius: coverRadius,
+                            border: Border.all(
+                              color: AppColors.hairline(context),
+                              width: 0.6,
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: coverRadius,
+                            child: collection.artwork == null
+                                ? ColoredBox(
+                                    color: AppGlass.fill(
+                                      context,
+                                      style: AppGlassStyle.regular,
+                                    ),
+                                    child: Icon(icon, color: muted, size: 22),
+                                  )
+                                : ArtworkImage(
+                                    collection.artwork!,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) =>
+                                        Icon(icon, color: muted, size: 22),
+                                  ),
+                          ),
                         ),
-                      ),
-                      subtitle: Text(
-                        [
-                          if (collection.subtitle.trim().isNotEmpty)
-                            collection.subtitle,
-                          S.of(context).songCountValue(collection.songs.length),
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textHeightBehavior: koyzeFlushTextHeightBehavior,
-                        style: TextStyle(
+                        title: KoyzeCoverAlignedText(
+                          title: Text(
+                            collection.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textHeightBehavior: koyzeFlushTextHeightBehavior,
+                            style: TextStyle(
+                              color: on,
+                              fontSize: 14.5,
+                              height: 1.18,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            [
+                              if (collection.subtitle.trim().isNotEmpty)
+                                collection.subtitle,
+                              S
+                                  .of(context)
+                                  .songCountValue(collection.songs.length),
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textHeightBehavior: koyzeFlushTextHeightBehavior,
+                            style: TextStyle(
+                              color: muted,
+                              fontSize: 12,
+                              height: 1.2,
+                              fontFeatures: AppText.tabular,
+                            ),
+                          ),
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
                           color: muted,
-                          fontSize: 12,
-                          height: 1.2,
-                          fontFeatures: AppText.tabular,
+                          size: 20,
                         ),
-                      ),
-                    ),
-                      trailing: Icon(
-                        Icons.chevron_right_rounded,
-                        color: muted,
-                        size: 20,
                       ),
                     ),
                   ),
+                );
+              }
+
+              if (!multiCol) {
+                return SliverList.builder(
+                  itemCount: collections.length,
+                  itemBuilder: buildCollectionTile,
+                );
+              }
+              return SliverGrid.builder(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisExtent: 66,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 8,
                 ),
+                itemCount: collections.length,
+                itemBuilder: buildCollectionTile,
               );
             },
           ),

@@ -29,6 +29,7 @@ import '../../../core/widgets/koyze_song_tile.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/landscape_split_pane.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../../core/widgets/route_entrance_gate.dart';
 import '../../../core/widgets/root_shell_layout.dart';
@@ -266,6 +267,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         top: false,
         bottom: false,
         child: ShellContentFrame(
+          maxWidth: 1160,
           child: Builder(
             builder: (context) {
               final topInset = koyzeAppBarExtent(context);
@@ -623,83 +625,201 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ? albumsCount
         : math.min(albumsCount, _groupsPreview);
     final landscape = MediaQuery.sizeOf(context).aspectRatio > 1;
+    final tileExtent = MediaQuery.sizeOf(context).height < 500 ? 66.0 : 74.0;
+    final hasDiscoverySide =
+        songsTotal > 0 && (artistsCount > 0 || albumsCount > 0);
 
-    return CustomScrollView(
+    List<Widget> buildSongSlivers() {
+      if (songsTotal <= 0) return const [];
+      return [
+        SliverToBoxAdapter(
+          child: _FeedSectionHeader(
+            title: S.of(context).songs,
+            count: songsTotal,
+          ),
+        ),
+        if (landscape)
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: _searchContentInset,
+            ),
+            sliver: SliverLayoutBuilder(
+              builder: (context, constraints) {
+                final cols = (constraints.crossAxisExtent / 290)
+                    .floor()
+                    .clamp(2, 3);
+                return SliverGrid.builder(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: cols,
+                    mainAxisExtent: tileExtent,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemCount: songsTotal,
+                  itemBuilder: (context, index) => index < localMatches.length
+                      ? _buildLocalSearchResult(
+                          localMatches[index],
+                          localMatches,
+                          compact: true,
+                          query: query,
+                        )
+                      : _buildOnlineSearchResult(
+                          results[index - localMatches.length],
+                          results,
+                          favoriteSongs,
+                          compact: true,
+                          query: query,
+                        ),
+                );
+              },
+            ),
+          )
+        else
+          SliverList.builder(
+            itemCount: songsTotal,
+            itemBuilder: (context, index) => index < localMatches.length
+                ? _buildLocalSearchResult(
+                    localMatches[index],
+                    localMatches,
+                    index: index,
+                    divider: index < songsTotal - 1,
+                    query: query,
+                  )
+                : _buildOnlineSearchResult(
+                    results[index - localMatches.length],
+                    results,
+                    favoriteSongs,
+                    index: index - localMatches.length,
+                    divider: index < songsTotal - 1,
+                    query: query,
+                  ),
+          ),
+        // 翻页改成显式动作：下滑只负责阅读，不再顺手发请求。
+        if (searchState.hasMore)
+          SliverToBoxAdapter(
+            child: _FeedLoadMoreButton(
+              loading: searchState.isLoading,
+              onTap: _loadMore,
+            ),
+          ),
+      ];
+    }
+
+    List<Widget> buildPlaylistSlivers() {
+      if (!showPlaylists) return const [];
+      return [
+        SliverToBoxAdapter(
+          child: _FeedSectionHeader(
+            title: S.of(context).playlists,
+            count: playlistState.loaded ? playlistsCount : null,
+            onViewAll: playlistState.loaded && playlistState.hasMore
+                ? _loadPlaylistMore
+                : null,
+          ),
+        ),
+        if (playlistState.isLoading && playlists.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: _searchContentInset,
+                vertical: 15,
+              ),
+              child: Text(
+                S.of(context).loadingEllipsis,
+                style: TextStyle(
+                  color: AppColors.mutedText(context),
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          )
+        else if (playlists.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: _searchContentInset,
+                vertical: 15,
+              ),
+              child: Text(
+                S.of(context).searchPlaylistEmptyHint,
+                style: TextStyle(
+                  color: AppColors.mutedText(context),
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          )
+        else if (landscape)
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: _searchContentInset,
+            ),
+            sliver: SliverLayoutBuilder(
+              builder: (context, constraints) {
+                final cols = (constraints.crossAxisExtent / 290)
+                    .floor()
+                    .clamp(2, 3);
+                return SliverGrid.builder(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: cols,
+                    mainAxisExtent: tileExtent,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemCount: playlistsCount,
+                  itemBuilder: (context, index) => _buildOnlineSearchResult(
+                    playlists[index],
+                    playlists,
+                    favoriteSongs,
+                    compact: true,
+                    query: query,
+                  ),
+                );
+              },
+            ),
+          )
+        else
+          SliverList.builder(
+            itemCount: playlistsCount,
+            itemBuilder: (context, index) => _buildOnlineSearchResult(
+              playlists[index],
+              playlists,
+              favoriteSongs,
+              index: index,
+              divider: index < playlistsCount - 1,
+              query: query,
+            ),
+          ),
+      ];
+    }
+
+    Widget buildEndFooter() => SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.only(top: 18, bottom: 12 + _bottomInset),
+        child: Center(
+          child: Text(
+            S
+                .of(context)
+                .searchFeedEnd(
+                  songsTotal + artistsCount + albumsCount + playlistsCount,
+                ),
+            style: TextStyle(
+              color: AppColors.mutedText(context),
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Widget buildCompactFeed() => CustomScrollView(
       key: ValueKey('results-${searchState.generation}'),
       physics: const ClampingScrollPhysics(),
       slivers: [
         if (topInset > 0) SliverToBoxAdapter(child: SizedBox(height: topInset)),
         // 歌曲：本地匹配在前、在线结果在后，合成一节。本地行的副题带
         // 强调色「本地」标签，和在线曲目区分开。
-        if (songsTotal > 0) ...[
-          SliverToBoxAdapter(
-            child: _FeedSectionHeader(
-              title: S.of(context).songs,
-              count: songsTotal,
-            ),
-          ),
-          if (landscape)
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: _searchContentInset,
-              ),
-              sliver: SliverGrid.builder(
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: (MediaQuery.sizeOf(context).width / 250)
-                      .floor()
-                      .clamp(2, 4),
-                  mainAxisExtent: MediaQuery.sizeOf(context).height < 500
-                      ? 66
-                      : 74,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 8,
-                ),
-                itemCount: songsTotal,
-                itemBuilder: (context, index) => index < localMatches.length
-                    ? _buildLocalSearchResult(
-                        localMatches[index],
-                        localMatches,
-                        compact: true,
-                        query: query,
-                      )
-                    : _buildOnlineSearchResult(
-                        results[index - localMatches.length],
-                        results,
-                        favoriteSongs,
-                        compact: true,
-                        query: query,
-                      ),
-              ),
-            )
-          else
-            SliverList.builder(
-              itemCount: songsTotal,
-              itemBuilder: (context, index) => index < localMatches.length
-                  ? _buildLocalSearchResult(
-                      localMatches[index],
-                      localMatches,
-                      index: index,
-                      divider: index < songsTotal - 1,
-                      query: query,
-                    )
-                  : _buildOnlineSearchResult(
-                      results[index - localMatches.length],
-                      results,
-                      favoriteSongs,
-                      index: index - localMatches.length,
-                      divider: index < songsTotal - 1,
-                      query: query,
-                    ),
-            ),
-          // 翻页改成显式动作：下滑只负责阅读，不再顺手发请求。
-          if (searchState.hasMore)
-            SliverToBoxAdapter(
-              child: _FeedLoadMoreButton(
-                loading: searchState.isLoading,
-                onTap: _loadMore,
-              ),
-            ),
-        ],
+        ...buildSongSlivers(),
         // 艺术家：从单曲现攒的分组，横滑卡片。
         if (artistsCount > 0) ...[
           SliverToBoxAdapter(
@@ -741,81 +861,75 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         ],
         // 歌单：独立请求，加载中 / 空 / 有结果三态。
-        if (showPlaylists) ...[
-          SliverToBoxAdapter(
-            child: _FeedSectionHeader(
-              title: S.of(context).playlists,
-              count: playlistState.loaded ? playlistsCount : null,
-              onViewAll: playlistState.loaded && playlistState.hasMore
-                  ? _loadPlaylistMore
-                  : null,
-            ),
-          ),
-          if (playlistState.isLoading && playlists.isEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _searchContentInset,
-                  vertical: 15,
-                ),
-                child: Text(
-                  S.of(context).loadingEllipsis,
-                  style: TextStyle(
-                    color: AppColors.mutedText(context),
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            )
-          else if (playlists.isEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _searchContentInset,
-                  vertical: 15,
-                ),
-                child: Text(
-                  S.of(context).searchPlaylistEmptyHint,
-                  style: TextStyle(
-                    color: AppColors.mutedText(context),
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            )
-          else
-            SliverList.builder(
-              itemCount: playlistsCount,
-              itemBuilder: (context, index) => _buildOnlineSearchResult(
-                playlists[index],
-                playlists,
-                favoriteSongs,
-                index: index,
-                divider: index < playlistsCount - 1,
-                query: query,
-              ),
-            ),
-        ],
+        ...buildPlaylistSlivers(),
         // 到底提示：总数是各节条数之和；尾部留白让最后一格避开手势条。
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(top: 18, bottom: 12 + _bottomInset),
-            child: Center(
-              child: Text(
-                S
-                    .of(context)
-                    .searchFeedEnd(
-                      songsTotal + artistsCount + albumsCount + playlistsCount,
-                    ),
-                style: TextStyle(
-                  color: AppColors.mutedText(context),
-                  fontSize: 12,
-                ),
-              ),
-            ),
-          ),
-        ),
+        buildEndFooter(),
       ],
+    );
+
+    if (!hasDiscoverySide) {
+      return buildCompactFeed();
+    }
+
+    return LandscapeSplitPane(
+      breakpoint: 880,
+      leadingFraction: 0.62,
+      minLeadingWidth: 520,
+      maxLeadingWidth: 740,
+      gap: 4,
+      showDivider: true,
+      scrollableLeading: false,
+      leading: CustomScrollView(
+        key: ValueKey('results-${searchState.generation}'),
+        physics: const ClampingScrollPhysics(),
+        slivers: [
+          if (topInset > 0)
+            SliverToBoxAdapter(child: SizedBox(height: topInset)),
+          ...buildSongSlivers(),
+          ...buildPlaylistSlivers(),
+          buildEndFooter(),
+        ],
+      ),
+      trailing: SingleChildScrollView(
+        physics: const ClampingScrollPhysics(),
+        padding: EdgeInsets.only(top: topInset, bottom: 16 + _bottomInset),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (artistsCount > 0) ...[
+              _FeedSectionHeader(
+                title: S.of(context).artists,
+                count: artistsCount,
+                onViewAll: !_artistsExpanded && artistsShown < artistsCount
+                    ? _expandArtists
+                    : null,
+              ),
+              _ArtistRail(
+                key: const ValueKey('search-artists-rail'),
+                groups: artists.take(artistsShown).toList(),
+                query: query,
+                onTap: _openArtistPage,
+              ),
+            ],
+            if (albumsCount > 0) ...[
+              _FeedSectionHeader(
+                title: S.of(context).albums,
+                count: albumsCount,
+                onViewAll: !_albumsExpanded && albumsShown < albumsCount
+                    ? _expandAlbums
+                    : null,
+              ),
+              _AlbumRail(
+                key: const ValueKey('search-albums-rail'),
+                groups: albums.take(albumsShown).toList(),
+                query: query,
+                onTap: _openAlbumPage,
+              ),
+            ],
+          ],
+        ),
+      ),
+      compact: buildCompactFeed(),
     );
   }
 
@@ -1176,157 +1290,104 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Widget _buildHistory(List<String> searchHistory, double topInset) {
     final hotAsync = ref.watch(hotSearchProvider);
 
-    return ListView(
-      // 历史区和结果区共用同一条内容轨道，状态切换时不发生横向跳动。
-      //
-      // 横向内边距挪进下面那一层 Padding：`topInset` 是标题栏的高度，
-      // 必须整段让出来（含左右），否则首行会横穿到栏左缘的返回键下面。
-      padding: EdgeInsets.fromLTRB(0, topInset + 4, 0, 16 + _bottomInset),
+    Widget buildHistorySection() => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: _searchContentInset),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (searchHistory.isNotEmpty) ...[
-                _buildSectionHeader(
-                  context,
-                  S.of(context).searchHistory,
-                  trailing: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () =>
-                          ref.read(searchHistoryProvider.notifier).clear(),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.delete_outline_rounded,
-                              size: 14,
-                              color: AppColors.secondaryText(context),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              S.of(context).clearHistory,
-                              style: TextStyle(
-                                color: AppColors.secondaryText(context),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
+        _buildSectionHeader(
+          context,
+          S.of(context).searchHistory,
+          trailing: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => ref.read(searchHistoryProvider.notifier).clear(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.delete_outline_rounded,
+                      size: 14,
+                      color: AppColors.secondaryText(context),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      S.of(context).clearHistory,
+                      style: TextStyle(
+                        color: AppColors.secondaryText(context),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final keyword in searchHistory)
-                      _HistoryChip(
-                        label: keyword,
-                        onTap: () {
-                          _searchController.text = keyword;
-                          _onSearch(keyword);
-                        },
-                      ),
                   ],
                 ),
-                const SizedBox(height: 22),
-              ],
-              _buildSectionHeader(context, S.of(context).hotSearch),
-              const SizedBox(height: 8),
-              hotAsync.when(
-                loading: () => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 18),
-                  child: Text(
-                    S.of(context).loadingEllipsis,
-                    style: TextStyle(
-                      color: AppColors.mutedText(context),
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-                error: (_, _) => const SizedBox.shrink(),
-                data: (hots) {
-                  if (hots.isEmpty) return const SizedBox.shrink();
-                  final twoCols = MediaQuery.sizeOf(context).width >= 600;
-                  return GlassSurface(
-                    style: AppGlassStyle.regular,
-                    backdrop: false,
-                    solidBehind: true,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.fromBorderSide(
-                      AppGlass.hairline(context, emphasized: false),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
-                    ),
-                    child: twoCols
-                        ? Column(
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final keyword in searchHistory)
+              _HistoryChip(
+                label: keyword,
+                onTap: () {
+                  _searchController.text = keyword;
+                  _onSearch(keyword);
+                },
+              ),
+          ],
+        ),
+      ],
+    );
+
+    Widget buildHotSection({required bool allowTwoCols}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildSectionHeader(context, S.of(context).hotSearch),
+        const SizedBox(height: 8),
+        hotAsync.when(
+          loading: () => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Text(
+              S.of(context).loadingEllipsis,
+              style: TextStyle(
+                color: AppColors.mutedText(context),
+                fontSize: 13,
+              ),
+            ),
+          ),
+          error: (_, _) => const SizedBox.shrink(),
+          data: (hots) {
+            if (hots.isEmpty) return const SizedBox.shrink();
+            return GlassSurface(
+              style: AppGlassStyle.regular,
+              backdrop: false,
+              solidBehind: true,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.fromBorderSide(
+                AppGlass.hairline(context, emphasized: false),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: allowTwoCols
+                  ? Column(
+                      children: [
+                        for (var i = 0; i < hots.length; i += 2) ...[
+                          if (i > 0)
+                            Divider(
+                              height: 0.6,
+                              thickness: 0.6,
+                              indent: 10,
+                              endIndent: 10,
+                              color: AppColors.hairline(context),
+                            ),
+                          Row(
                             children: [
-                              for (var i = 0; i < hots.length; i += 2) ...[
-                                if (i > 0)
-                                  Divider(
-                                    height: 0.6,
-                                    thickness: 0.6,
-                                    indent: 10,
-                                    endIndent: 10,
-                                    color: AppColors.hairline(context),
-                                  ),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: _HotRow(
-                                        index: i,
-                                        label: hots[i],
-                                        onTap: () {
-                                          _searchController.text = hots[i];
-                                          _onSearch(hots[i]);
-                                        },
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: i + 1 < hots.length
-                                          ? _HotRow(
-                                              index: i + 1,
-                                              label: hots[i + 1],
-                                              onTap: () {
-                                                _searchController.text =
-                                                    hots[i + 1];
-                                                _onSearch(hots[i + 1]);
-                                              },
-                                            )
-                                          : const SizedBox.shrink(),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          )
-                        : Column(
-                            children: [
-                              for (var i = 0; i < hots.length; i++) ...[
-                                if (i > 0)
-                                  Divider(
-                                    height: 0.6,
-                                    thickness: 0.6,
-                                    indent: 40,
-                                    endIndent: 10,
-                                    color: AppColors.hairline(context),
-                                  ),
-                                _HotRow(
+                              Expanded(
+                                child: _HotRow(
                                   index: i,
                                   label: hots[i],
                                   onTap: () {
@@ -1334,16 +1395,96 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     _onSearch(hots[i]);
                                   },
                                 ),
-                              ],
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: i + 1 < hots.length
+                                    ? _HotRow(
+                                        index: i + 1,
+                                        label: hots[i + 1],
+                                        onTap: () {
+                                          _searchController.text = hots[i + 1];
+                                          _onSearch(hots[i + 1]);
+                                        },
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
                             ],
                           ),
-                  );
-                },
-              ),
-            ],
-          ),
+                        ],
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        for (var i = 0; i < hots.length; i++) ...[
+                          if (i > 0)
+                            Divider(
+                              height: 0.6,
+                              thickness: 0.6,
+                              indent: 40,
+                              endIndent: 10,
+                              color: AppColors.hairline(context),
+                            ),
+                          _HotRow(
+                            index: i,
+                            label: hots[i],
+                            onTap: () {
+                              _searchController.text = hots[i];
+                              _onSearch(hots[i]);
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+            );
+          },
         ),
       ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final sideBySide = width >= 680 && searchHistory.isNotEmpty;
+        return ListView(
+          // 历史区和结果区共用同一条内容轨道，状态切换时不发生横向跳动。
+          //
+          // 横向内边距挪进下面那一层 Padding：`topInset` 是标题栏的高度，
+          // 必须整段让出来（含左右），否则首行会横穿到栏左缘的返回键下面。
+          padding: EdgeInsets.fromLTRB(0, topInset + 4, 0, 16 + _bottomInset),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: _searchContentInset,
+              ),
+              child: sideBySide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 4, child: buildHistorySection()),
+                        const SizedBox(width: 22),
+                        Expanded(
+                          flex: 6,
+                          child: buildHotSection(allowTwoCols: width >= 940),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (searchHistory.isNotEmpty) ...[
+                          buildHistorySection(),
+                          const SizedBox(height: 22),
+                        ],
+                        buildHotSection(allowTwoCols: width >= 600),
+                      ],
+                    ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -2109,43 +2250,74 @@ class _SearchSkeletonState extends State<_SearchSkeleton>
     final base = dark ? const Color(0xFF34343A) : const Color(0xFFDFDFE5);
     final glow = dark ? const Color(0xFF52525C) : const Color(0xFFFFFFFF);
     return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _sweep,
-      // 子项只画实心块，颜色全交给遮罩上的横向渐变：整片列表共用一条扫光。
-      // 让每个方块自带渐变的话，同一时刻每个块都亮在自己身上，看起来像一堆
-      // 并排的斜纹，而不是一道光扫过列表。
-      child: ListView.builder(
-        primary: false,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(top: 4, bottom: 12),
-        itemCount: widget.rows,
-        itemBuilder: (context, index) => _SkeletonRow(
-          titleFactor: _titleFactors[index % _titleFactors.length],
-          subFactor: _subFactors[index % _subFactors.length],
-          opacity: (1 - index * 0.09).clamp(0.56, 1.0),
-        ),
-      ),
-      builder: (context, child) => ShaderMask(
-        blendMode: BlendMode.srcATop,
-        shaderCallback: (rect) {
-          // -0.25 → 1.25：光带从面板左外侧扫到右外侧，两端各留一段空转。
-          final center = -0.25 + _sweep.value * 1.5;
-          return LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            colors: [base, base, glow, base, base],
-            stops: [
-              0,
-              (center - 0.15).clamp(0.0, 1.0),
-              center.clamp(0.0, 1.0),
-              (center + 0.15).clamp(0.0, 1.0),
-              1,
-            ],
-          ).createShader(rect);
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 600;
+          final skeletonChild = wide
+              ? GridView.builder(
+                  primary: false,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(
+                    _searchContentInset,
+                    6,
+                    _searchContentInset,
+                    12,
+                  ),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisExtent: 64,
+                    crossAxisSpacing: 16,
+                    mainAxisSpacing: 6,
+                  ),
+                  itemCount: widget.rows * 2,
+                  itemBuilder: (context, index) => _SkeletonRow(
+                    titleFactor: _titleFactors[index % _titleFactors.length],
+                    subFactor: _subFactors[index % _subFactors.length],
+                    opacity: (1 - (index ~/ 2) * 0.1).clamp(0.56, 1.0),
+                    horizontalPadding: 0,
+                  ),
+                )
+              : ListView.builder(
+                  primary: false,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.only(top: 4, bottom: 12),
+                  itemCount: widget.rows,
+                  itemBuilder: (context, index) => _SkeletonRow(
+                    titleFactor: _titleFactors[index % _titleFactors.length],
+                    subFactor: _subFactors[index % _subFactors.length],
+                    opacity: (1 - index * 0.09).clamp(0.56, 1.0),
+                  ),
+                );
+          return AnimatedBuilder(
+            animation: _sweep,
+            // 子项只画实心块，颜色全交给遮罩上的横向渐变：整片列表共用一条扫光。
+            // 让每个方块自带渐变的话，同一时刻每个块都亮在自己身上，看起来像一堆
+            // 并排的斜纹，而不是一道光扫过列表。
+            child: skeletonChild,
+            builder: (context, child) => ShaderMask(
+              blendMode: BlendMode.srcATop,
+              shaderCallback: (rect) {
+                // -0.25 → 1.25：光带从面板左外侧扫到右外侧，两端各留一段空转。
+                final center = -0.25 + _sweep.value * 1.5;
+                return LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [base, base, glow, base, base],
+                  stops: [
+                    0,
+                    (center - 0.15).clamp(0.0, 1.0),
+                    center.clamp(0.0, 1.0),
+                    (center + 0.15).clamp(0.0, 1.0),
+                    1,
+                  ],
+                ).createShader(rect);
+              },
+              child: child,
+            ),
+          );
         },
-        child: child,
-      ),
       ),
     );
   }
@@ -2156,11 +2328,13 @@ class _SkeletonRow extends StatelessWidget {
     required this.titleFactor,
     required this.subFactor,
     required this.opacity,
+    this.horizontalPadding = _searchContentInset,
   });
 
   final double titleFactor;
   final double subFactor;
   final double opacity;
+  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -2168,10 +2342,10 @@ class _SkeletonRow extends StatelessWidget {
       opacity: opacity,
       child: Padding(
         // 与真实结果行同一条 gutter，加载态到结果态不会左右跳一下。
-        padding: const EdgeInsets.fromLTRB(
-          _searchContentInset,
+        padding: EdgeInsets.fromLTRB(
+          horizontalPadding,
           7,
-          _searchContentInset,
+          horizontalPadding,
           7,
         ),
         child: Row(

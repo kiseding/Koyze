@@ -10,6 +10,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_widget.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
+import '../../../core/widgets/landscape_split_pane.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 import '../../player/presentation/player_provider.dart';
 import '../domain/download_task.dart';
@@ -120,8 +121,10 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
                 ),
               )
             : RouteEntranceGate(
-                builder: (context, settled) => ShellContentFrame(
-                  child: CustomScrollView(
+                builder: (context, settled) {
+                  final topInset = koyzeAppBarExtent(context);
+                  final bottomInset = MediaQuery.paddingOf(context).bottom;
+                  final compactView = CustomScrollView(
                     scrollCacheExtent: settled
                         ? null
                         : const ScrollCacheExtent.pixels(0),
@@ -129,7 +132,7 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
                       SliverToBoxAdapter(
                         child: Column(
                           children: [
-                            SizedBox(height: koyzeAppBarExtent(context) + 8),
+                            SizedBox(height: topInset + 8),
                             _buildProgressCard(
                               completedCount,
                               totalCount,
@@ -157,13 +160,78 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
                             AppSpace.pageHorizontal,
                             4,
                             AppSpace.pageHorizontal,
-                            24 + MediaQuery.paddingOf(context).bottom,
+                            24 + bottomInset,
                           ),
                           sliver: _buildTaskSliver(context, filtered),
                         ),
                     ],
-                  ),
-                ),
+                  );
+                  return ShellContentFrame(
+                    maxWidth: 1180,
+                    child: LandscapeSplitPane(
+                      breakpoint: 600,
+                      leadingFraction: 0.36,
+                      minLeadingWidth: 256,
+                      maxLeadingWidth: 332,
+                      gap: 18,
+                      leadingPadding: EdgeInsets.fromLTRB(
+                        AppSpace.pageHorizontal,
+                        topInset + 8,
+                        0,
+                        20 + bottomInset,
+                      ),
+                      leading: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildProgressCard(
+                            completedCount,
+                            totalCount,
+                            overallProgress,
+                            totalSpeed,
+                            totalDownloaded,
+                            horizontalPadding: 0,
+                          ),
+                          const SizedBox(height: 12),
+                          _buildTabs(
+                            completedCount,
+                            totalCount,
+                            horizontalPadding: 0,
+                            showBottomBorder: false,
+                          ),
+                        ],
+                      ),
+                      trailing: CustomScrollView(
+                        scrollCacheExtent: settled
+                            ? null
+                            : const ScrollCacheExtent.pixels(0),
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: SizedBox(height: topInset + 8),
+                          ),
+                          if (filtered.isEmpty)
+                            SliverFillRemaining(
+                              hasScrollBody: false,
+                              child: EmptyWidget(
+                                icon: Icons.inbox_outlined,
+                                message: S.of(context).noTasks,
+                              ),
+                            )
+                          else
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(
+                                0,
+                                0,
+                                AppSpace.pageHorizontal,
+                                24 + bottomInset,
+                              ),
+                              sliver: _buildTaskSliver(context, filtered),
+                            ),
+                        ],
+                      ),
+                      compact: compactView,
+                    ),
+                  );
+                },
               ),
       ),
     );
@@ -173,25 +241,25 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
     Widget buildItem(BuildContext context, int index) =>
         _buildTaskItem(context, ref, tasks[index]);
 
-    final size = MediaQuery.sizeOf(context);
-    final physicalSize = View.of(context).physicalSize;
-    final landscape =
-        size.width > size.height || physicalSize.width > physicalSize.height;
-    if (!landscape) {
-      return SliverList.builder(
-        itemCount: tasks.length,
-        itemBuilder: buildItem,
-      );
-    }
-    return SliverGrid.builder(
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisExtent: 96,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 8,
-      ),
-      itemCount: tasks.length,
-      itemBuilder: buildItem,
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.crossAxisExtent < 560) {
+          return SliverList.builder(
+            itemCount: tasks.length,
+            itemBuilder: buildItem,
+          );
+        }
+        return SliverGrid.builder(
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisExtent: 96,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 8,
+          ),
+          itemCount: tasks.length,
+          itemBuilder: buildItem,
+        );
+      },
     );
   }
 
@@ -200,13 +268,14 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
     int total,
     double progress,
     int speed,
-    int downloaded,
-  ) {
+    int downloaded, {
+    double horizontalPadding = AppSpace.pageHorizontal,
+  }) {
     final accent = AppColors.accentOf(context);
     final accentText = AppColors.accentTextOf(context);
     final isDark = AppColors.isDark(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.pageHorizontal),
+      padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
       child: GlassSurface(
         style: AppGlassStyle.regular,
         solidBehind: true,
@@ -465,7 +534,12 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
     );
   }
 
-  Widget _buildTabs(int completedCount, int totalCount) {
+  Widget _buildTabs(
+    int completedCount,
+    int totalCount, {
+    double horizontalPadding = AppSpace.pageHorizontal,
+    bool showBottomBorder = true,
+  }) {
     final activeCount = totalCount - completedCount;
     final tabs = [
       S.of(context).activeHeader(activeCount),
@@ -475,17 +549,22 @@ class _DownloadScreenState extends ConsumerState<DownloadScreen> {
     final accent = AppColors.accentOf(context);
     final accentText = AppColors.accentTextOf(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.pageHorizontal,
+      padding: EdgeInsets.fromLTRB(
+        horizontalPadding,
         0,
-        AppSpace.pageHorizontal,
-        10,
+        horizontalPadding,
+        showBottomBorder ? 10 : 0,
       ),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: AppColors.hairline(context), width: 0.6),
-        ),
-      ),
+      decoration: showBottomBorder
+          ? BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: AppColors.hairline(context),
+                  width: 0.6,
+                ),
+              ),
+            )
+          : null,
       child: Row(
         children: [
           for (var i = 0; i < tabs.length; i++) ...[

@@ -106,6 +106,7 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
             skipLoadingOnReload: true,
             skipLoadingOnRefresh: true,
             loading: () => ShellContentFrame(
+              maxWidth: 1180,
               child: Builder(
                 builder: (bodyContext) => SingleChildScrollView(
                   physics: const NeverScrollableScrollPhysics(),
@@ -118,6 +119,7 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
                 SafeArea(top: false, child: _buildError(context, ref, error)),
             // body 内的 MediaQuery 才包含 Scaffold 实际铺开的完整顶栏高度。
             data: (recommendations) => ShellContentFrame(
+              maxWidth: 1180,
               child: Builder(
                 builder: (bodyContext) => RefreshIndicator(
                   color: kRecommendColor,
@@ -131,43 +133,58 @@ class _RecommendationScreenState extends ConsumerState<RecommendationScreen> {
                       ref.read(recommendationProvider.notifier).retry(),
                   child: recommendations.isEmpty
                       ? _buildEmptyScrollable(bodyContext)
-                      : AdaptiveSongList.builder(
-                          padding: _listPadding(bodyContext),
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          landscapeItemExtent: AppSong.rowExtent + 2,
-                          itemCount: recommendations.length,
-                          itemBuilder: (context, index) {
-                            final rec = recommendations[index];
-                            final rankColor = AppColors.isDark(context)
-                                ? kRecommendColor
-                                : _kRecommendColorLight;
-                            final subtitle = rec.reasons.isEmpty
-                                ? rec.song.singer
-                                : '${rec.song.singer} · ${rec.reasons.join('、')}';
-                            return KoyzeSongTile(
-                              song: rec.song,
-                              index: index,
-                              highlightTopThree: true,
-                              rankAccentColor: rankColor,
-                              subtitle: subtitle,
-                              margin: EdgeInsets.only(
-                                bottom: index == recommendations.length - 1
-                                    ? 0
-                                    : 8,
-                              ),
-                              trailing: FavoriteButton(
-                                song: rec.song,
-                                isFavorite: isFavoriteMusic(
-                                  rec.song,
-                                  favoriteSongs,
-                                ),
-                              ),
-                              onTap: () => playProvider.playPlaylist(
-                                recommendations.map((r) => r.song).toList(),
-                                index: index,
-                                manualPlayName:
-                                    recommendations[index].song.name,
-                              ),
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            final multiCol =
+                                AdaptiveSongList.columnCountFor(
+                                  constraints.maxWidth,
+                                ) >
+                                1;
+                            return AdaptiveSongList.builder(
+                              padding: _listPadding(bodyContext),
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              landscapeItemExtent: AppSong.rowExtent,
+                              crossAxisSpacing: 12,
+                              mainAxisSpacing: 8,
+                              itemCount: recommendations.length,
+                              itemBuilder: (context, index) {
+                                final rec = recommendations[index];
+                                final rankColor = AppColors.isDark(context)
+                                    ? kRecommendColor
+                                    : _kRecommendColorLight;
+                                final subtitle = rec.reasons.isEmpty
+                                    ? rec.song.singer
+                                    : '${rec.song.singer} · ${rec.reasons.join('、')}';
+                                return KoyzeSongTile(
+                                  song: rec.song,
+                                  index: index,
+                                  highlightTopThree: true,
+                                  rankAccentColor: rankColor,
+                                  subtitle: subtitle,
+                                  margin: multiCol
+                                      ? EdgeInsets.zero
+                                      : EdgeInsets.only(
+                                          bottom:
+                                              index ==
+                                                  recommendations.length - 1
+                                              ? 0
+                                              : 8,
+                                        ),
+                                  trailing: FavoriteButton(
+                                    song: rec.song,
+                                    isFavorite: isFavoriteMusic(
+                                      rec.song,
+                                      favoriteSongs,
+                                    ),
+                                  ),
+                                  onTap: () => playProvider.playPlaylist(
+                                    recommendations.map((r) => r.song).toList(),
+                                    index: index,
+                                    manualPlayName:
+                                        recommendations[index].song.name,
+                                  ),
+                                );
+                              },
                             );
                           },
                         ),

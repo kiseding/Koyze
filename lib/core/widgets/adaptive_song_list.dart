@@ -25,6 +25,9 @@ class AdaptiveSongList extends StatelessWidget {
     this.trimCacheWhileEntering = true,
     this.physics,
     this.keyboardDismissBehavior = ScrollViewKeyboardDismissBehavior.manual,
+    this.crossAxisSpacing = 8,
+    this.mainAxisSpacing = 4,
+    this.maxColumns,
   });
 
   final int itemCount;
@@ -40,6 +43,17 @@ class AdaptiveSongList extends StatelessWidget {
 
   final ScrollPhysics? physics;
   final ScrollViewKeyboardDismissBehavior keyboardDismissBehavior;
+  final double crossAxisSpacing;
+  final double mainAxisSpacing;
+  final int? maxColumns;
+
+  /// 根据可用宽度计算列数：560pt 起双列（兼容刘海横屏手机），960pt 起三列
+  /// （保留 900pt 宽为双列以兼容测试与舒适行宽）。
+  static int columnCountFor(double width, {int? maxColumns}) {
+    final raw = width >= 960 ? 3 : (width >= 560 ? 2 : 1);
+    if (maxColumns == null || maxColumns < 1) return raw;
+    return raw > maxColumns ? maxColumns : raw;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -59,9 +73,7 @@ class AdaptiveSongList extends StatelessWidget {
         final width = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
-        final columns = width >= 1080
-            ? 3
-            : (width >= 600 ? 2 : 1);
+        final columns = columnCountFor(width, maxColumns: maxColumns);
         if (columns == 1) {
           return ListView.builder(
             controller: controller,
@@ -88,8 +100,8 @@ class AdaptiveSongList extends StatelessWidget {
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             mainAxisExtent: landscapeItemExtent,
-            crossAxisSpacing: 8,
-            mainAxisSpacing: 4,
+            crossAxisSpacing: crossAxisSpacing,
+            mainAxisSpacing: mainAxisSpacing,
           ),
           itemCount: itemCount,
           itemBuilder: itemBuilder,

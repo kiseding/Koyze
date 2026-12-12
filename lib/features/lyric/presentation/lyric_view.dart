@@ -46,8 +46,15 @@ class _LyricViewState extends ConsumerState<LyricView> {
 
   Timer? _resumeFollowTimer;
 
-  double get _baseItemExtent => widget.isFullScreen ? 64.0 : 44.0;
-  double get _verticalPadding => widget.isFullScreen ? 150.0 : 80.0;
+  bool get _shortFullScreen {
+    if (!widget.isFullScreen || !mounted) return false;
+    return MediaQuery.sizeOf(context).height < 460;
+  }
+
+  double get _baseItemExtent =>
+      widget.isFullScreen ? (_shortFullScreen ? 48.0 : 64.0) : 44.0;
+  double get _verticalPadding =>
+      widget.isFullScreen ? (_shortFullScreen ? 68.0 : 150.0) : 80.0;
 
   /// 行高随内容与字号变化。
   ///

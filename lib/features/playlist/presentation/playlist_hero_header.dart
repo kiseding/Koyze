@@ -143,7 +143,12 @@ class _PlaylistHeroHeaderState extends State<PlaylistHeroHeader> {
                 height: size,
                 fit: BoxFit.cover,
               ),
-              fallback: _fallbackCover(context, playlist.id, name, accent),
+              fallback: _playlistFallbackCover(
+                context,
+                playlist.id,
+                name,
+                accent,
+              ),
             ),
           ),
           const SizedBox(width: 14),
@@ -196,40 +201,173 @@ class _PlaylistHeroHeaderState extends State<PlaylistHeroHeader> {
       ),
     );
   }
+}
 
-  Widget _fallbackCover(
-    BuildContext context,
-    String playlistId,
-    String name,
-    Color accent,
-  ) {
-    final isDark = AppColors.isDark(context);
-    final (Color tone, IconData? icon) = switch (playlistId) {
-      'local' => (const Color(0xFFAF6BFF), Icons.folder_rounded),
-      'recent' => (const Color(0xFF3E8BFF), Icons.history_rounded),
-      'favorites' => (const Color(0xFFFF453A), Icons.favorite_rounded),
-      _ => (accent, null),
-    };
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tone.withValues(alpha: isDark ? 0.22 : 0.14),
-        border: Border.all(
-          color: tone.withValues(alpha: isDark ? 0.34 : 0.22),
-          width: 0.8,
-        ),
+Widget _playlistFallbackCover(
+  BuildContext context,
+  String playlistId,
+  String name,
+  Color accent, {
+  double iconSize = 34,
+  double fontSize = 30,
+}) {
+  final isDark = AppColors.isDark(context);
+  final (Color tone, IconData? icon) = switch (playlistId) {
+    'local' => (const Color(0xFFAF6BFF), Icons.folder_rounded),
+    'recent' => (const Color(0xFF3E8BFF), Icons.history_rounded),
+    'favorites' => (const Color(0xFFFF453A), Icons.favorite_rounded),
+    _ => (accent, null),
+  };
+  return DecoratedBox(
+    decoration: BoxDecoration(
+      color: tone.withValues(alpha: isDark ? 0.22 : 0.14),
+      border: Border.all(
+        color: tone.withValues(alpha: isDark ? 0.34 : 0.22),
+        width: 0.8,
       ),
-      child: Center(
-        child: icon != null
-            ? Icon(icon, size: 34, color: tone)
-            : Text(
-                name.isEmpty ? '♪' : name.substring(0, 1),
-                style: TextStyle(
-                  color: AppColors.onScaffold(context),
-                  fontSize: 30,
-                  fontWeight: FontWeight.w700,
+    ),
+    child: Center(
+      child: icon != null
+          ? Icon(icon, size: iconSize, color: tone)
+          : Text(
+              name.isEmpty ? '♪' : name.substring(0, 1),
+              style: TextStyle(
+                color: AppColors.onScaffold(context),
+                fontSize: fontSize,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+    ),
+  );
+}
+
+/// 歌单详情页在横屏/宽屏下的左侧粘性视觉摘要栏。
+///
+/// 放大展示歌单封面拼贴、标题、元信息与「播放全部 / 随机」双操作胶囊，
+/// 让右侧整栏专注歌曲列表；封面通过 [ArtworkImage] 自动遵守入场动效延迟加载。
+class PlaylistHeroSidebar extends StatelessWidget {
+  const PlaylistHeroSidebar({
+    super.key,
+    required this.playlist,
+    required this.songs,
+    required this.onPlayAll,
+    required this.onShuffle,
+  });
+
+  final Playlist playlist;
+  final List<MusicItem> songs;
+  final VoidCallback onPlayAll;
+  final VoidCallback onShuffle;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = S
+        .of(context)
+        .builtinPlaylistName(playlist.id, playlist.name);
+    final accent = AppColors.accentOf(context);
+    final isDark = AppColors.isDark(context);
+    final artworks = <String?>[
+      if (playlist.coverUrl != null) playlist.coverUrl,
+      for (final song in songs) song.artwork,
+    ];
+    final playable = playlist.songCount > 0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final available = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 260.0;
+        final coverSize = (available - 32).clamp(108.0, 196.0).toDouble();
+        return GlassSurface(
+          style: AppGlassStyle.regular,
+          backdrop: false,
+          solidBehind: true,
+          borderRadius: BorderRadius.circular(20),
+          padding: const EdgeInsets.all(16),
+          border: Border.fromBorderSide(
+            AppGlass.hairline(context, emphasized: false),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.30 : 0.11,
+                        ),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: ArtworkCollage(
+                    artworks: artworks,
+                    size: coverSize,
+                    radius: 18,
+                    artworkBuilder: (url, size) => ArtworkImage(
+                      url,
+                      width: size,
+                      height: size,
+                      fit: BoxFit.cover,
+                    ),
+                    fallback: _playlistFallbackCover(
+                      context,
+                      playlist.id,
+                      name,
+                      accent,
+                      iconSize: 44,
+                      fontSize: 40,
+                    ),
+                  ),
                 ),
               ),
-      ),
+              const SizedBox(height: 14),
+              Text(
+                name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.pageTitle(
+                  AppColors.onScaffold(context),
+                ).copyWith(fontSize: 19, height: 1.22),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                S
+                    .of(context)
+                    .playlistMeta(playlist.songCount, playlist.description),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.caption(
+                  AppColors.secondaryText(context),
+                ).copyWith(fontFeatures: AppText.tabular),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _CapsuleButton(
+                    label: S.of(context).playAll,
+                    icon: Icons.play_arrow_rounded,
+                    filled: true,
+                    onTap: playable ? onPlayAll : null,
+                  ),
+                  _CapsuleButton(
+                    label: S.of(context).shufflePlay,
+                    icon: Icons.shuffle_rounded,
+                    filled: false,
+                    onTap: playable ? onShuffle : null,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -167,6 +167,81 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
             final bottomInset = widget.standalone
                 ? MediaQuery.paddingOf(bodyContext).bottom + 16
                 : RootShellLayout.obscuredBottomOf(context);
+            final searchBar = SizedBox(
+              height: 46,
+              // 玻璃条保持独立采样：仓库的回归测试把「列表滚到搜索框
+              // 背后时，框内像素要跟着虚化档变化」写成了硬要求，改成
+              // 不采样的凹槽会让这条要求失效，所以这里不跟风改材质。
+              child: OrigoChromeSurface(
+                borderRadius: BorderRadius.circular(16),
+                style: AppGlassStyle.bar,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                // 与首页搜索入口保持同一条玻璃材质；这里背后会有列表滚过，
+                // 所以单独采样，避免和列表/顶栏共用采样键。
+                shareBackdrop: false,
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.search_rounded,
+                      size: 19,
+                      color: AppColors.secondaryText(context),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        focusNode: _searchFocus,
+                        style: TextStyle(
+                          color: AppColors.onScaffold(context),
+                          fontSize: 14,
+                        ),
+                        // 延迟过滤，避免每个字符整页 rebuild 抢焦点
+                        onChanged: (_) {
+                          Future.microtask(() {
+                            if (mounted) setState(() {});
+                          });
+                        },
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          filled: false,
+                          isCollapsed: true,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
+                          hintText: S.of(context).searchLibraryHint,
+                          hintStyle: TextStyle(
+                            color: AppColors.secondaryText(context),
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_searchQuery.isNotEmpty)
+                      FxIconButton(
+                        tooltip: S.of(context).clearSearch,
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 17,
+                          color: AppColors.secondaryText(context),
+                        ),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {});
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            );
+
+            // 横屏侧栏且无搜索词时：采用左「5 大内置歌单」+ 右「自定义歌单」双区同屏，
+            // 顶部单行融合搜索框与「导入」胶囊按钮，既消除上方 10pt 透出漏光，
+            // 也让自定义歌单首屏即见，不再被 5 张预设卡顶到屏外。
+            final showLandscapeSplit =
+                isLandscapeShell && !widget.standalone && _searchQuery.isEmpty;
+
             return Stack(
               children: [
                 if (!widget.standalone)
@@ -182,113 +257,196 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                       ),
                     ],
                   ),
-                ShellContentFrame(
-                  child: ListView.builder(
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      headerInset + searchBlockHeight,
-                      16,
-                      bottomInset,
+                if (showLandscapeSplit)
+                  ShellContentFrame(
+                    maxWidth: 1180,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        if (constraints.maxWidth < 540) {
+                          return ListView.builder(
+                            padding: EdgeInsets.fromLTRB(
+                              16,
+                              searchBlockHeight,
+                              16,
+                              bottomInset,
+                            ),
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            itemCount: bodyItems.length,
+                            itemBuilder: (context, index) => _buildBodyItem(
+                              context,
+                              ref,
+                              playerService,
+                              bodyItems[index],
+                              favorites: favorites,
+                              local: local,
+                              recent: recent,
+                            ),
+                          );
+                        }
+                        final leftW = (constraints.maxWidth * 0.42)
+                            .clamp(248.0, 356.0)
+                            .toDouble();
+                        final rightItems = <_PlaylistBodyItem>[
+                          _BodyHeader(
+                            title: S.of(context).customPlaylists,
+                            trailing: true,
+                          ),
+                          if (filteredPlaylists.isNotEmpty) ...[
+                            const _BodyGap(10),
+                            if (constraints.maxWidth - leftW - 48 >= 460)
+                              for (
+                                var i = 0;
+                                i < filteredPlaylists.length;
+                                i += 2
+                              )
+                                _BodyPlaylistPair(
+                                  filteredPlaylists[i],
+                                  i + 1 < filteredPlaylists.length
+                                      ? filteredPlaylists[i + 1]
+                                      : null,
+                                )
+                            else
+                              for (final p in filteredPlaylists)
+                                _BodyPlaylistItem(p),
+                          ],
+                        ];
+                        return Padding(
+                          padding: EdgeInsets.only(top: searchBlockHeight),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(
+                                width: leftW,
+                                child: ListView(
+                                  padding: EdgeInsets.fromLTRB(
+                                    16,
+                                    4,
+                                    0,
+                                    bottomInset,
+                                  ),
+                                  keyboardDismissBehavior:
+                                      ScrollViewKeyboardDismissBehavior.onDrag,
+                                  children: [
+                                    _buildFavoritesCard(
+                                      context,
+                                      ref,
+                                      favorites,
+                                      playerService,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    _buildRecommendCard(
+                                      context,
+                                      ref,
+                                      playerService,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    _buildLocalCard(
+                                      context,
+                                      ref,
+                                      local,
+                                      playerService,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    _buildSubsonicCard(
+                                      context,
+                                      ref,
+                                      playerService,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    _buildRecentCard(
+                                      context,
+                                      ref,
+                                      recent,
+                                      playerService,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: ListView.builder(
+                                  padding: EdgeInsets.fromLTRB(
+                                    0,
+                                    2,
+                                    16,
+                                    bottomInset,
+                                  ),
+                                  keyboardDismissBehavior:
+                                      ScrollViewKeyboardDismissBehavior.onDrag,
+                                  itemCount: rightItems.length,
+                                  itemBuilder: (context, index) =>
+                                      _buildBodyItem(
+                                        context,
+                                        ref,
+                                        playerService,
+                                        rightItems[index],
+                                        favorites: favorites,
+                                        local: local,
+                                        recent: recent,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    itemCount: bodyItems.length,
-                    itemBuilder: (context, index) => _buildBodyItem(
-                      context,
-                      ref,
-                      playerService,
-                      bodyItems[index],
-                      favorites: favorites,
-                      local: local,
-                      recent: recent,
+                  )
+                else
+                  ShellContentFrame(
+                    maxWidth: isLandscapeShell ? 1180 : null,
+                    child: ListView.builder(
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        headerInset + searchBlockHeight,
+                        16,
+                        bottomInset,
+                      ),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      itemCount: bodyItems.length,
+                      itemBuilder: (context, index) => _buildBodyItem(
+                        context,
+                        ref,
+                        playerService,
+                        bodyItems[index],
+                        favorites: favorites,
+                        local: local,
+                        recent: recent,
+                      ),
                     ),
                   ),
-                ),
                 Positioned(
                   top: headerInset,
                   left: 0,
                   right: 0,
-                  child: ShellContentFrame(
-                    child: Padding(
-                      // 与卡片左边缘同一条线（16），上下的呼吸量也收在同一档，
-                      // 搜索条不再像被随手贴在标题下面。
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                      child: SizedBox(
-                        height: 46,
-                        // 玻璃条保持独立采样：仓库的回归测试把「列表滚到搜索框
-                        // 背后时，框内像素要跟着虚化档变化」写成了硬要求，改成
-                        // 不采样的凹槽会让这条要求失效，所以这里不跟风改材质；
-                        // 与顶栏的双层高光边留作后续（需要两块面共享一条底边）。
-                        child: OrigoChromeSurface(
-                          borderRadius: BorderRadius.circular(16),
-                          style: AppGlassStyle.bar,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          // 与首页搜索入口保持同一条玻璃材质；这里背后会有列表滚过，
-                          // 所以单独采样，避免和列表/顶栏共用采样键。
-                          shareBackdrop: false,
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.search_rounded,
-                                size: 19,
-                                color: AppColors.secondaryText(context),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: TextField(
-                                  controller: _searchController,
-                                  focusNode: _searchFocus,
-                                  style: TextStyle(
-                                    color: AppColors.onScaffold(context),
-                                    fontSize: 14,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: isLandscapeShell && !widget.standalone
+                          ? Theme.of(context).scaffoldBackgroundColor
+                          : Colors.transparent,
+                    ),
+                    child: ShellContentFrame(
+                      maxWidth: isLandscapeShell ? 1180 : null,
+                      child: Padding(
+                        // 与卡片左边缘同一条线（16），上下的呼吸量也收在同一档，
+                        // 搜索条不再像被随手贴在标题下面。
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                        child: isLandscapeShell && !widget.standalone
+                            ? Row(
+                                children: [
+                                  Expanded(child: searchBar),
+                                  const SizedBox(width: 10),
+                                  FrostedHeaderButton(
+                                    icon: Icons.playlist_add_rounded,
+                                    label: s.importAction,
+                                    semanticLabel: s.importPlaylist,
+                                    onTap: openImport,
                                   ),
-                                  // 延迟过滤，避免每个字符整页 rebuild 抢焦点
-                                  onChanged: (_) {
-                                    Future.microtask(() {
-                                      if (mounted) setState(() {});
-                                    });
-                                  },
-                                  textInputAction: TextInputAction.search,
-                                  decoration: InputDecoration(
-                                    // 必须是显式 false：InputDecoration 的
-                                    // filled 为 null 时会回填主题里的
-                                    // filled:true，于是在玻璃条中间又糊出一块
-                                    // 实心 surface（浅色主题下是白色）。
-                                    filled: false,
-                                    isCollapsed: true,
-                                    // 光改 border 不够：主题给 enabledBorder 描了
-                                    // 一圈 outlineVariant，TextField 会用它。
-                                    // 外层玻璃条已经是这条搜索框的边界，里面再
-                                    // 描一圈就是「框里套框」。
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    disabledBorder: InputBorder.none,
-                                    contentPadding: EdgeInsets.zero,
-                                    hintText: S.of(context).searchLibraryHint,
-                                    hintStyle: TextStyle(
-                                      color: AppColors.secondaryText(context),
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (_searchQuery.isNotEmpty)
-                                FxIconButton(
-                                  tooltip: S.of(context).clearSearch,
-                                  icon: Icon(
-                                    Icons.close_rounded,
-                                    size: 17,
-                                    color: AppColors.secondaryText(context),
-                                  ),
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    setState(() {});
-                                  },
-                                ),
-                            ],
-                          ),
-                        ),
+                                ],
+                              )
+                            : searchBar,
                       ),
                     ),
                   ),
@@ -1365,11 +1523,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 20),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: MediaQuery.sizeOf(ctx).height * .48,
-                      ),
+                    const SizedBox(height: 10),
+                    Flexible(
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                         child: Column(

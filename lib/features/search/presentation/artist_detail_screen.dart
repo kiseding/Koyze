@@ -10,7 +10,9 @@ import '../../../core/widgets/fx_icon_button.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
 import '../../../core/widgets/koyze_song_tile.dart';
+import '../../../core/widgets/landscape_split_pane.dart';
 import '../../../core/widgets/loading_widget.dart';
+import '../../../core/widgets/pressable.dart';
 import '../../../core/widgets/root_shell_layout.dart';
 import '../../../l10n/app_strings.dart';
 import '../../player/domain/music_item.dart';
@@ -43,6 +45,7 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
   List<MusicItem>? _groupSource;
   List<ArtistAlbumGroup> _albumGroups = const [];
   final Map<String, bool> _expandedAlbums = <String, bool>{};
+  int _selectedAlbumIndex = 0;
 
   List<ArtistAlbumGroup> _groupsFor(List<MusicItem> songs) {
     if (!identical(_groupSource, songs)) {
@@ -119,29 +122,79 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
             );
           }
           final groups = _groupsFor(items);
+          final selectedIndex = _selectedAlbumIndex.clamp(0, groups.length - 1);
+          final topInset = koyzeAppBarExtent(context);
+          final compactList = ListView.builder(
+            padding: koyzeAppBarContentPadding(
+              context,
+              extra: 8,
+              bottom: 16 + bottomInset,
+            ),
+            itemCount: groups.length,
+            itemBuilder: (context, index) {
+              final group = groups[index];
+              final key = _albumSectionKey(group);
+              return _ArtistAlbumSection(
+                key: ValueKey<String>(key),
+                group: group,
+                artistName: widget.artistName,
+                platformId: _platformId,
+                expanded: _expandedAlbums.putIfAbsent(key, () => true),
+                onExpandedChanged: (value) {
+                  _expandedAlbums[key] = value;
+                },
+                onPlay: (songs, songIndex) => _play(ref, songs, songIndex),
+              );
+            },
+          );
           return ShellContentFrame(
-            child: ListView.builder(
-              padding: koyzeAppBarContentPadding(
-                context,
-                extra: 8,
-                bottom: 16 + bottomInset,
+            maxWidth: 1180,
+            child: LandscapeSplitPane(
+              breakpoint: 640,
+              leadingFraction: 0.36,
+              minLeadingWidth: 236,
+              maxLeadingWidth: 336,
+              gap: 18,
+              scrollableLeading: false,
+              leading: ListView.separated(
+                padding: EdgeInsets.fromLTRB(
+                  AppSpace.pageHorizontal,
+                  topInset + 8,
+                  0,
+                  20 + bottomInset,
+                ),
+                itemCount: groups.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final group = groups[index];
+                  return _ArtistMasterAlbumTile(
+                    group: group,
+                    selected: index == selectedIndex,
+                    onTap: () => setState(() => _selectedAlbumIndex = index),
+                  );
+                },
               ),
-              itemCount: groups.length,
-              itemBuilder: (context, index) {
-                final group = groups[index];
-                final key = _albumSectionKey(group);
-                return _ArtistAlbumSection(
-                  key: ValueKey<String>(key),
-                  group: group,
+              trailing: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  0,
+                  topInset + 8,
+                  AppSpace.pageHorizontal,
+                  20 + bottomInset,
+                ),
+                child: _ArtistAlbumSection(
+                  key: ValueKey<String>(
+                    'master-detail-${_albumSectionKey(groups[selectedIndex])}',
+                  ),
+                  group: groups[selectedIndex],
                   artistName: widget.artistName,
                   platformId: _platformId,
-                  expanded: _expandedAlbums.putIfAbsent(key, () => true),
-                  onExpandedChanged: (value) {
-                    _expandedAlbums[key] = value;
-                  },
+                  expanded: true,
+                  collapsible: false,
+                  onExpandedChanged: (_) {},
                   onPlay: (songs, songIndex) => _play(ref, songs, songIndex),
-                );
-              },
+                ),
+              ),
+              compact: compactList,
             ),
           );
         },
@@ -181,6 +234,7 @@ class _ArtistAlbumSection extends ConsumerStatefulWidget {
     required this.artistName,
     required this.platformId,
     required this.expanded,
+    this.collapsible = true,
     required this.onExpandedChanged,
     required this.onPlay,
   });
@@ -189,6 +243,7 @@ class _ArtistAlbumSection extends ConsumerStatefulWidget {
   final String artistName;
   final String platformId;
   final bool expanded;
+  final bool collapsible;
   final ValueChanged<bool> onExpandedChanged;
   final void Function(List<MusicItem> songs, int index) onPlay;
 
@@ -289,20 +344,23 @@ class _ArtistAlbumSectionState extends ConsumerState<_ArtistAlbumSection> {
                   _firstArtwork(songs) ?? _firstArtwork(widget.group.songs),
               songCount: songs.length,
               loading: async.isLoading,
-              expanded: _expanded,
+              expanded: widget.collapsible ? _expanded : true,
+              collapsible: widget.collapsible,
               favorites: favoriteSongs,
-              onTap: () {
-                final next = !_expanded;
-                setState(() => _expanded = next);
-                widget.onExpandedChanged(next);
-              },
+              onTap: widget.collapsible
+                  ? () {
+                      final next = !_expanded;
+                      setState(() => _expanded = next);
+                      widget.onExpandedChanged(next);
+                    }
+                  : null,
               onFavorite: () => _toggleAlbumFavorite(songs),
             ),
             AnimatedSize(
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
               alignment: Alignment.topCenter,
-              child: _expanded
+              child: (!widget.collapsible || _expanded)
                   ? Column(
                       children: [
                         Divider(
@@ -365,6 +423,7 @@ class _AlbumHeader extends StatelessWidget {
     required this.songCount,
     required this.loading,
     required this.expanded,
+    this.collapsible = true,
     required this.favorites,
     required this.onTap,
     required this.onFavorite,
@@ -375,8 +434,9 @@ class _AlbumHeader extends StatelessWidget {
   final int songCount;
   final bool loading;
   final bool expanded;
+  final bool collapsible;
   final List<MusicItem> favorites;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final VoidCallback onFavorite;
 
   @override
@@ -476,14 +536,125 @@ class _AlbumHeader extends StatelessWidget {
                     : AppColors.secondaryText(context),
               ),
             ),
-            AnimatedRotation(
-              turns: expanded ? 0.5 : 0,
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-              child: Icon(
-                Icons.expand_more_rounded,
-                size: 20,
-                color: AppColors.secondaryText(context),
+            if (collapsible)
+              AnimatedRotation(
+                turns: expanded ? 0.5 : 0,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                child: Icon(
+                  Icons.expand_more_rounded,
+                  size: 20,
+                  color: AppColors.secondaryText(context),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ArtistMasterAlbumTile extends StatelessWidget {
+  const _ArtistMasterAlbumTile({
+    required this.group,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ArtistAlbumGroup group;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    final isDark = AppColors.isDark(context);
+    final time = group.time;
+    final releaseDate = time == null
+        ? null
+        : '${time.year}-${time.month.toString().padLeft(2, '0')}';
+    final name = group.name.trim().isEmpty
+        ? S.of(context).unknownAlbum
+        : group.name;
+    final cover = _firstArtwork(group.songs);
+    final subtitle = [
+      if (releaseDate != null) releaseDate,
+      S.of(context).songCount(group.songs.length),
+    ].join(' · ');
+    return Pressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
+        decoration: BoxDecoration(
+          color: selected
+              ? accent.withValues(alpha: isDark ? 0.16 : 0.10)
+              : AppColors.card(context).withValues(alpha: isDark ? 0.72 : 0.88),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected
+                ? accent.withValues(alpha: isDark ? 0.50 : 0.42)
+                : AppColors.hairline(context),
+            width: selected ? 1.1 : 0.6,
+          ),
+        ),
+        child: Row(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: 3,
+              height: selected ? 26 : 0,
+              margin: EdgeInsets.only(right: selected ? 8 : 0),
+              decoration: BoxDecoration(
+                color: accent,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: cover == null || cover.isEmpty
+                  ? const ArtworkPlaceholder(extent: 46)
+                  : ArtworkImage(
+                      cover,
+                      width: 46,
+                      height: 46,
+                      cacheWidth: 138,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) =>
+                          const ArtworkPlaceholder(extent: 46),
+                    ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.onScaffold(context),
+                      fontSize: 14,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                      height: 1.25,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.caption(
+                      selected
+                          ? AppColors.accentTextOf(context)
+                          : AppColors.mutedText(context),
+                    ).copyWith(fontFeatures: AppText.tabular),
+                  ),
+                ],
               ),
             ),
           ],

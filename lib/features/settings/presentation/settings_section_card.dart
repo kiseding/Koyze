@@ -101,19 +101,21 @@ class SettingsSectionCard extends StatelessWidget {
     super.key,
     required this.title,
     required this.children,
+    this.horizontalMargin = 16,
   });
 
   final String title;
   final List<Widget> children;
+  final double horizontalMargin;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionHeader(title: title),
+        _SectionHeader(title: title, horizontalPadding: horizontalMargin + 4),
         Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16),
+          margin: EdgeInsets.symmetric(horizontal: horizontalMargin),
           // 设置页一屏能同时出现四五张这种整宽卡片，背后又是纯色页面底。
           // 每张都挂一层 BackdropFilter 等于每次滚动都重算四五次全宽模糊，
           // 中端机上就是偶尔掉帧；关掉采样、直接混出实色，画面一模一样。
@@ -186,9 +188,10 @@ class SettingsSectionCard extends StatelessWidget {
 /// * 前面一根 3pt 的强调色竖条当「书签」，后面一条渐渐消失的细线把标题
 ///   和留白连起来，让标题成为一段的起点而不是一行注脚。
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title});
+  const _SectionHeader({required this.title, this.horizontalPadding = 20});
 
   final String title;
+  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +201,12 @@ class _SectionHeader extends StatelessWidget {
     // 和标题的行高对不上。
     final barHeight = MediaQuery.textScalerOf(context).scale(15);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 26, 16, 10),
+      padding: EdgeInsets.fromLTRB(
+        horizontalPadding,
+        26,
+        (horizontalPadding - 4).clamp(0.0, 20.0),
+        10,
+      ),
       child: Row(
         children: [
           Container(

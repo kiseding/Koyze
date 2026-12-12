@@ -51,6 +51,41 @@ class _MiniLyricText extends ConsumerWidget {
   }
 }
 
+class _MiniTimeBadge extends ConsumerWidget {
+  const _MiniTimeBadge({required this.hasSong, required this.fallback});
+
+  final bool hasSong;
+  final Duration fallback;
+
+  String _fmt(Duration d) {
+    final secs = d.inSeconds < 0 ? 0 : d.inSeconds;
+    final m = secs ~/ 60;
+    final s = secs % 60;
+    return '$m:${s.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!hasSong) return const SizedBox.shrink();
+    final position = ref.watch(playerPositionProvider);
+    final total = ref.watch(durationProvider).value ?? fallback;
+    if (total <= Duration.zero) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Text(
+        '${_fmt(position)} / ${_fmt(total)}',
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: AppColors.mutedText(context),
+          fontFeatures: AppText.tabular,
+        ),
+      ),
+    );
+  }
+}
+
 class _MiniProgressHairline extends ConsumerWidget {
   const _MiniProgressHairline({required this.hasSong, required this.fallback});
 
@@ -193,190 +228,232 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                   kMiniBarPaddingRight,
                   7,
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        label: S.of(context).openNowPlaying,
-                        button: true,
-                        enabled: currentMusic != null,
-                        child: InkWell(
-                          onTap: currentMusic != null
-                              ? () => pushPlayerRoute(context, hasSong: true)
-                              : null,
-                          borderRadius: BorderRadius.circular(16),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: widget.floating
-                                    ? kMiniBarFloatingArtworkSize
-                                    : kMiniBarArtworkSize,
-                                height: widget.floating
-                                    ? kMiniBarFloatingArtworkSize
-                                    : kMiniBarArtworkSize,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(
-                                    widget.floating ? 17 : 13,
-                                  ),
-                                  color: surface,
-                                  border: Border.all(
-                                    color: AppColors.hairline(context),
-                                    width: 0.6,
-                                  ),
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: ValueListenableBuilder<double>(
-                                  valueListenable: playerRouteProgress,
-                                  builder: (context, progress, child) {
-                                    final hideCover =
-                                        progress > 0 && progress < 1;
-                                    return Opacity(
-                                      opacity: hideCover ? 0 : 1,
-                                      child: child,
-                                    );
-                                  },
-                                  child: AnimatedSwitcher(
-                                    duration: motionDuration(
-                                      context,
-                                      MotionDuration.normal,
-                                    ),
-                                    switchInCurve: MotionCurve.easeOut,
-                                    switchOutCurve: MotionCurve.easeIn,
-                                    transitionBuilder: (child, animation) {
-                                      return FadeTransition(
-                                        opacity: animation,
-                                        child: ScaleTransition(
-                                          scale: Tween<double>(
-                                            begin: 0.90,
-                                            end: 1,
-                                          ).animate(animation),
-                                          child: child,
-                                        ),
-                                      );
-                                    },
-                                    child: KeyedSubtree(
-                                      key: ValueKey(currentMusic?.id),
-                                      child: currentMusic == null
-                                          ? Icon(
-                                              Icons.music_note_rounded,
-                                              color: subColor,
-                                              size: 25,
-                                            )
-                                          : SongArtwork(
-                                              currentMusic,
-                                              fit: BoxFit.cover,
-                                              placeholder: Icon(
-                                                Icons.music_note_rounded,
-                                                color: subColor,
-                                                size: 25,
-                                              ),
-                                            ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 11),
-                              Expanded(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      title,
-                                      style: AppText.cardTitle(titleColor)
-                                          .copyWith(height: 1.2),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 2.5),
-                                    RepaintBoundary(
-                                      child: _MiniLyricText(
-                                        hasSong: currentMusic != null,
-                                        fallback: fallbackSubtitle,
-                                        color: subColor,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final showExtraTransport =
+                        widget.floating && constraints.maxWidth >= 500;
+                    final showTimeBadge =
+                        widget.floating && constraints.maxWidth >= 620;
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: Semantics(
+                            label: S.of(context).openNowPlaying,
+                            button: true,
+                            enabled: currentMusic != null,
+                            child: InkWell(
+                              onTap: currentMusic != null
+                                  ? () =>
+                                        pushPlayerRoute(context, hasSong: true)
+                                  : null,
+                              borderRadius: BorderRadius.circular(16),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: widget.floating
+                                        ? kMiniBarFloatingArtworkSize
+                                        : kMiniBarArtworkSize,
+                                    height: widget.floating
+                                        ? kMiniBarFloatingArtworkSize
+                                        : kMiniBarArtworkSize,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(
+                                        widget.floating ? 17 : 13,
+                                      ),
+                                      color: surface,
+                                      border: Border.all(
+                                        color: AppColors.hairline(context),
+                                        width: 0.6,
                                       ),
                                     ),
-                                  ],
-                                ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: ValueListenableBuilder<double>(
+                                      valueListenable: playerRouteProgress,
+                                      builder: (context, progress, child) {
+                                        final hideCover =
+                                            progress > 0 && progress < 1;
+                                        return Opacity(
+                                          opacity: hideCover ? 0 : 1,
+                                          child: child,
+                                        );
+                                      },
+                                      child: AnimatedSwitcher(
+                                        duration: motionDuration(
+                                          context,
+                                          MotionDuration.normal,
+                                        ),
+                                        switchInCurve: MotionCurve.easeOut,
+                                        switchOutCurve: MotionCurve.easeIn,
+                                        transitionBuilder: (child, animation) {
+                                          return FadeTransition(
+                                            opacity: animation,
+                                            child: ScaleTransition(
+                                              scale: Tween<double>(
+                                                begin: 0.90,
+                                                end: 1,
+                                              ).animate(animation),
+                                              child: child,
+                                            ),
+                                          );
+                                        },
+                                        child: KeyedSubtree(
+                                          key: ValueKey(currentMusic?.id),
+                                          child: currentMusic == null
+                                              ? Icon(
+                                                  Icons.music_note_rounded,
+                                                  color: subColor,
+                                                  size: 25,
+                                                )
+                                              : SongArtwork(
+                                                  currentMusic,
+                                                  fit: BoxFit.cover,
+                                                  placeholder: Icon(
+                                                    Icons.music_note_rounded,
+                                                    color: subColor,
+                                                    size: 25,
+                                                  ),
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 11),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          title,
+                                          style: AppText.cardTitle(
+                                            titleColor,
+                                          ).copyWith(height: 1.2),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: 2.5),
+                                        RepaintBoundary(
+                                          child: _MiniLyricText(
+                                            hasSong: currentMusic != null,
+                                            fallback: fallbackSubtitle,
+                                            color: subColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    SizedBox(
-                      width: widget.floating
+                        if (showTimeBadge)
+                          RepaintBoundary(
+                            child: _MiniTimeBadge(
+                              hasSong: currentMusic != null,
+                              fallback: currentMusic?.duration ?? Duration.zero,
+                            ),
+                          ),
+                        if (showExtraTransport)
+                          Pressable(
+                            semanticLabel: S.of(context).previous,
+                            onTap: currentMusic == null
+                                ? null
+                                : () {
+                                    HapticFeedback.selectionClick();
+                                    playerService.previous();
+                                  },
+                            child: SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: Center(
+                                child: Icon(
+                                  Icons.skip_previous_rounded,
+                                  size: 24,
+                                  color: currentMusic == null
+                                      ? subColor
+                                      : titleColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                        SizedBox(
+                          width: widget.floating
                       ? kMiniBarFloatingControlsWidth
                       : kMiniBarControlsWidth,
-                      child: RepaintBoundary(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            Pressable(
-                              semanticLabel: S.of(context).openLyrics,
-                              onTap: currentMusic == null
-                                  ? null
-                                  : () {
-                                      HapticFeedback.selectionClick();
-                                      pushPlayerRoute(
-                                        context,
-                                        hasSong: true,
-                                        openLyrics: true,
-                                      );
-                                    },
-                              child: SizedBox(
-                                width: 40,
-                                height: 40,
-                                child: Center(
-                                  child: Icon(
-                                    Icons.subject_rounded,
-                                    size: 22,
-                                    color: currentMusic == null
-                                        ? subColor
-                                        : titleColor,
+                          child: RepaintBoundary(
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                Pressable(
+                                  semanticLabel: S.of(context).openLyrics,
+                                  onTap: currentMusic == null
+                                      ? null
+                                      : () {
+                                          HapticFeedback.selectionClick();
+                                          pushPlayerRoute(
+                                            context,
+                                            hasSong: true,
+                                            openLyrics: true,
+                                          );
+                                        },
+                                  child: SizedBox(
+                                    width: 40,
+                                    height: 40,
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.subject_rounded,
+                                        size: 22,
+                                        color: currentMusic == null
+                                            ? subColor
+                                            : titleColor,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                            PlayPulseButton(
-                              isPlaying: isPlayingValue,
-                              onPressed: currentMusic == null
-                                  ? null
-                                  : () => playerService.togglePlay(),
-                              enabled: currentMusic != null,
-                              size: widget.floating
-                                  ? kMiniBarFloatingPlaySize
-                                  : 38,
-                              iconSize: widget.floating ? 25 : 23,
-                              mini: true,
-                            ),
-                            Pressable(
-                              semanticLabel: S.of(context).next,
-                              onTap: currentMusic == null
-                                  ? null
-                                  : () {
-                                      HapticFeedback.selectionClick();
-                                      playerService.next();
-                                    },
-                              child: SizedBox(
-                                width: 40,
-                                height: 40,
-                                child: Center(
-                                  child: Icon(
-                                    Icons.skip_next_rounded,
-                                    size: 26,
-                                    color: currentMusic == null
-                                        ? subColor
-                                        : titleColor,
+                                PlayPulseButton(
+                                  isPlaying: isPlayingValue,
+                                  onPressed: currentMusic == null
+                                      ? null
+                                      : () => playerService.togglePlay(),
+                                  enabled: currentMusic != null,
+                                  size: widget.floating
+                                      ? kMiniBarFloatingPlaySize
+                                      : 38,
+                                  iconSize: widget.floating ? 25 : 23,
+                                  mini: true,
+                                ),
+                                Pressable(
+                                  semanticLabel: S.of(context).next,
+                                  onTap: currentMusic == null
+                                      ? null
+                                      : () {
+                                          HapticFeedback.selectionClick();
+                                          playerService.next();
+                                        },
+                                  child: SizedBox(
+                                    width: 40,
+                                    height: 40,
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.skip_next_rounded,
+                                        size: 26,
+                                        color: currentMusic == null
+                                            ? subColor
+                                            : titleColor,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
+                      ],
+                    );
+                  },
                 ),
               ),
               Positioned(

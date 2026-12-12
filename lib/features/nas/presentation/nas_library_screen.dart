@@ -334,43 +334,50 @@ class NasSongSliver extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final favoriteSongs =
         ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
-    final size = MediaQuery.sizeOf(context);
-    final physicalSize = View.of(context).physicalSize;
-    final landscape =
-        size.width > size.height || physicalSize.width > physicalSize.height;
-    Widget buildSong(BuildContext context, int index) {
-      final song = songs[index];
-      return KoyzeSongTile(
-        song: song,
-        index: index,
-        showAlbum: true,
-        showDuration: true,
-        margin: const EdgeInsets.only(bottom: 8),
-        onTap: () => onPlay(index),
-        trailing: FavoriteButton(
-          song: song,
-          isFavorite: isFavoriteMusic(song, favoriteSongs),
-        ),
-      );
-    }
-
     return SliverPadding(
       padding: padding,
-      sliver: landscape
-          ? SliverGrid.builder(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisExtent: AppSong.rowExtent + 2,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 4,
+      sliver: SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.crossAxisExtent >= 960
+              ? 3
+              : (constraints.crossAxisExtent >= 560 ? 2 : 1);
+          final multiCol = columns > 1;
+          Widget buildSong(BuildContext context, int index) {
+            final song = songs[index];
+            return KoyzeSongTile(
+              song: song,
+              index: index,
+              showAlbum: true,
+              showDuration: true,
+              margin: multiCol
+                  ? EdgeInsets.zero
+                  : const EdgeInsets.only(bottom: 8),
+              onTap: () => onPlay(index),
+              trailing: FavoriteButton(
+                song: song,
+                isFavorite: isFavoriteMusic(song, favoriteSongs),
               ),
+            );
+          }
+
+          if (!multiCol) {
+            return SliverList.builder(
               itemCount: songs.length,
               itemBuilder: buildSong,
-            )
-          : SliverList.builder(
-              itemCount: songs.length,
-              itemBuilder: buildSong,
+            );
+          }
+          return SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisExtent: AppSong.rowExtent,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 8,
             ),
+            itemCount: songs.length,
+            itemBuilder: buildSong,
+          );
+        },
+      ),
     );
   }
 }

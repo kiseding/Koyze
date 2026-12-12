@@ -108,7 +108,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
             : null,
         body: LayoutBuilder(
           builder: (context, constraints) {
-            final contentWidth = shellContentWidth(constraints.maxWidth);
+            final contentWidth = isLandscapeShell
+                ? min(constraints.maxWidth, 1180.0)
+                : shellContentWidth(constraints.maxWidth);
 
             return Center(
               child: SizedBox(
@@ -119,7 +121,11 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                       child: categoriesAsync.when(
                         loading: () => Padding(
                           padding: EdgeInsets.only(
-                            top: FrostedTabHeader.extent(context) + 12,
+                            top: widget.standalone
+                                ? koyzeAppBarExtent(context) + 12
+                                : (isLandscapeShell
+                                      ? 12
+                                      : FrostedTabHeader.extent(context) + 12),
                           ),
                           child: const SingleChildScrollView(
                             physics: NeverScrollableScrollPhysics(),
@@ -235,11 +241,15 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     final sections = _groupByPlatform(visible, categoryByKey);
     // 侧栏模式（横屏 / 桌面）才用左右分栏，但窗口拉窄时两栏会互相挤，
     // 这时退回单列：左栏最窄也要 240，右栏再留 300 才装得下歌名。
-    final useColumns = isLandscapeShell && contentWidth >= 560;
+    final useColumns = isLandscapeShell && contentWidth >= 480;
     if (useColumns) {
-      // 横屏 / 桌面走左栏，没有顶部标题栏，只需躲开状态栏。
+      // 横屏 / 桌面走左栏：MainScaffold 已在壳层消化顶安全区，这里留紧凑顶间距；
+      // 独立宽屏路由则按 KoyzePageAppBar 高度让位，避免与返回顶栏重叠。
+      final topPad = widget.standalone
+          ? koyzeAppBarExtent(context) + 8
+          : 12.0 + MediaQuery.paddingOf(context).top;
       return Padding(
-        padding: EdgeInsets.only(top: 12 + MediaQuery.paddingOf(context).top),
+        padding: EdgeInsets.only(top: topPad),
         child: _buildBrowseColumns(
           context,
           sections,
@@ -447,35 +457,47 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 数量不再单独占一行：四家各有多少个榜已经写进下面的胶囊里，
-              // 这里再报一遍总数只是把同一件事说两次。
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'CHARTS',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.8,
-                      color: AppColors.accentOf(context),
+              if (!widget.standalone) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'CHARTS',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.8,
+                            color: AppColors.accentOf(context),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          S.of(context).charts,
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.6,
+                            height: 1,
+                            color: AppColors.onScaffold(context),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    S.of(context).charts,
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6,
-                      height: 1,
-                      color: AppColors.onScaffold(context),
+                    const Spacer(),
+                    FrostedHeaderButton(
+                      icon: Icons.dashboard_customize_rounded,
+                      label: S.of(context).chartSettingsShort,
+                      semanticLabel: S.of(context).chartSettings,
+                      onTap: () => showLeaderboardSettingsSheet(context),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
               if (_platformsOf(sections).length >= 2)
                 _platformTabsGrid(
                   context,
@@ -536,7 +558,7 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                 )
               : LayoutBuilder(
                   builder: (context, constraints) {
-                    final columns = constraints.maxWidth >= 720
+                    final columns = constraints.maxWidth >= 780
                         ? 3
                         : (constraints.maxWidth >= 460 ? 2 : 1);
                     final listPadding = EdgeInsets.only(
@@ -565,9 +587,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                       padding: listPadding,
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: columns,
-                        mainAxisExtent: 64,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
+                        mainAxisExtent: 74,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
                       ),
                       itemCount: charts.length,
                       itemBuilder: (context, index) {
@@ -1543,60 +1565,57 @@ class _LeaderboardChartCell extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
         decoration: BoxDecoration(
           color: _leaderboardCardFill(context),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           border: Border.fromBorderSide(AppGlass.hairline(context)),
         ),
         child: Row(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               child: SizedBox(
-                width: 36,
-                height: 36,
+                width: 44,
+                height: 44,
                 child: _leaderboardCover(
                   context,
                   song: songs == null || songs.isEmpty ? null : songs.first,
                   coverUrl: category.coverUrl,
                   platform: platform,
                   name: category.name,
-                  cacheWidth: 108,
-                  iconSize: 16,
+                  cacheWidth: 132,
+                  iconSize: 18,
                 ),
               ),
             ),
-            const SizedBox(width: 9),
+            const SizedBox(width: 11),
             Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    category.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      height: 1.2,
-                      color: AppColors.onScaffold(context),
-                    ),
+              child: KoyzeCoverAlignedText(
+                coverExtent: 44,
+                gap: 5,
+                title: Text(
+                  category.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textHeightBehavior: koyzeFlushTextHeightBehavior,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    height: 1.18,
+                    color: AppColors.onScaffold(context),
                   ),
-                  if (songLine != null) ...[
-                    // 同竖屏卡：两行之间留一口气，别挤成一块。列内是紧凑
-                    // 档，收到 4。
-                    const SizedBox(height: 4),
-                    Text(
-                      songLine,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.2,
-                        color: AppColors.mutedText(context),
+                ),
+                subtitle: songLine == null
+                    ? null
+                    : Text(
+                        songLine,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textHeightBehavior: koyzeFlushTextHeightBehavior,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          height: 1.2,
+                          color: AppColors.mutedText(context),
+                        ),
                       ),
-                    ),
-                  ],
-                ],
               ),
             ),
             const SizedBox(width: 6),
@@ -2251,10 +2270,13 @@ class LeaderboardDetailScreenById extends ConsumerWidget {
         extendBodyBehindAppBar: true,
         appBar: KoyzePageAppBar(title: name),
         body: songsAsync.when(
-          loading: () => SingleChildScrollView(
-            physics: const NeverScrollableScrollPhysics(),
-            padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 16),
-            child: const KoyzeSongListSkeleton(showIndex: true),
+          loading: () => ShellContentFrame(
+            maxWidth: 1180,
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              padding: koyzeAppBarContentPadding(context, extra: 8, bottom: 16),
+              child: const KoyzeSongListSkeleton(showIndex: true),
+            ),
           ),
           error: (e, _) => EmptyWidget(
             icon: Icons.error_outline_rounded,
@@ -2272,9 +2294,12 @@ class LeaderboardDetailScreenById extends ConsumerWidget {
               );
             }
             return ShellContentFrame(
+              maxWidth: 1180,
               child: AdaptiveSongList.builder(
                 cacheExtent: 420,
                 landscapeItemExtent: AppSong.rowExtent + 2,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 8,
                 padding: koyzeAppBarContentPadding(
                   context,
                   extra: 8,

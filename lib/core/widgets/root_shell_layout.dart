@@ -48,17 +48,33 @@ double miniPlayerSideInset({
   return usesSideNavigation ? 16 : 3;
 }
 
-/// Centers [child] in the shared home-tab content width.
+/// Centers [child] in the shared content width.
+///
+/// 默认沿用 [shellContentWidth]（与悬浮迷你播放条对齐）；双栏分屏详情页、
+/// 搜索页与数据看板可显式传 [maxWidth]（例如 `1200`），充分利用平板与桌面
+/// 横屏宽度而不被收窄到 802–900pt。
 class ShellContentFrame extends StatelessWidget {
-  const ShellContentFrame({super.key, required this.child});
+  const ShellContentFrame({
+    super.key,
+    required this.child,
+    this.maxWidth,
+  });
 
   final Widget child;
+
+  /// 宽屏自定义最大宽度。为 null 时使用默认 [shellContentWidth]。
+  final double? maxWidth;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = shellContentWidth(constraints.maxWidth);
+        final limit = maxWidth;
+        final width = limit == null
+            ? shellContentWidth(constraints.maxWidth)
+            : (constraints.maxWidth >= 960
+                  ? min(constraints.maxWidth * 0.94, limit)
+                  : min(constraints.maxWidth, limit));
         final height = constraints.maxHeight.isFinite
             ? constraints.maxHeight
             : null;

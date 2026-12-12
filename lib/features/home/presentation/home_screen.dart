@@ -44,14 +44,17 @@ class HomeScreen extends ConsumerWidget {
             final width = constraints.maxWidth;
             final height = constraints.maxHeight;
             final isWide = width >= 720;
-            final contentWidth = shellContentWidth(width);
-            // Landscape rows have far less height than width; a stacked
-            // 218-point hero plus a shortcut grid would scroll immediately.
-            final isLandscape =
-                width > height * 1.12 && height < 620 && width >= 560;
             final isLandscapeShell = RootShellLayout.usesSideNavigationOf(
               context,
             );
+            final contentWidth = isLandscapeShell
+                ? min(width, 1140.0)
+                : shellContentWidth(width);
+            // 横屏手机与平板/桌面宽屏统一启用左右双栏看板：左主卡 + 右搜索与快捷方式，
+            // 竖屏窄窗（含 420×3000 内容高度契约测试）保持原有纵向排布。
+            final isLandscape =
+                (isLandscapeShell && width >= 500) ||
+                (width > height * 1.12 && width >= 520);
             final headerExtent = isLandscapeShell
                 ? 0.0
                 : FrostedTabHeader.extent(context);
@@ -165,19 +168,30 @@ class HomeScreen extends ConsumerWidget {
     required double obscuredBottom,
     required List<String> quickIds,
   }) {
-    final top = headerExtent == 0 ? 18.0 : headerExtent + 8;
+    final top = headerExtent == 0 ? 16.0 : headerExtent + 8;
+    final horizontalPad = contentWidth >= 900 ? 24.0 : 16.0;
     return Align(
       alignment: Alignment.topCenter,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(20, top, 20, 20 + obscuredBottom),
+        padding: EdgeInsets.fromLTRB(
+          horizontalPad,
+          top,
+          horizontalPad,
+          16 + obscuredBottom,
+        ),
         child: LayoutBuilder(
           builder: (context, outer) {
-            // 两栏放进同一个高度盒子：整行撑满窗口时 hero 会被拉成一张
-            // 390×475 的巨幅，收在 340 以内再顶对齐，左右两栏的顶边、底边
-            // 才会落在同一条水平线上。
+            final spacious = outer.maxHeight >= 460;
+            // 手机矮横屏紧贴视口高度；平板/桌面高横屏给到 520pt 舒展高度，
+            // 让左侧主卡与右侧快捷看板上下缘对齐且不留大片底部空洞。
             final rowHeight = min(
               outer.maxHeight,
-              (MediaQuery.sizeOf(context).height * 0.72).clamp(240.0, 400.0),
+              spacious
+                  ? 520.0
+                  : (MediaQuery.sizeOf(context).height * 0.80).clamp(
+                      240.0,
+                      420.0,
+                    ),
             );
             return SizedBox(
               width: contentWidth,
@@ -192,14 +206,29 @@ class HomeScreen extends ConsumerWidget {
                       child: HomeHeroCard(height: null),
                     ),
                   ),
-                  const SizedBox(width: 18),
+                  SizedBox(width: spacious ? 22 : 16),
                   Expanded(
                     flex: 6,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        ListEntrance(index: 0, child: _buildSearchBar(context)),
-                        const SizedBox(height: 16),
+                        ListEntrance(
+                          index: 0,
+                          child: Row(
+                            children: [
+                              Expanded(child: _buildSearchBar(context)),
+                              const SizedBox(width: 10),
+                              FrostedHeaderButton(
+                                icon: Icons.tune_rounded,
+                                label: S.of(context).heroCardActionShort,
+                                semanticLabel:
+                                    S.of(context).heroCardSettingsAction,
+                                onTap: () => _showHeroCardSettings(context),
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(height: spacious ? 18 : 12),
                         ListEntrance(
                           index: 1,
                           child: _buildQuickSectionTitle(
@@ -207,22 +236,18 @@ class HomeScreen extends ConsumerWidget {
                             S.of(context).shortcuts,
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        SizedBox(height: spacious ? 10 : 8),
                         Expanded(
                           child: LayoutBuilder(
                             builder: (context, box) {
-                              // Eight entries over two columns is four rows. A
-                              // fixed 52pt tile leaves a ~100pt hole at the
-                              // bottom of a tablet's right column while the hero
-                              // next to it runs the full 340 — the two columns
-                              // stop ending on the same line. Spread the tiles
-                              // over whatever height is actually available.
-                              const spacing = 8.0;
+                              final dense = !spacious;
+                              final spacing = dense ? 10.0 : 12.0;
                               const bottomFade = 14.0;
-                              final columns = box.maxWidth >= 520 ? 3 : 2;
+                              final columns = box.maxWidth >= 500 ? 3 : 2;
                               final rows = (quickIds.length / columns).ceil();
+                              final minTileHeight = dense ? 48.0 : 60.0;
                               final minGridHeight =
-                                  rows * 48.0 + (rows - 1) * spacing;
+                                  rows * minTileHeight + (rows - 1) * spacing;
                               final needsScroll = minGridHeight > box.maxHeight;
                               final fadePad = needsScroll ? bottomFade : 0.0;
                               final tileHeight =
@@ -230,13 +255,13 @@ class HomeScreen extends ConsumerWidget {
                                               fadePad -
                                               (rows - 1) * spacing) /
                                           rows)
-                                      .clamp(48.0, 74.0);
+                                      .clamp(minTileHeight, dense ? 74.0 : 96.0);
                               final grid = _buildQuickGrid(
                                 context,
                                 ref,
                                 columns,
                                 quickIds,
-                                dense: true,
+                                dense: dense,
                                 tileHeight: tileHeight,
                               );
                               if (!needsScroll) {

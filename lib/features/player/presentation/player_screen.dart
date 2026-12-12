@@ -698,19 +698,31 @@ Rect _fullArtworkRect(
   const topGap = 12.0;
   const infoHeight = 128.0;
   const controlsHeight = 170.0;
-  // 横屏是「封面列 6 : 信息列 5」的两栏，封面按左列可用区域铺满。
-  // 竖屏那套「扣掉信息区和控件区」的算法在横屏会扣成负数，
-  // clamp 的下界大于上界会直接抛 Invalid argument(s)。
+  // 横屏：平板/桌面宽屏（>=780×460）走 Studio 左播控+右歌词双栏；
+  // 手机矮横屏走左封面 6 : 右播控 5。
   if (screenW > screenH) {
-    final columnW = screenW * 6 / 11;
-    final columnH = screenH - safeTop - safeBottom - appBarHeight;
+    final safeLeft = media.padding.left;
+    final usableW = (screenW - media.padding.horizontal).clamp(0.0, screenW);
+    final bodyH = (screenH - safeTop - safeBottom - 54.0).clamp(0.0, screenH);
+    if (screenW >= 780 && screenH >= 460) {
+      final innerW = (usableW - 56.0 - 28.0).clamp(0.0, usableW);
+      final leftColW = innerW * 5 / 11;
+      final deckW = leftColW > 450.0 ? 450.0 : leftColW;
+      final side = (deckW * 0.72 < bodyH * 0.44 ? deckW * 0.72 : bodyH * 0.44)
+          .clamp(176.0, 320.0);
+      final colOriginX = safeLeft + 28.0 + (leftColW - side) / 2;
+      final approxDeckH = side + 216.0;
+      final topOffset = ((bodyH - approxDeckH) / 2).clamp(8.0, bodyH);
+      return Rect.fromLTWH(colOriginX, safeTop + 54.0 + topOffset, side, side);
+    }
+    final columnW = usableW * 6 / 11;
     final widthBudget = columnW - 20;
-    final heightBudget = columnH - 20;
+    final heightBudget = bodyH - 20;
     final budget = widthBudget < heightBudget ? widthBudget : heightBudget;
     final box = budget > 0 ? budget * 0.9 : 0.0;
     return Rect.fromLTWH(
-      (columnW - box) / 2,
-      safeTop + appBarHeight + (columnH - box) / 2,
+      safeLeft + (columnW - box) / 2,
+      safeTop + 54.0 + (bodyH - box) / 2,
       box,
       box,
     );
@@ -998,6 +1010,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   VoidCallback? _settleComplete;
 
   double _dragDistance = 0;
+
+  /// 平板/桌面横屏 Studio 双栏的右侧舞台页签：0 = 实时歌词，1 = 待播队列。
+  int _studioRightTab = 0;
 
   @override
   void initState() {
@@ -1408,9 +1423,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           final contentRightInset = usesSideNavigation
               ? (trailingInset > 20 ? trailingInset : 20.0)
               : 0.0;
-          // 横屏迷你栏没有底栏，并且和侧栏让出的内容区对齐。
+          // 横屏迷你栏没有底栏，底部与侧边栏保持相同的安全区留白。
           final miniBottom = usesSideNavigation
-              ? (bottomInset == 0 ? 8.0 : 6.0)
+              ? bottomInset + kMiniBarBottomGap
               : bottomInset == 0
               ? navHeight + 16 + bottomClearance + miniGap
               : navHeight + miniGap;
@@ -1557,6 +1572,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           //
           // 签名不含 progress：进度 tick 不再重建整页，但 provider 变化
           // （频谱开关、音质、切歌…）仍会照常刷新正文。
+          final studioLandscape =
+              landscape && screenW >= 780 && screenH >= 460;
           final bodySignature = (
             currentMusic,
             playerService,
@@ -1566,6 +1583,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             screenH,
             screenW,
             landscape,
+            studioLandscape,
+            _studioRightTab,
             dismissThreshold,
             _snapshotReady,
             _snapshotCaptureFailed,
@@ -1732,7 +1751,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     ),
                   ),
                 ),
-              if (_currentPage == 0 || landscape)
+              if (_currentPage == 0 || studioLandscape)
                 _RouteArtworkMorphOverlay(
                   // 转场里的飞行封面。测试用它量矩形：这个矩形一旦和正文
                   // 封面不一致，打开/关闭就会「闪一下」或飞出屏幕。
@@ -1913,11 +1932,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       child: _StaggeredFade(
                         delay: 0.55,
                         progress: _staggerProgress,
-                        child: _buildAppBar(context, currentMusic),
+                        child: _buildAppBar(
+                          context,
+                          currentMusic,
+                          studioLandscape:
+                              landscape && screenW >= 780 && screenH >= 460,
+                        ),
                       ),
                     ),
                     Expanded(
-                      child: landscape
+                      child: (landscape && screenW >= 780 && screenH >= 460)
+                          ? _buildStudioLandscapeBody(
+                              context,
+                              currentMusic: currentMusic,
+                              playerService: playerService,
+                              isPlaying: isPlaying,
+                              playMode: playMode,
+                              duration: duration,
+                              chromeFade: chromeFade,
+                            )
+                          : landscape
                           ? Row(
                               children: [
                                 Expanded(
@@ -2112,7 +2146,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     return null;
   }
 
-  Widget _buildAppBar(BuildContext context, MusicItem music) {
+  Widget _buildAppBar(
+    BuildContext context,
+    MusicItem music, {
+    bool studioLandscape = false,
+  }) {
     final isDark = AppColors.isDark(context);
     final pillColor = isDark
         ? Colors.white.withValues(alpha: 0.10)
@@ -2121,6 +2159,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         ? Colors.white.withValues(alpha: 0.14)
         : Colors.black.withValues(alpha: 0.08);
     final iconColor = AppColors.onScaffold(context).withValues(alpha: 0.86);
+    final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
 
     Widget circularChromeButton({required Widget child}) => DecoratedBox(
       decoration: BoxDecoration(
@@ -2130,6 +2170,104 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       ),
       child: SizedBox(width: 38, height: 38, child: Center(child: child)),
     );
+
+    if (studioLandscape) {
+      Widget segmentPill(int index, IconData icon, String label) {
+        final active = _studioRightTab == index;
+        return Pressable(
+          semanticLabel: label,
+          selected: active,
+          scale: 0.95,
+          borderRadius: BorderRadius.circular(999),
+          onTap: () {
+            if (_studioRightTab == index) return;
+            HapticFeedback.selectionClick();
+            setState(() => _studioRightTab = index);
+          },
+          child: AnimatedContainer(
+            duration: motionDuration(context, MotionDuration.micro),
+            curve: MotionCurve.easeOut,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            decoration: BoxDecoration(
+              color: active
+                  ? accent.withValues(alpha: isDark ? 0.24 : 0.16)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: active ? accentText : iconColor),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: active ? accentText : iconColor,
+                    fontSize: 12.5,
+                    height: 1,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Pressable(
+              tooltip: S.of(context).collapsePlayer,
+              scale: 0.9,
+              onTap: _dismissPlayer,
+              child: circularChromeButton(
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: iconColor,
+                  size: 22,
+                ),
+              ),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: pillColor,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: pillBorder, width: 0.8),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(3),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    segmentPill(0, Icons.lyrics_outlined, S.of(context).lyrics),
+                    segmentPill(
+                      1,
+                      Icons.queue_music_rounded,
+                      S.of(context).queue,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Pressable(
+              tooltip: S.of(context).more,
+              scale: 0.9,
+              onTap: () => _showMoreMenu(context, music),
+              child: circularChromeButton(
+                child: Icon(
+                  Icons.more_vert_rounded,
+                  color: iconColor,
+                  size: 20,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -2225,6 +2363,201 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
   }
 
+  /// 平板 / 桌面横屏的 Studio 双栏舞台：
+  /// 左侧封面 + 歌名/控制 + 粗进度条（两侧时间）+ 播控组；
+  /// 右侧常驻全高实时互动歌词或内嵌待播队列，不再需要反复翻页。
+  Widget _buildStudioLandscapeBody(
+    BuildContext context, {
+    required MusicItem currentMusic,
+    required PlayerService playerService,
+    required bool isPlaying,
+    required PlayMode playMode,
+    required Duration duration,
+    required double chromeFade,
+  }) {
+    final isDark = AppColors.isDark(context);
+    final accent = AppColors.accentOf(context);
+    final spectrum = ref.watch(playerSpectrumProvider);
+    final spectrumEnabled =
+        spectrum.enabled && ref.watch(playerSpectrumSupportedProvider);
+
+    return Opacity(
+      opacity: chromeFade,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(28, 4, 28, 16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              flex: 5,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final deckW = constraints.maxWidth.clamp(0.0, 450.0);
+                  final side =
+                      (deckW * 0.72 < constraints.maxHeight * 0.44
+                              ? deckW * 0.72
+                              : constraints.maxHeight * 0.44)
+                          .clamp(176.0, 320.0);
+                  final showSpectrum =
+                      spectrumEnabled && constraints.maxHeight >= 580;
+                  return Center(
+                    child: SingleChildScrollView(
+                      physics: const ClampingScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 450),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ValueListenableBuilder<double>(
+                              valueListenable: playerRouteProgress,
+                              builder: (context, progress, _) {
+                                final routeReveal = progress >= 1 ? 1.0 : 0.0;
+                                return Opacity(
+                                  key: const ValueKey(
+                                    'full-player-artwork-reveal',
+                                  ),
+                                  opacity: routeReveal,
+                                  child: Container(
+                                    width: side,
+                                    height: side,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(22),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: isDark ? 0.34 : 0.14,
+                                          ),
+                                          blurRadius: 22,
+                                          offset: const Offset(0, 10),
+                                        ),
+                                        BoxShadow(
+                                          color:
+                                              (ref
+                                                          .watch(
+                                                            coverPaletteProvider,
+                                                          )
+                                                          .valueOrNull
+                                                          ?.secondary ??
+                                                      accent)
+                                                  .withValues(
+                                                    alpha: isDark ? 0.24 : 0.14,
+                                                  ),
+                                          blurRadius: 34,
+                                          spreadRadius: -4,
+                                          offset: const Offset(0, 14),
+                                        ),
+                                      ],
+                                    ),
+                                    child: ClipRRect(
+                                      key: _artworkKey,
+                                      borderRadius: BorderRadius.circular(22),
+                                      child: _FullPlayerArtworkSwitcher(
+                                        artwork: currentMusic.artwork,
+                                        songId: currentMusic.id,
+                                        fallback: _defaultArtwork,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 16),
+                            _buildSongInfo(
+                              currentMusic,
+                              compact: true,
+                              horizontalVolume: true,
+                              topPadding: 0,
+                            ),
+                            if (showSpectrum) ...[
+                              const SizedBox(height: 4),
+                              PlayerSpectrumStrip(
+                                style: spectrum.style,
+                                height: _compactSpectrumHeight,
+                                horizontalInset: 16,
+                              ),
+                            ],
+                            const SizedBox(height: 6),
+                            _PlayerProgress(
+                              duration: duration,
+                              seeking: _seeking,
+                              seekPreview: _seekPreview,
+                              onDragStart: _beginSeek,
+                              onDragUpdate: _updateSeek,
+                              onSeekEnd: (total) => _finishSeek(
+                                Duration(
+                                  milliseconds:
+                                      (_seekPreview.value *
+                                              total.inMilliseconds)
+                                          .round(),
+                                ),
+                              ),
+                              onSeekCancel: _cancelSeek,
+                              pinTimesToEnds: true,
+                              horizontalInset: 16,
+                            ),
+                            _buildControls(
+                              playerService,
+                              isPlaying,
+                              playMode,
+                              compact: true,
+                              tightCompact: false,
+                            ),
+                            _buildSourceQualityBar(currentMusic),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: 28),
+            Expanded(
+              flex: 6,
+              child: DecoratedBox(
+                key: const ValueKey('studio-player-right-stage'),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.05)
+                      : Colors.white.withValues(alpha: 0.36),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.10)
+                        : Colors.black.withValues(alpha: 0.06),
+                    width: 0.8,
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: AnimatedSwitcher(
+                    duration: motionDuration(context, MotionDuration.normal),
+                    switchInCurve: MotionCurve.easeOut,
+                    switchOutCurve: Curves.easeIn,
+                    child: _studioRightTab == 0
+                        ? const Padding(
+                            key: ValueKey('studio-stage-lyrics'),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            child: LyricView(isFullScreen: true),
+                          )
+                        : _StudioInlineQueue(
+                            key: const ValueKey('studio-stage-queue'),
+                            playerService: playerService,
+                            currentMusic: currentMusic,
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildNowPlayingDetails({
     required MusicItem currentMusic,
     required PlayerService playerService,
@@ -2261,7 +2594,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               : compact
               ? 8.0
               : _densityLerp(14, 24, density);
-          return Column(
+          final detailsColumn = Column(
+            mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
             mainAxisAlignment: compact
                 ? MainAxisAlignment.center
                 : MainAxisAlignment.start,
@@ -2332,6 +2666,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               _buildSourceQualityBar(currentMusic),
             ],
           );
+          if (compact && constraints.maxHeight.isFinite) {
+            return Center(
+              child: SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                child: detailsColumn,
+              ),
+            );
+          }
+          return detailsColumn;
         },
       ),
     );
@@ -2444,7 +2787,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     return Padding(
       padding: EdgeInsets.fromLTRB(
         compact ? 16 : _portraitPlayerContentInset,
-        compact ? 8 : (topPadding ?? 24),
+        topPadding ?? (compact ? 8 : 24),
         compact
             ? 16
             : _portraitPlayerContentInset - _portraitFavoriteTrailingSpace,
@@ -4370,6 +4713,184 @@ class _StaggeredFade extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// 平板/桌面横屏 Studio 右侧舞台的内嵌待播队列。
+class _StudioInlineQueue extends ConsumerWidget {
+  const _StudioInlineQueue({
+    super.key,
+    required this.playerService,
+    required this.currentMusic,
+  });
+
+  final PlayerService playerService;
+  final MusicItem currentMusic;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    var queue = const <MediaItem>[];
+    var currentIndex = -1;
+    try {
+      queue = playerService.queue;
+      currentIndex = playerService.currentIndex;
+    } catch (_) {
+      queue = const <MediaItem>[];
+      currentIndex = -1;
+    }
+    final isDark = AppColors.isDark(context);
+    final accent = AppColors.accentOf(context);
+    final accentText = AppColors.accentTextOf(context);
+    final on = AppColors.onScaffold(context);
+    final muted = AppColors.mutedText(context);
+    final favoriteSongs =
+        ref.watch(favoriteSongsProvider).valueOrNull ?? const <MusicItem>[];
+
+    if (queue.isEmpty) {
+      return Center(
+        child: Text(
+          S.of(context).queueEmpty,
+          style: TextStyle(color: muted, fontSize: 14),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 16, 10),
+          child: Row(
+            children: [
+              Text(
+                S.of(context).queue,
+                style: TextStyle(
+                  color: on,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.black.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '${queue.length}',
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: AppText.tabular,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Divider(
+          height: 1,
+          thickness: 0.6,
+          indent: 16,
+          endIndent: 16,
+          color: AppColors.hairline(context),
+        ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            itemExtent: 56,
+            itemCount: queue.length,
+            itemBuilder: (context, index) {
+              final mediaItem = queue[index];
+              final isCurrent = index == currentIndex;
+              final song = MusicItem(
+                id: mediaItem.id,
+                name: mediaItem.title,
+                singer: mediaItem.artist ?? '',
+                album: mediaItem.album ?? '',
+                artwork: mediaItem.artUri?.toString(),
+                duration: mediaItem.duration ?? Duration.zero,
+                source: mediaItem.extras?['source']?.toString() ?? '',
+                platform: mediaItem.extras?['platform']?.toString() ?? '',
+              );
+              return Container(
+                margin: const EdgeInsets.symmetric(vertical: 2),
+                decoration: isCurrent
+                    ? BoxDecoration(
+                        color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
+                        borderRadius: BorderRadius.circular(12),
+                      )
+                    : null,
+                child: ListTile(
+                  dense: true,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                  leading: SizedBox(
+                    width: 28,
+                    child: Center(
+                      child: isCurrent
+                          ? Icon(
+                              Icons.graphic_eq_rounded,
+                              size: 18,
+                              color: accentText,
+                            )
+                          : FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${index + 1}',
+                                style: TextStyle(
+                                  color: muted,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: AppText.tabular,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                  title: Text(
+                    song.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isCurrent ? accentText : on,
+                      fontSize: 13.5,
+                      fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    song.singer,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: muted, fontSize: 11.5),
+                  ),
+                  trailing: FavoriteButton(
+                    song: song,
+                    isFavorite: isFavoriteMusic(song, favoriteSongs),
+                  ),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    playerService.setQueue(
+                      queue
+                          .map((e) => MusicItem.fromJson(e.extras ?? {}))
+                          .toList(),
+                      startIndex: index,
+                      manualPlayName: mediaItem.title,
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

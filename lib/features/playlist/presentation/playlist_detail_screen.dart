@@ -26,6 +26,7 @@ import '../../../core/widgets/auto_text_input.dart';
 import '../../../core/widgets/favorite_button.dart';
 import '../../../core/widgets/adaptive_song_list.dart';
 import '../../../core/widgets/empty_widget.dart';
+import '../../../core/widgets/landscape_split_pane.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/page_navigation_bar.dart';
 import '../../../core/widgets/pressable.dart';
@@ -73,6 +74,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   bool _initialFocusStarted = false;
   int? _pendingCenteredSongIndex;
   int? _pendingPageScrollReset;
+  int _lastListColumns = 1;
   int _pageIndex = 0;
   final Set<String> _selectedFavoriteIds = {};
   bool _selectionBusy = false;
@@ -174,9 +176,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
-      const itemExtent = AppSong.rowExtent;
+      final columns = _lastListColumns.clamp(1, 3);
+      final itemExtent = columns > 1 ? AppSong.rowExtent + 12 : AppSong.rowExtent;
       final position = _scrollController.position;
-      final itemTop = (index % PageRange.defaultPageSize) * itemExtent;
+      final row = (index % PageRange.defaultPageSize) ~/ columns;
+      final itemTop = row * itemExtent;
       final offset = (itemTop - (position.viewportDimension - itemExtent) / 2)
           .clamp(0.0, position.maxScrollExtent);
       _scrollController.jumpTo(offset);
@@ -888,124 +892,177 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     final topInset = _listTopInset(context);
     final showHero = !isFavorites;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final listBottomPad =
+        bottomInset +
+        (range.pageCount > 1 ? PageNavigationBar.listBottomPadding : 16);
+
+    Widget buildSongList({
+      required double top,
+      required bool splitMode,
+      required double listWidth,
+    }) {
+      final columns = AdaptiveSongList.columnCountFor(listWidth);
+      _lastListColumns = columns;
+      final multiCol = columns > 1;
+      return NotificationListener<ScrollStartNotification>(
+        onNotification: (_) {
+          _swipeController.close();
+          return false;
+        },
+        child: AdaptiveSongList.builder(
+          key: PageStorageKey('playlist-${playlist.id}-${range.pageIndex}'),
+          controller: _scrollController,
+          itemExtent: AppSong.rowExtent,
+          landscapeItemExtent: AppSong.rowExtent + 4,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 8,
+          itemCount: songs.length,
+          padding: EdgeInsets.only(
+            left: multiCol ? (splitMode ? 0 : AppSpace.pageHorizontal) : 0,
+            right: multiCol ? AppSpace.pageHorizontal : 0,
+            top: top,
+            // 页码栏是悬浮控件，列表继续延伸到屏幕底部。
+            bottom: listBottomPad,
+          ),
+          itemBuilder: (context, index) {
+            final song = songs[index];
+            final songIndex = range.start + index;
+            final focused = focusId != null && song.id == focusId;
+            final selected = _selectedFavoriteIds.contains(song.identityKey);
+            return KoyzeSwipeActionTile(
+              itemKey: '${playlist.id}:$songIndex:${song.identityKey}',
+              controller: _swipeController,
+              enabled: !isSelectionMode,
+              margin: multiCol
+                  ? EdgeInsets.zero
+                  : EdgeInsets.fromLTRB(
+                      splitMode ? 0 : AppSpace.pageHorizontal,
+                      4,
+                      AppSpace.pageHorizontal,
+                      4,
+                    ),
+              actionLabel: S.of(context).remove,
+              onAction: () => _removeSongFromPlaylist(playlist.id, songIndex),
+              child: KoyzeSongTile(
+                song: song,
+                index: isSelectionMode ? null : songIndex,
+                focused: focused,
+                selected: selected,
+                showAlbum: true,
+                showDuration: !isSelectionMode,
+                playFeedbackOnTap: !isSelectionMode,
+                onLongPress: isFavorites
+                    ? () => _toggleFavoriteSelection(song)
+                    : null,
+                onTap: isSelectionMode
+                    ? () => _toggleFavoriteSelection(song)
+                    : () => _playSong(playerService, playlist, songIndex),
+                leadingOverride: isSelectionMode
+                    ? SizedBox(
+                        width: AppSong.coverExtent,
+                        height: AppSong.coverExtent,
+                        child: Center(
+                          child: Checkbox(
+                            value: selected,
+                            activeColor: AppColors.accentOf(context),
+                            onChanged: (_) => _toggleFavoriteSelection(song),
+                          ),
+                        ),
+                      )
+                    : null,
+                // 所有歌单歌曲行统一去掉右侧三点菜单：右侧仅保留简洁的时长 + 收藏心形，
+                // 需要从当前歌单移除歌曲时通过左滑手势露出红色「移除」操作。
+                trailing: isSelectionMode
+                    ? null
+                    : FavoriteButton(
+                        song: song,
+                        isFavorite: isFavorites
+                            ? true
+                            : isFavoriteMusic(song, favoriteSongs),
+                      ),
+              ),
+            );
+          },
+        ),
+      );
+    }
+
     return Stack(
       children: [
         Positioned.fill(
           child: ShellContentFrame(
+            maxWidth: 1180,
             child: RepaintBoundary(
-              child: Column(
-                children: [
-                  // 视觉锚点页头（封面拼贴 + 标题/元信息 + 播放全部/随机），
-                  // 随滚动把自己收起。列表的 itemExtent 偏移体系不受影响。
-                  // 收藏页不放页头：它的标题（收藏列表 (892)）和「播放全部」
-                  // 已经在顶栏与三点菜单里，再来一块大封面 + 两枚播放按钮
-                  // 就是同一件事说三遍；而且收藏页的主场是多选管理，不是
-                  // 打开就播。所以页头只给普通歌单。
-                  if (showHero)
-                    PlaylistHeroHeader(
-                      playlist: playlist,
-                      songs: songs,
-                      scrollController: _scrollController,
-                      topInset: topInset,
-                      enabled: !isSelectionMode,
-                      onPlayAll: () => _playSong(playerService, playlist, 0),
-                      onShuffle: () => _playShuffled(playerService, playlist),
-                    ),
-                  Expanded(
-                    child: NotificationListener<ScrollStartNotification>(
-                      onNotification: (_) {
-                        _swipeController.close();
-                        return false;
-                      },
-                      child: AdaptiveSongList.builder(
-                        key: PageStorageKey(
-                          'playlist-${playlist.id}-${range.pageIndex}',
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final availableWidth = constraints.maxWidth;
+                  final useSplit =
+                      showHero && !isSelectionMode && availableWidth >= 640;
+                  final compactBody = Column(
+                    children: [
+                      // 视觉锚点页头（封面拼贴 + 标题/元信息 + 播放全部/随机），
+                      // 随滚动把自己收起。列表的 itemExtent 偏移体系不受影响。
+                      // 收藏页不放页头：它的标题（收藏列表 (892)）和「播放全部」
+                      // 已经在顶栏与三点菜单里，再来一块大封面 + 两枚播放按钮
+                      // 就是同一件事说三遍；而且收藏页的主场是多选管理，不是
+                      // 打开就播。所以页头只给普通歌单。
+                      if (showHero)
+                        PlaylistHeroHeader(
+                          playlist: playlist,
+                          songs: songs,
+                          scrollController: _scrollController,
+                          topInset: topInset,
+                          enabled: !isSelectionMode,
+                          onPlayAll: () =>
+                              _playSong(playerService, playlist, 0),
+                          onShuffle: () => _playShuffled(playerService, playlist),
                         ),
-                        controller: _scrollController,
-                        itemExtent: AppSong.rowExtent,
-                        landscapeItemExtent: AppSong.rowExtent + 4,
-                        itemCount: songs.length,
-                        padding: EdgeInsets.only(
+                      Expanded(
+                        child: buildSongList(
                           // 有页头时，顶栏那一截由页头让出来，这里只留页头下的呼吸量；
                           // 没有页头（收藏页）时列表照旧从顶栏下缘开始，滚到栏背后。
                           top: showHero ? 8 : topInset,
-                          // 页码栏是悬浮控件，列表继续延伸到屏幕底部。
-                          bottom:
-                              bottomInset +
-                              (range.pageCount > 1
-                                  ? PageNavigationBar.listBottomPadding
-                                  : 16),
+                          splitMode: false,
+                          listWidth: availableWidth,
                         ),
-                        itemBuilder: (context, index) {
-                          final song = songs[index];
-                          final songIndex = range.start + index;
-                          final focused = focusId != null && song.id == focusId;
-                          final selected = _selectedFavoriteIds.contains(
-                            song.identityKey,
-                          );
-                          return KoyzeSwipeActionTile(
-                            itemKey:
-                                '${playlist.id}:$songIndex:${song.identityKey}',
-                            controller: _swipeController,
-                            enabled: !isSelectionMode,
-                            margin: const EdgeInsets.symmetric(
-                              horizontal: AppSpace.pageHorizontal,
-                              vertical: 4,
-                            ),
-                            actionLabel: S.of(context).remove,
-                            onAction: () =>
-                                _removeSongFromPlaylist(playlist.id, songIndex),
-                            child: KoyzeSongTile(
-                              song: song,
-                              index: isSelectionMode ? null : songIndex,
-                              focused: focused,
-                              selected: selected,
-                              showAlbum: true,
-                              showDuration: !isSelectionMode,
-                              playFeedbackOnTap: !isSelectionMode,
-                              onLongPress: isFavorites
-                                  ? () => _toggleFavoriteSelection(song)
-                                  : null,
-                              onTap: isSelectionMode
-                                  ? () => _toggleFavoriteSelection(song)
-                                  : () => _playSong(
-                                      playerService,
-                                      playlist,
-                                      songIndex,
-                                    ),
-                              leadingOverride: isSelectionMode
-                                  ? SizedBox(
-                                      width: AppSong.coverExtent,
-                                      height: AppSong.coverExtent,
-                                      child: Center(
-                                        child: Checkbox(
-                                          value: selected,
-                                          activeColor: AppColors.accentOf(
-                                            context,
-                                          ),
-                                          onChanged: (_) =>
-                                              _toggleFavoriteSelection(song),
-                                        ),
-                                      ),
-                                    )
-                                  : null,
-                              // 所有歌单歌曲行统一去掉右侧三点菜单：右侧仅保留简洁的时长 + 收藏心形，
-                              // 需要从当前歌单移除歌曲时通过左滑手势露出红色「移除」操作。
-                              trailing: isSelectionMode
-                                  ? null
-                                  : FavoriteButton(
-                                      song: song,
-                                      isFavorite: isFavorites
-                                          ? true
-                                          : isFavoriteMusic(song, favoriteSongs),
-                                    ),
-                            ),
-                          );
-                        },
                       ),
+                    ],
+                  );
+                  if (!useSplit) return compactBody;
+                  const gap = 18.0;
+                  final leadingWidth = (availableWidth * 0.32)
+                      .clamp(224.0, 296.0)
+                      .toDouble();
+                  final trailingWidth = math.max(
+                    0.0,
+                    availableWidth - leadingWidth - gap,
+                  );
+                  return LandscapeSplitPane(
+                    breakpoint: 640,
+                    leadingFraction: 0.32,
+                    minLeadingWidth: 224,
+                    maxLeadingWidth: 296,
+                    gap: gap,
+                    leadingPadding: EdgeInsets.fromLTRB(
+                      AppSpace.pageHorizontal,
+                      topInset + 10,
+                      0,
+                      listBottomPad,
                     ),
-                  ),
-                ],
+                    leading: PlaylistHeroSidebar(
+                      playlist: playlist,
+                      songs: songs,
+                      onPlayAll: () => _playSong(playerService, playlist, 0),
+                      onShuffle: () => _playShuffled(playerService, playlist),
+                    ),
+                    trailing: buildSongList(
+                      top: topInset + 6,
+                      splitMode: true,
+                      listWidth: trailingWidth,
+                    ),
+                    compact: compactBody,
+                  );
+                },
               ),
             ),
           ),
@@ -1025,10 +1082,13 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     return Stack(
       children: [
         Positioned.fill(
-          child: SingleChildScrollView(
-            physics: const NeverScrollableScrollPhysics(),
-            padding: koyzeAppBarContentPadding(context, extra: 12, bottom: 88),
-            child: const KoyzeSongListSkeleton(showIndex: true),
+          child: ShellContentFrame(
+            maxWidth: 1180,
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              padding: koyzeAppBarContentPadding(context, extra: 12, bottom: 88),
+              child: const KoyzeSongListSkeleton(showIndex: true),
+            ),
           ),
         ),
         Positioned(

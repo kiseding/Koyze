@@ -1198,16 +1198,25 @@ class _HeroStage extends ConsumerWidget {
                     // 每格 113。横屏格子窄，序号间距和字号各收一档（dense
                     // 由卡宽判定）；6 首正好两列三行，没有空格子。
                     final dense = constraints.maxWidth < 300;
+                    final narrowHeader = constraints.maxWidth < 250;
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(child: header),
-                            SizedBox(width: compact ? 8 : 10),
-                            playButton,
-                          ],
-                        ),
+                        if (narrowHeader) ...[
+                          header,
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: playButton,
+                          ),
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(child: header),
+                              SizedBox(width: compact ? 8 : 10),
+                              playButton,
+                            ],
+                          ),
                         if (visibleSamples.isNotEmpty) ...[
                           SizedBox(height: compact ? 8 : 12),
                           Expanded(
@@ -1217,6 +1226,7 @@ class _HeroStage extends ConsumerWidget {
                               onAccent: onAccent,
                               compact: compact,
                               dense: dense,
+                              columns: constraints.maxWidth < 250 ? 1 : 2,
                             ),
                           ),
                         ],
@@ -1245,6 +1255,7 @@ class _HeroSampleGrid extends StatelessWidget {
     required this.onAccent,
     required this.compact,
     required this.dense,
+    this.columns = 2,
   });
 
   final List<HomeHeroSample> samples;
@@ -1255,36 +1266,23 @@ class _HeroSampleGrid extends StatelessWidget {
   /// 卡窄到 300 以下（横屏那张 283 的 hero）：每格只有 113 宽，序号间距
   /// 和歌名字号各收一档，否则稍长的歌名一律带省略号。
   final bool dense;
-
-  static const _columns = 2;
+  final int columns;
 
   @override
   Widget build(BuildContext context) {
-    final rows = (samples.length / _columns).ceil();
+    final rows = (samples.length / columns).ceil();
     return LayoutBuilder(
       builder: (context, box) {
         final available = box.hasBoundedHeight ? box.maxHeight : 120.0;
-        // 行高均分，但有上限：只有一两首时均分会把一行撑到 78 高，字浮在
-        // 一个空盒子的正中间，比排得紧还难看。单行封在 56（一行字 + 上下
-        // 留白），多行给到 64——再多就会在卡片底部又留出一块空地，正是
-        // 这次要消掉的东西。
-        //
-        // 均分时要先把发丝线占的位置（0.5 × 行数-1）扣掉：不扣的话两行
-        // 竖屏正好超出 0.5，调试包里会画一条黄黑警示条。
         final cap = rows == 1 ? 56.0 : 64.0;
         final dividers = 0.5 * (rows - 1);
         final rowHeight = ((available - dividers) / rows).clamp(0.0, cap);
         return Column(
-          // 顶对齐而不是居中：只有一两首时（新装机的最近播放就是这样）
-          // 居中的单行会浮在卡片正中间，读成一张空卡加一行字；顶对齐时它
-          // 紧跟在标题下面，剩下的空地正好交给右下角那枚水印。
           mainAxisAlignment: MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (var row = 0; row < rows; row++) ...[
               if (row > 0)
-                // 发丝线贯通整行，不是每格各画一条：两列时也要一整条横线，
-                // 否则读成四张互不相干的小卡。
                 Container(height: 0.5, color: onAccent.withValues(alpha: 0.12)),
               SizedBox(height: rowHeight, child: _rowOf(row)),
             ],
@@ -1295,7 +1293,10 @@ class _HeroSampleGrid extends StatelessWidget {
   }
 
   Widget _rowOf(int row) {
-    final first = row * _columns;
+    final first = row * columns;
+    if (columns == 1) {
+      return _cell(first);
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

@@ -215,11 +215,93 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             final bottomInset = widget.standalone
                 ? MediaQuery.paddingOf(bodyContext).bottom
                 : RootShellLayout.obscuredBottomOf(context);
+            final showLandscapeHeader = isLandscapeShell && !widget.standalone;
+            Widget landscapeHeaderBar({double horizontal = 16}) => Padding(
+              padding: EdgeInsets.fromLTRB(horizontal, 14, horizontal, 6),
+              child: Row(
+                children: [
+                  Text(
+                    s.settings,
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.4,
+                      color: AppColors.onScaffold(context),
+                    ),
+                  ),
+                  const Spacer(),
+                  FrostedHeaderButton(
+                    icon: searchIcon,
+                    label: _searching ? s.close : s.searchAction,
+                    emphasized: _searching,
+                    semanticLabel: searchLabel,
+                    onTap: toggleSearch,
+                  ),
+                ],
+              ),
+            );
             return Stack(
               children: [
                 LayoutBuilder(
                   builder: (context, constraints) {
+                    if (constraints.maxWidth >= 720) {
+                      // 宽屏对称双栏：按行权重均衡分配至左右两列，消除底部悬殊留白，
+                      // 并将列间距统一到 16pt（原 16+8+16 = 40pt 过宽）。
+                      final leftCards = <Widget>[];
+                      final rightCards = <Widget>[];
+                      var leftWeight = 0;
+                      var rightWeight = 0;
+                      for (final section in sections) {
+                        final weight =
+                            section.entries.length + section.leadIn.length + 1;
+                        final card = RepaintBoundary(
+                          child: SettingsSectionCard(
+                            title: section.title,
+                            horizontalMargin: 0,
+                            children: [
+                              for (final leadIn in section.leadIn) leadIn,
+                              for (final entry in section.entries)
+                                _buildEntry(context, entry),
+                            ],
+                          ),
+                        );
+                        if (leftWeight <= rightWeight) {
+                          leftCards.add(card);
+                          leftWeight += weight;
+                        } else {
+                          rightCards.add(card);
+                          rightWeight += weight;
+                        }
+                      }
+                      return ShellContentFrame(
+                        maxWidth: 1120,
+                        child: SingleChildScrollView(
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            topInset,
+                            20,
+                            bottomInset + 40,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (showLandscapeHeader)
+                                landscapeHeaderBar(horizontal: 0),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: Column(children: leftCards)),
+                                  const SizedBox(width: 16),
+                                  Expanded(child: Column(children: rightCards)),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
                     final sectionCards = [
+                      if (showLandscapeHeader) landscapeHeaderBar(),
                       for (final section in sections)
                         // 一张卡一层：卡片底色、圆角、边线、分隔线和里面的
                         // 所有行一起进这一个图层。不要下沉到行级（原因见上）。
@@ -234,34 +316,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                         ),
                     ];
-                    if (constraints.maxWidth >= 760) {
-                      final split = (sectionCards.length / 2).ceil();
-                      final leftCards = sectionCards.sublist(0, split);
-                      final rightCards = sectionCards.sublist(split);
-                      return Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 960),
-                          child: SingleChildScrollView(
-                            padding: EdgeInsets.only(
-                              top: topInset,
-                              bottom: bottomInset + 40,
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: Column(children: leftCards),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(children: rightCards),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }
                     return ShellContentFrame(
                       // 这里**不要**再给整个 ListView 套 RepaintBoundary：那是把整页
                       // 内容包成一个整屏高的超大图层，滚动时必然撑爆栅格缓存，等于

@@ -107,7 +107,7 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
         ? kMiniBarFloatingHeight
         : kMiniBarHeight;
     final miniBottom = usesSideNavigation
-        ? (bottomInset == 0 ? 8.0 : 6.0)
+        ? bottomInset + kMiniBarBottomGap
         : miniBar.bottom;
     final selectedIndex = navigationShell.currentIndex;
     if (rootBranchIndex.value != selectedIndex) {
@@ -206,7 +206,12 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
               right: contentRightInset,
               top: contentTopInset,
             ),
-            child: chrome,
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: contentTopInset > 0,
+              removeRight: contentRightInset > 0,
+              child: chrome,
+            ),
           ),
         ),
         Positioned(
@@ -292,6 +297,7 @@ class SwipeBranchContainerState extends State<SwipeBranchContainer>
 
   bool _dragging = false;
   bool _animating = false;
+  bool _usesSideNavigation = false;
 
   /// 每次新手势 / 新补间递增。旧的补间回来时用它判断自己是否已过期，
   /// 过期就不再提交结果（否则会把手势中途接管的页又切走）。
@@ -523,6 +529,8 @@ class SwipeBranchContainerState extends State<SwipeBranchContainer>
   /// 根因：父级 HorizontalDrag 只要 addAllowedPointer，就会进 gesture arena，
   /// 与 TextField 首击抢手势 → iOS 输入法秒关。落在可编辑区域时直接不参赛。
   bool _shouldParticipateInSwipe(Offset globalPosition) {
+    // 侧边栏（横屏/桌面）模式走纵向导航，停用横滑切页，避免触控板/横向滚动误切 tab。
+    if (_usesSideNavigation) return false;
     // 补间进行中也参赛：按住就能打断、接着拖，这是 iOS 的手感。
     // 中断判定在 onStart 里做（那时才赢下 arena，不会误打断一次点击）。
     if (_imeActive) return false;
@@ -532,6 +540,7 @@ class SwipeBranchContainerState extends State<SwipeBranchContainer>
 
   @override
   Widget build(BuildContext context) {
+    _usesSideNavigation = RootShellLayout.usesSideNavigationOf(context);
     final width = MediaQuery.sizeOf(context).width;
     final count = widget.children.length;
     if (count == 0) return const SizedBox.shrink();
@@ -943,9 +952,9 @@ class RootSideNav extends ConsumerWidget {
                             : s.login,
                         selected: _isPath(path, '/sync'),
                         onTap: onOpenSync,
-                        compact: true,
+                        compact: compact,
                         trailing: loggedIn
-                            ? _logoutButton(context, ref, s, compact: true)
+                            ? _logoutButton(context, ref, s, compact: compact)
                             : null,
                       ),
                     ],
@@ -1131,6 +1140,12 @@ class RootSideNav extends ConsumerWidget {
                 ? _sideNavSelectedFill(context)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(14),
+            border: isSelected
+                ? Border.all(
+                    color: accent.withValues(alpha: isDark ? 0.30 : 0.20),
+                    width: 0.8,
+                  )
+                : null,
           ),
           // 热区要整块，不能只落在图标和文字那条线上。
           //
@@ -1139,50 +1154,74 @@ class RootSideNav extends ConsumerWidget {
           // 没反应"。横屏侧栏本来就窄，这一个来回就是"tab 很难点"。
           // 现在给 Pressable 一个等于行高的 SizedBox，并把内边距收进热区，
           // 视觉位置一点没动，可点的却是整个高亮块。
-          child: Row(
+          child: Stack(
             children: [
-              Expanded(
-                child: SizedBox(
-                  height: extent,
-                  child: Pressable(
-                    semanticLabel: label,
-                    selected: isSelected,
-                    onTap: () => onTap(index),
-                    scale: 0.97,
-                    borderRadius: BorderRadius.circular(14),
-                    child: Padding(
-                      // 左右同宽：侧栏只负责纯导航，行内只有图标 + 文字。
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: _sideNavItemInnerPadding,
-                      ),
-                      child: Row(
-                        children: [
-                          AnimatedIconSwitch(
-                            icon: isSelected ? activeIcon : icon,
-                            keyValue: isSelected ? activeIcon : icon,
-                            size: 23,
-                            color: isSelected ? accent : muted,
+              if (isSelected)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: Container(
+                        width: 3,
+                        height: extent >= _sideNavTabExtent ? 22 : 18,
+                        decoration: BoxDecoration(
+                          color: accent,
+                          borderRadius: const BorderRadius.horizontal(
+                            right: Radius.circular(3),
                           ),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: isSelected ? accent : muted,
-                                fontSize: 14.5,
-                                fontWeight: isSelected
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: extent,
+                      child: Pressable(
+                        semanticLabel: label,
+                        selected: isSelected,
+                        onTap: () => onTap(index),
+                        scale: 0.97,
+                        borderRadius: BorderRadius.circular(14),
+                        child: Padding(
+                          // 左右同宽：侧栏只负责纯导航，行内只有图标 + 文字。
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: _sideNavItemInnerPadding,
+                          ),
+                          child: Row(
+                            children: [
+                              AnimatedIconSwitch(
+                                icon: isSelected ? activeIcon : icon,
+                                keyValue: isSelected ? activeIcon : icon,
+                                size: 23,
+                                color: isSelected ? accent : muted,
+                              ),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Text(
+                                  label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: isSelected ? accent : muted,
+                                    fontSize: 14.5,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
