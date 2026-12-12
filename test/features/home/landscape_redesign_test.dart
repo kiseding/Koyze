@@ -8,8 +8,12 @@ import 'package:koyze/core/audio/equalizer_bridge.dart';
 import 'package:koyze/core/player_route_progress.dart';
 import 'package:koyze/core/storage/storage_service.dart';
 import 'package:koyze/core/widgets/adaptive_song_list.dart';
+import 'package:koyze/core/widgets/compact_high_resolution_scale.dart';
 import 'package:koyze/core/widgets/frosted_tab_header.dart';
+import 'package:koyze/core/widgets/gradient_bar_backgrounds.dart';
+import 'package:koyze/core/widgets/koyze_page_app_bar.dart';
 import 'package:koyze/core/widgets/landscape_split_pane.dart';
+import 'package:koyze/core/widgets/play_pulse_button.dart';
 import 'package:koyze/core/widgets/root_shell_layout.dart';
 import 'package:koyze/features/cloud/presentation/cloud_provider.dart';
 import 'package:koyze/features/download/domain/download_task.dart';
@@ -825,7 +829,20 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
     final cover = find.byKey(const ValueKey('full-player-artwork-reveal'));
-    expect(tester.getSize(cover).width, greaterThanOrEqualTo(400));
+    final actualCoverRect = tester.getRect(cover);
+    expect(actualCoverRect.width, greaterThanOrEqualTo(400));
+    // 校验飞行封面 morph 终点与真实封面几何严格对齐（误差 <= 1.0px，消除最后一帧跳动）
+    final expectedRect = fullArtworkRectForTesting(
+      tester.element(cover),
+      screenW: 1600,
+      screenH: 720,
+    );
+    expect((actualCoverRect.left - expectedRect.left).abs(), lessThanOrEqualTo(1.0));
+    expect((actualCoverRect.top - expectedRect.top).abs(), lessThanOrEqualTo(1.0));
+    expect((actualCoverRect.width - expectedRect.width).abs(), lessThanOrEqualTo(1.0));
+    // 1.0x 座舱播放器主播放键放大至 72dp 保障车机触控安全
+    final playBtn = tester.getSize(find.byType(PlayPulseButton));
+    expect(playBtn.width, greaterThanOrEqualTo(72));
     expect(tester.takeException(), isNull);
 
     // 2. 首页在 1.0x (1600×720) 下快捷卡自然撑高至 >= 150dp 与主卡齐平
@@ -898,7 +915,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('横屏缩放'), findsNothing);
 
-    // 2. 进入横屏后显示「横屏缩放」，点开可选择 1.0× / 1.5× / 2.0×
+    // 2. 进入横屏后显示「横屏缩放」，默认「自动」，点开可选择 自动 / 1.0× / 1.5× / 2.0×
     tester.view.physicalSize = const Size(1600, 1400);
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -920,30 +937,68 @@ void main() {
     await tester.pumpAndSettle();
     final scaleRow = find.text('横屏缩放');
     expect(scaleRow, findsOneWidget);
-    expect(find.text('1.0×'), findsOneWidget);
+    expect(find.text('自动'), findsOneWidget);
 
     await tester.tap(scaleRow);
     await tester.pumpAndSettle();
+    expect(find.text('1.0×'), findsOneWidget);
     expect(find.text('1.5×'), findsOneWidget);
     expect(find.text('2.0×'), findsOneWidget);
 
     await tester.tap(find.text('1.5×'));
     await tester.pumpAndSettle();
-    expect(container.read(landscapeScaleProvider), 1.5);
+    expect(container.read(landscapeScaleProvider), LandscapeUiScale.x15);
+    expect(tester.takeException(), isNull);
+
+    // 3. 小屏手机横屏（852×393）打开选择器时 1.5× / 2.0× 诚实置灰不可点，绝不误选
+    tester.view.physicalSize = const Size(852, 393);
+    tester.view.devicePixelRatio = 1.0;
+    await container.read(landscapeScaleProvider.notifier).setScale(
+      LandscapeUiScale.auto,
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AppFrameRawViewportScope(
+            rawLogicalSize: Size(852, 393),
+            rawDevicePixelRatio: 3.0,
+            child: RootShellLayout(
+              usesSideNavigation: true,
+              child: Scaffold(body: SettingsScreen()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('横屏缩放'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('横屏缩放'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1.5×'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(container.read(landscapeScaleProvider), LandscapeUiScale.auto);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     container.dispose();
   });
 
-  testWidgets('1.0x 无顶栏时 IndependentSideRail 与右主区统一距顶 34dp 且左侧呈 2×3 快捷宫格', (
+  testWidgets('1.0x 无顶栏时左侧栏距顶 34dp 且呈 2×3 宫格，右侧子页标题栏保持 60dp 不虚胖', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1920, 720);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    double? rightInjectedTop;
+    double? rightTopPadding;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -959,8 +1014,11 @@ void main() {
               IndependentSideRail(child: child ?? const SizedBox.shrink()),
           home: Builder(
             builder: (context) {
-              rightInjectedTop = MediaQuery.paddingOf(context).top;
-              return const SizedBox.expand();
+              rightTopPadding = MediaQuery.paddingOf(context).top;
+              return const Scaffold(
+                appBar: KoyzePageAppBar(title: '详情'),
+                body: SizedBox.expand(),
+              );
             },
           ),
         ),
@@ -968,15 +1026,54 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(rightInjectedTop, 34.0);
+    // 右侧子页不注入伪造 padding.top，KoyzePageAppBar 保持清爽 60dp 而非 94dp 玻璃块
+    expect(rightTopPadding, 0.0);
+    expect(tester.getSize(find.byType(KoyzePageAppBar)).height, koyzeToolbarHeight);
     expect(find.text('HI-RES'), findsOneWidget);
-    // 2×3 快捷宫格：第一项「搜索」与第二项「收藏列表」应并排处于同一行（y 坐标一致，x 坐标右移）
     final firstTile = tester.getTopLeft(find.text('搜索'));
     final secondTile = tester.getTopLeft(find.text('收藏列表'));
     expect((firstTile.dy - secondTile.dy).abs(), lessThanOrEqualTo(1.0));
     expect(secondTile.dx, greaterThan(firstTile.dx + 40));
     expect(tester.takeException(), isNull);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('侧栏 2×3 宫格在 560–666dp 各临界高度下绝不溢出', (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    for (final h in <double>[560, 590, 600, 610, 620, 635, 650, 666]) {
+      tester.view.physicalSize = Size(1200, h);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            cloudSessionProvider.overrideWith(
+              () => CloudSessionNotifier(autoRefresh: false),
+            ),
+          ],
+          child: MaterialApp(
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SizedBox(
+                width: 268,
+                height: h,
+                child: RootSideNav(
+                  selectedIndex: 0,
+                  headers: RootHeaderController(),
+                  onTap: (_) {},
+                  currentPath: '/',
+                  onOpenSync: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'height=$h overflowed');
+    }
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

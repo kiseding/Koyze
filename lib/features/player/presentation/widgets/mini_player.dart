@@ -242,6 +242,9 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                         widget.floating && constraints.maxWidth >= 500;
                     final showTimeBadge =
                         widget.floating && constraints.maxWidth >= 620;
+                    final controlsWidth = widget.floating
+                      ? kMiniBarFloatingControlsWidth
+                      : kMiniBarControlsWidth;
                     return Row(
                       children: [
                         Expanded(
@@ -378,12 +381,12 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                                     playerService.previous();
                                   },
                             child: SizedBox(
-                              width: 40,
-                              height: 40,
+                              width: spaciousBar ? 48 : 40,
+                              height: spaciousBar ? 48 : 40,
                               child: Center(
                                 child: Icon(
                                   Icons.skip_previous_rounded,
-                                  size: 24,
+                                  size: spaciousBar ? 26 : 24,
                                   color: currentMusic == null
                                       ? subColor
                                       : titleColor,
@@ -392,9 +395,9 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                             ),
                           ),
                         SizedBox(
-                          width: widget.floating
-                      ? kMiniBarFloatingControlsWidth
-                      : kMiniBarControlsWidth,
+                          width: spaciousBar
+                              ? controlsWidth + 24
+                              : controlsWidth,
                           child: RepaintBoundary(
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -412,12 +415,12 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                                           );
                                         },
                                   child: SizedBox(
-                                    width: 40,
-                                    height: 40,
+                                    width: spaciousBar ? 48 : 40,
+                                    height: spaciousBar ? 48 : 40,
                                     child: Center(
                                       child: Icon(
                                         Icons.subject_rounded,
-                                        size: 22,
+                                        size: spaciousBar ? 24 : 22,
                                         color: currentMusic == null
                                             ? subColor
                                             : titleColor,
@@ -431,10 +434,14 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                                       ? null
                                       : () => playerService.togglePlay(),
                                   enabled: currentMusic != null,
-                                  size: widget.floating
-                                      ? kMiniBarFloatingPlaySize
-                                      : 38,
-                                  iconSize: widget.floating ? 25 : 23,
+                                  size: spaciousBar
+                                      ? 48
+                                      : (widget.floating
+                                            ? kMiniBarFloatingPlaySize
+                                            : 38),
+                                  iconSize: spaciousBar
+                                      ? 27
+                                      : (widget.floating ? 25 : 23),
                                   mini: true,
                                 ),
                                 Pressable(
@@ -446,12 +453,12 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                                           playerService.next();
                                         },
                                   child: SizedBox(
-                                    width: 40,
-                                    height: 40,
+                                    width: spaciousBar ? 48 : 40,
+                                    height: spaciousBar ? 48 : 40,
                                     child: Center(
                                       child: Icon(
                                         Icons.skip_next_rounded,
-                                        size: 26,
+                                        size: spaciousBar ? 28 : 26,
                                         color: currentMusic == null
                                             ? subColor
                                             : titleColor,

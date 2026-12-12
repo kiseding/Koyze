@@ -19,6 +19,7 @@ import '../../../core/theme/app_themes.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/cover_palette_provider.dart';
 import '../../../core/widgets/app_notification.dart';
+import '../../../core/widgets/compact_high_resolution_scale.dart';
 import '../../../core/widgets/frosted_tab_header.dart';
 import '../../../core/widgets/gradient_bar_backgrounds.dart';
 import '../../../core/widgets/koyze_page_app_bar.dart';
@@ -1174,7 +1175,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               MediaQuery.orientationOf(context) == Orientation.landscape)
             SettingsEntry(
               title: s.landscapeScale,
-              subtitle: formatLandscapeScaleLabel(
+              subtitle: _landscapeScaleLabel(
+                s,
                 ref.watch(landscapeScaleProvider),
               ),
               icon: Icons.aspect_ratio_rounded,
@@ -1184,6 +1186,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 '缩放',
                 '比例',
                 'dpi',
+                '自动',
                 '1.0x',
                 '1.5x',
                 '2.0x',
@@ -2563,6 +2566,7 @@ class _SettingsOptionTile extends StatelessWidget {
     required this.selected,
     required this.accent,
     required this.onTap,
+    this.enabled = true,
   });
 
   final IconData icon;
@@ -2571,6 +2575,7 @@ class _SettingsOptionTile extends StatelessWidget {
   final bool selected;
   final Color accent;
   final VoidCallback onTap;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -2580,10 +2585,12 @@ class _SettingsOptionTile extends StatelessWidget {
     // 也把行尾压得比行首还显眼。
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 3, 10, 3),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onTap,
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.45,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: enabled ? onTap : null,
           borderRadius: BorderRadius.circular(14),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
@@ -2670,6 +2677,7 @@ class _SettingsOptionTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -2898,18 +2906,31 @@ class _ThemeModePickerDialog extends ConsumerWidget {
   }
 }
 
+String _landscapeScaleLabel(S s, LandscapeUiScale scale) => switch (scale) {
+  LandscapeUiScale.auto => s.landscapeScaleAuto,
+  LandscapeUiScale.x10 => '1.0×',
+  LandscapeUiScale.x15 => '1.5×',
+  LandscapeUiScale.x20 => '2.0×',
+};
+
 class _LandscapeScalePickerDialog extends ConsumerWidget {
   const _LandscapeScalePickerDialog();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final current = normalizeLandscapeScale(ref.watch(landscapeScaleProvider));
+    final current = ref.watch(landscapeScaleProvider);
     final s = S.of(context);
     final accent = AppColors.accentOf(context);
-    final options = <(double, IconData, String)>[
-      (1.0, Icons.desktop_windows_rounded, s.landscapeScaleDesc10),
-      (1.5, Icons.tablet_mac_rounded, s.landscapeScaleDesc15),
-      (2.0, Icons.directions_car_rounded, s.landscapeScaleDesc20),
+    final media = MediaQuery.of(context);
+    final rawScope = AppFrameRawViewportScope.maybeOf(context);
+    final rawSize = rawScope?.rawLogicalSize ?? media.size;
+    final rawDpr = rawScope?.rawDevicePixelRatio ?? media.devicePixelRatio;
+    final platform = Theme.of(context).platform;
+    final options = <(LandscapeUiScale, IconData, String)>[
+      (LandscapeUiScale.auto, Icons.auto_awesome_rounded, s.landscapeScaleDescAuto),
+      (LandscapeUiScale.x10, Icons.desktop_windows_rounded, s.landscapeScaleDesc10),
+      (LandscapeUiScale.x15, Icons.tablet_mac_rounded, s.landscapeScaleDesc15),
+      (LandscapeUiScale.x20, Icons.directions_car_rounded, s.landscapeScaleDesc20),
     ];
     return _SettingsOptionPanel(
       title: s.landscapeScale,
@@ -2918,15 +2939,30 @@ class _LandscapeScalePickerDialog extends ConsumerWidget {
         padding: const EdgeInsets.only(bottom: 8),
         children: [
           for (final option in options)
-            _SettingsOptionTile(
-              icon: option.$2,
-              name: formatLandscapeScaleLabel(option.$1),
-              description: option.$3,
-              selected: (current - option.$1).abs() < 0.05,
-              accent: accent,
-              onTap: () {
-                ref.read(landscapeScaleProvider.notifier).setScale(option.$1);
-                Navigator.pop(context);
+            Builder(
+              builder: (context) {
+                final supported = isLandscapeScaleSupported(
+                  platform: platform,
+                  rawLogicalSize: rawSize,
+                  rawDevicePixelRatio: rawDpr,
+                  option: option.$1,
+                );
+                return _SettingsOptionTile(
+                  icon: option.$2,
+                  name: _landscapeScaleLabel(s, option.$1),
+                  description: supported
+                      ? option.$3
+                      : s.landscapeScaleUnsupported,
+                  selected: current == option.$1,
+                  enabled: supported,
+                  accent: accent,
+                  onTap: () {
+                    ref
+                        .read(landscapeScaleProvider.notifier)
+                        .setScale(option.$1);
+                    Navigator.pop(context);
+                  },
+                );
               },
             ),
         ],

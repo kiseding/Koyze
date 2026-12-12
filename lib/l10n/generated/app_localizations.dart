@@ -293,16 +293,28 @@ abstract class AppLocalizations {
   /// **'Choose display scale for landscape mode'**
   String get landscapeScaleSubtitle;
 
+  /// No description provided for @landscapeScaleAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get landscapeScaleAuto;
+
+  /// No description provided for @landscapeScaleDescAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow system and device default density'**
+  String get landscapeScaleDescAuto;
+
   /// No description provided for @landscapeScaleDesc10.
   ///
   /// In en, this message translates to:
-  /// **'Native wide view, ideal for car & wide screens'**
+  /// **'Native wide view, widest layout on large screens'**
   String get landscapeScaleDesc10;
 
   /// No description provided for @landscapeScaleDesc15.
   ///
   /// In en, this message translates to:
-  /// **'Standard zoom, balanced view & touch targets'**
+  /// **'Standard zoom, comfortable touch targets for driving'**
   String get landscapeScaleDesc15;
 
   /// No description provided for @landscapeScaleDesc20.
@@ -310,6 +322,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Extra-large type for minimal driving layout'**
   String get landscapeScaleDesc20;
+
+  /// No description provided for @landscapeScaleUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Current screen height is too short for this scale'**
+  String get landscapeScaleUnsupported;
 
   /// No description provided for @simplifyEffects.
   ///

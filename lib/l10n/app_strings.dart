@@ -84,9 +84,12 @@ class S {
   String get forceLandscapeSubtitle => _l10n.forceLandscapeSubtitle;
   String get landscapeScale => _l10n.landscapeScale;
   String get landscapeScaleSubtitle => _l10n.landscapeScaleSubtitle;
+  String get landscapeScaleAuto => _l10n.landscapeScaleAuto;
+  String get landscapeScaleDescAuto => _l10n.landscapeScaleDescAuto;
   String get landscapeScaleDesc10 => _l10n.landscapeScaleDesc10;
   String get landscapeScaleDesc15 => _l10n.landscapeScaleDesc15;
   String get landscapeScaleDesc20 => _l10n.landscapeScaleDesc20;
+  String get landscapeScaleUnsupported => _l10n.landscapeScaleUnsupported;
   String get simplifyEffects => _l10n.simplifyEffects;
   String get simplifyEffectsSubtitle => _l10n.simplifyEffectsSubtitle;
   String get defaultSearchPlatform => _l10n.defaultSearchPlatform;

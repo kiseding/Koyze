@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/audio/audio_enhancement.dart';
 import '../../../core/storage/cache_maintenance_service.dart';
+import '../../../core/widgets/compact_high_resolution_scale.dart';
 import '../../player/domain/player_spectrum_settings.dart';
 
 import 'settings_notifiers.dart';
 
+export '../../../core/widgets/compact_high_resolution_scale.dart'
+    show LandscapeUiScale, landscapeUiScaleFromStorage;
 export 'settings_notifiers.dart';
 
 // 音质选择
@@ -74,9 +77,9 @@ final forceLandscapeProvider = NotifierProvider<ForceLandscapeNotifier, bool>(
   ForceLandscapeNotifier.new,
 );
 
-/// Landscape display scale factor (`1.0`, `1.5`, or `2.0`). Only applied in landscape.
+/// Landscape display scale mode (`auto`, `1.0×`, `1.5×`, `2.0×`). Only applied in landscape.
 final landscapeScaleProvider =
-    NotifierProvider<LandscapeScaleNotifier, double>(
+    NotifierProvider<LandscapeScaleNotifier, LandscapeUiScale>(
       LandscapeScaleNotifier.new,
     );
 

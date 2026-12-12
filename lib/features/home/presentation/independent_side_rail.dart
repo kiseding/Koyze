@@ -240,13 +240,6 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
         final railBottom =
             bottomInset +
             (media.size.height >= 540 ? 20.0 : _railBottomGap);
-        final injectFramelessTop = side && topInset <= 4;
-        final effectiveTopPadding = injectFramelessTop
-            ? railTop
-            : media.padding.top;
-        final effectiveTopViewPadding = injectFramelessTop
-            ? railTop
-            : media.viewPadding.top;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -348,18 +341,11 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
           key: const ValueKey('side-content'),
           child: UltraWideCockpitScope(
             isUltraWide: isUltraWideCockpit,
-            hasInjectedTopInset: injectFramelessTop,
             child: MediaQuery(
               data: media.copyWith(
                 size: Size(contentWidth, media.size.height),
-                padding: media.padding.copyWith(
-                  left: paddingLeft,
-                  top: effectiveTopPadding,
-                ),
-                viewPadding: media.viewPadding.copyWith(
-                  left: viewPaddingLeft,
-                  top: effectiveTopViewPadding,
-                ),
+                padding: media.padding.copyWith(left: paddingLeft),
+                viewPadding: media.viewPadding.copyWith(left: viewPaddingLeft),
               ),
               child: widget.child,
             ),

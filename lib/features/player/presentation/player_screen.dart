@@ -698,6 +698,53 @@ bool _isCockpitLandscape(
           (screenW >= 860 && screenW / screenH >= 2.0));
 }
 
+const double _kCockpitAppBarHeight = 46.0;
+
+({
+  bool narrowCockpit,
+  bool largeCockpit,
+  double hPad,
+  double topPad,
+  double bottomPad,
+  double innerW,
+  double innerH,
+  double artSide,
+})
+_cockpitLayoutMetrics(double maxWidth, double maxHeight) {
+  final narrowCockpit = maxWidth < 840;
+  final largeCockpit = maxWidth >= 1200 && maxHeight >= 540;
+  final hPad = narrowCockpit ? 16.0 : (largeCockpit ? 28.0 : 20.0);
+  final topPad = largeCockpit ? 8.0 : 2.0;
+  final bottomPad = largeCockpit ? 18.0 : 12.0;
+  final innerW = (maxWidth - hPad * 2).clamp(0.0, maxWidth);
+  final innerH = (maxHeight - topPad - bottomPad).clamp(0.0, maxHeight);
+  final widthCap =
+      innerW * (narrowCockpit ? 0.22 : (largeCockpit ? 0.30 : 0.27));
+  final heightCap =
+      innerH * (narrowCockpit ? 0.68 : (largeCockpit ? 0.78 : 0.84));
+  final artSide = (heightCap < widthCap ? heightCap : widthCap).clamp(
+    narrowCockpit ? 132.0 : (largeCockpit ? 260.0 : 156.0),
+    largeCockpit ? 440.0 : 340.0,
+  );
+  return (
+    narrowCockpit: narrowCockpit,
+    largeCockpit: largeCockpit,
+    hPad: hPad,
+    topPad: topPad,
+    bottomPad: bottomPad,
+    innerW: innerW,
+    innerH: innerH,
+    artSide: artSide,
+  );
+}
+
+@visibleForTesting
+Rect fullArtworkRectForTesting(
+  BuildContext context, {
+  required double screenW,
+  required double screenH,
+}) => _fullArtworkRect(context, screenW: screenW, screenH: screenH);
+
 Rect _fullArtworkRect(
   BuildContext context, {
   required double screenW,
@@ -727,26 +774,17 @@ Rect _fullArtworkRect(
       screenW: screenW,
       screenH: screenH,
     )) {
-      const cockpitBarH = 46.0;
-      final bodyH = (screenH - safeTop - safeBottom - cockpitBarH - 14.0)
+      final outerH = (screenH - safeTop - safeBottom - _kCockpitAppBarHeight)
           .clamp(0.0, screenH);
-      final narrowCockpit = usableW < 840;
-      final largeCockpit = usableW >= 1200 && bodyH >= 540;
-      final hPad = narrowCockpit ? 16.0 : (largeCockpit ? 28.0 : 20.0);
-      final innerW = (usableW - hPad * 2).clamp(0.0, usableW);
-      final widthCap =
-          innerW * (narrowCockpit ? 0.22 : (largeCockpit ? 0.30 : 0.27));
-      final heightCap =
-          bodyH * (narrowCockpit ? 0.68 : (largeCockpit ? 0.78 : 0.84));
-      final artSide = (heightCap < widthCap ? heightCap : widthCap).clamp(
-        narrowCockpit ? 132.0 : (largeCockpit ? 260.0 : 156.0),
-        largeCockpit ? 440.0 : 340.0,
-      );
+      final m = _cockpitLayoutMetrics(usableW, outerH);
       return Rect.fromLTWH(
-        safeLeft + hPad,
-        safeTop + cockpitBarH + 2.0 + (bodyH - artSide) / 2,
-        artSide,
-        artSide,
+        safeLeft + m.hPad,
+        safeTop +
+            _kCockpitAppBarHeight +
+            m.topPad +
+            (m.innerH - m.artSide) / 2,
+        m.artSide,
+        m.artSide,
       );
     }
     final bodyH = (screenH - safeTop - safeBottom - 54.0).clamp(0.0, screenH);
@@ -2486,19 +2524,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       opacity: chromeFade,
       child: LayoutBuilder(
         builder: (context, outer) {
-          final narrowCockpit = outer.maxWidth < 840;
-          final largeCockpit = outer.maxWidth >= 1200 && outer.maxHeight >= 540;
-          final hPad = narrowCockpit ? 16.0 : (largeCockpit ? 28.0 : 20.0);
-          final innerW = (outer.maxWidth - hPad * 2).clamp(0.0, outer.maxWidth);
-          final innerH = (outer.maxHeight - 14.0).clamp(0.0, outer.maxHeight);
-          final widthCap =
-              innerW * (narrowCockpit ? 0.22 : (largeCockpit ? 0.30 : 0.27));
-          final heightCap =
-              innerH * (narrowCockpit ? 0.68 : (largeCockpit ? 0.78 : 0.84));
-          final artSide = (heightCap < widthCap ? heightCap : widthCap).clamp(
-            narrowCockpit ? 132.0 : (largeCockpit ? 260.0 : 156.0),
-            largeCockpit ? 440.0 : 340.0,
-          );
+          final m = _cockpitLayoutMetrics(outer.maxWidth, outer.maxHeight);
+          final narrowCockpit = m.narrowCockpit;
+          final largeCockpit = m.largeCockpit;
+          final hPad = m.hPad;
+          final innerW = m.innerW;
+          final innerH = m.innerH;
+          final artSide = m.artSide;
           final gap = largeCockpit
               ? 30.0
               : (innerW >= 1100 ? 24.0 : (narrowCockpit ? 14.0 : 18.0));
@@ -2508,9 +2540,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           return Padding(
             padding: EdgeInsets.fromLTRB(
               hPad,
-              largeCockpit ? 8 : 2,
+              m.topPad,
               hPad,
-              largeCockpit ? 18 : 12,
+              m.bottomPad,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2627,6 +2659,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                                 playMode,
                                 compact: compactControls,
                                 tightCompact: tightHeight,
+                                spacious: largeCockpit,
                               ),
                             ),
                             if (largeCockpit) const SizedBox(height: 8),
@@ -3499,6 +3532,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     PlayMode playMode, {
     bool compact = false,
     bool tightCompact = false,
+    bool spacious = false,
     double density = 1,
   }) {
     final modeActive = playMode != PlayMode.sequential;
@@ -3526,7 +3560,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               _applyPlayMode(playerService, nextMode);
             },
             child: Padding(
-              padding: const EdgeInsets.all(11),
+              padding: EdgeInsets.all(spacious ? 13 : 11),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -3547,7 +3581,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       playModeIcon(playMode),
                       key: ValueKey(playMode),
                       color: modeColor,
-                      size: 22,
+                      size: spacious ? 24 : 22,
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -3571,11 +3605,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             semanticLabel: S.of(context).previous,
             onTap: playerService.previous,
             child: Padding(
-              padding: const EdgeInsets.all(8),
+              padding: EdgeInsets.all(spacious ? 12 : 8),
               child: Icon(
                 Icons.skip_previous_rounded,
                 color: AppColors.onScaffold(context),
-                size: tightCompact ? 30 : 34,
+                size: spacious ? 38 : (tightCompact ? 30 : 34),
               ),
             ),
           ),
@@ -3583,18 +3617,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             key: _controlsPlayKey,
             isPlaying: isPlaying,
             onPressed: playerService.togglePlay,
-            size: tightCompact ? 54 : 64,
-            iconSize: tightCompact ? 30 : 34,
+            size: spacious ? 72 : (tightCompact ? 54 : 64),
+            iconSize: spacious ? 38 : (tightCompact ? 30 : 34),
           ),
           Pressable(
             semanticLabel: S.of(context).next,
             onTap: playerService.next,
             child: Padding(
-              padding: const EdgeInsets.all(8),
+              padding: EdgeInsets.all(spacious ? 12 : 8),
               child: Icon(
                 Icons.skip_next_rounded,
                 color: AppColors.onScaffold(context),
-                size: tightCompact ? 30 : 34,
+                size: spacious ? 38 : (tightCompact ? 30 : 34),
               ),
             ),
           ),
@@ -3606,11 +3640,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               _showPlaylist(context);
             },
             child: Padding(
-              padding: const EdgeInsets.all(11),
+              padding: EdgeInsets.all(spacious ? 13 : 11),
               child: Icon(
                 Icons.queue_music_rounded,
                 color: AppColors.mutedText(context),
-                size: 22,
+                size: spacious ? 24 : 22,
               ),
             ),
           ),

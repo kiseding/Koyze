@@ -98,12 +98,10 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
         ? media.padding.top
         : media.viewPadding.top;
     final contentTopInset = usesSideNavigation
-        ? (UltraWideCockpitScope.hasInjectedTopInsetOf(context)
-              ? topInset
-              : landscapeTopBreathingGap(
-                  viewportHeight: media.size.height,
-                  systemTopInset: topInset,
-                ))
+        ? landscapeTopBreathingGap(
+            viewportHeight: media.size.height,
+            systemTopInset: topInset,
+          )
         : 0.0;
     // The side rail is outside this navigator, and the media size already
     // excludes it. Do not reserve the rail width a second time.
@@ -908,8 +906,6 @@ class RootSideNav extends ConsumerWidget {
                 bodyExtent;
             final extraHeight = constraints.maxHeight - baseUsed;
             final largeRail = !compact && constraints.maxHeight >= 560;
-            final useQuickGrid =
-                largeRail && constraints.maxWidth >= 230 && extraHeight >= 220;
             final quickExtent = compact
                 ? _sideNavQuickCompactExtent
                 : (largeRail
@@ -955,6 +951,26 @@ class RootSideNav extends ConsumerWidget {
                     route: '/stats',
                   ),
                 ];
+            // 精确计算 2×3 快捷宫格真实所需高度（间隔 10 + 分隔线 1 + 标题 28*textScale +
+            // 上内边距 4 + N 行×60 + (N-1)×8 + 12 冗余），杜绝 220–240dp 边界溢出。
+            const quickGridTileHeight = 60.0;
+            const quickGridRowGap = 8.0;
+            final quickGridRows = (quickEntries.length / 2).ceil();
+            final textScale = MediaQuery.textScalerOf(
+              context,
+            ).scale(1).clamp(1.0, 1.5);
+            final requiredQuickGridHeight =
+                10.0 +
+                _sideNavRuleExtent +
+                (12.0 + 18.0 * textScale) +
+                4.0 +
+                quickGridRows * quickGridTileHeight +
+                (quickGridRows - 1) * quickGridRowGap +
+                12.0;
+            final useQuickGrid =
+                largeRail &&
+                constraints.maxWidth >= 230 &&
+                extraHeight >= requiredQuickGridHeight;
             final showQuickLabel =
                 useQuickGrid || extraHeight >= quickExtent * 2 + 46;
             final quickChrome = showQuickLabel ? 38.0 : 20.0;

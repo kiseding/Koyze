@@ -110,13 +110,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get landscapeScaleSubtitle => '仅在横屏下生效，可按屏幕尺寸切换显示比例';
 
   @override
-  String get landscapeScaleDesc10 => '原生宽视野，推荐车机大屏';
+  String get landscapeScaleAuto => '自动';
 
   @override
-  String get landscapeScaleDesc15 => '标准放大，兼顾视野与触控面积';
+  String get landscapeScaleDescAuto => '跟随设备默认比例（推荐普通手机与平板）';
+
+  @override
+  String get landscapeScaleDesc10 => '原生宽视野，车机大屏视野最广';
+
+  @override
+  String get landscapeScaleDesc15 => '标准放大，车机驾驶触控更舒适';
 
   @override
   String get landscapeScaleDesc20 => '超大字体，极简驾驶触控模式';
+
+  @override
+  String get landscapeScaleUnsupported => '当前屏幕高度不足，暂不支持此倍率';
 
   @override
   String get simplifyEffects => '关闭特效';

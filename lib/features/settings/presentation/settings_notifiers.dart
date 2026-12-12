@@ -11,6 +11,7 @@ import '../../../core/storage/persisted_setting.dart';
 import '../../../core/storage/storage_service.dart';
 import '../../../core/theme/app_themes.dart';
 import '../../../core/theme/glass_config.dart';
+import '../../../core/widgets/compact_high_resolution_scale.dart';
 import '../../nas/domain/nas_url.dart';
 import '../../player/domain/player_backdrop.dart';
 import '../../player/domain/player_spectrum_settings.dart';
@@ -357,44 +358,22 @@ class ForceLandscapeNotifier extends _PersistedSettingNotifier<bool> {
   }
 }
 
-/// 横屏缩放可选倍率（1.0× / 1.5× / 2.0×）。
-const List<double> landscapeScaleOptions = <double>[1.0, 1.5, 2.0];
-
-/// 将任意浮点值归约到合法的横屏缩放档位（默认 1.0×）。
-double normalizeLandscapeScale(double? raw) {
-  if (raw == null || !raw.isFinite) return 1.0;
-  var best = landscapeScaleOptions.first;
-  var bestDiff = (raw - best).abs();
-  for (final option in landscapeScaleOptions.skip(1)) {
-    final diff = (raw - option).abs();
-    if (diff < bestDiff) {
-      best = option;
-      bestDiff = diff;
-    }
-  }
-  return best;
-}
-
-String formatLandscapeScaleLabel(double scale) =>
-    '${normalizeLandscapeScale(scale).toStringAsFixed(1)}×';
-
-class LandscapeScaleNotifier extends _PersistedSettingNotifier<double> {
+class LandscapeScaleNotifier extends _PersistedSettingNotifier<LandscapeUiScale> {
   LandscapeScaleNotifier({StorageLoader? storage})
-    : super(1.0, storage: storage) {
+    : super(LandscapeUiScale.auto, storage: storage) {
     startLoad();
   }
 
   @override
-  double? readFrom(StorageService storage) {
+  LandscapeUiScale? readFrom(StorageService storage) {
     final raw = storage.getDouble('landscape_ui_scale');
-    return raw == null ? null : normalizeLandscapeScale(raw);
+    return raw == null ? null : landscapeUiScaleFromStorage(raw);
   }
 
-  Future<void> setScale(double value) async {
-    final normalized = normalizeLandscapeScale(value);
+  Future<void> setScale(LandscapeUiScale value) async {
     await persist(
-      normalized,
-      (storage) => storage.setDouble('landscape_ui_scale', normalized),
+      value,
+      (storage) => storage.setDouble('landscape_ui_scale', value.storageValue),
     );
   }
 }

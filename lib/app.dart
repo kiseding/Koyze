@@ -12,6 +12,7 @@ import 'package:koyze/core/theme/system_bars.dart';
 import 'package:koyze/core/widgets/app_notification.dart';
 import 'package:koyze/core/widgets/compact_high_resolution_scale.dart';
 import 'package:koyze/router/app_router.dart';
+import 'package:koyze/features/car_mode/presentation/car_mode_provider.dart';
 import 'package:koyze/features/settings/presentation/force_landscape_binding.dart';
 import 'package:koyze/features/settings/presentation/settings_provider.dart';
 import 'package:koyze/features/player/platform/android_floating_player.dart';
@@ -87,6 +88,8 @@ class LxMusicApp extends ConsumerWidget {
         : null;
     final accentColor = coverPalette?.accent ?? manualAccent;
     final language = ref.watch(appLanguageProvider);
+    final forceLandscape = ref.watch(landscapeShellProvider);
+    final landscapeScale = ref.watch(landscapeScaleProvider);
     final simplifyEffects = ref.watch(simplifyEffectsProvider);
     LowMemory.active = simplifyEffects;
     GlassEffectConfig.applyPerformanceMode(reduceEffects: simplifyEffects);
@@ -157,6 +160,8 @@ class LxMusicApp extends ConsumerWidget {
         // region 在更上层，仍然优先。
         final framed = KoyzeSystemBars(
           child: CompactHighResolutionFrame(
+            forceLandscape: forceLandscape,
+            landscapeScale: landscapeScale,
             child: WindowsCaptionFrame(
               child: IndependentSideRail(
                 child: WindowsCloseHandler(

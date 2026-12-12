@@ -113,16 +113,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'Choose display scale for landscape mode';
 
   @override
+  String get landscapeScaleAuto => 'Auto';
+
+  @override
+  String get landscapeScaleDescAuto =>
+      'Follow system and device default density';
+
+  @override
   String get landscapeScaleDesc10 =>
-      'Native wide view, ideal for car & wide screens';
+      'Native wide view, widest layout on large screens';
 
   @override
   String get landscapeScaleDesc15 =>
-      'Standard zoom, balanced view & touch targets';
+      'Standard zoom, comfortable touch targets for driving';
 
   @override
   String get landscapeScaleDesc20 =>
       'Extra-large type for minimal driving layout';
+
+  @override
+  String get landscapeScaleUnsupported =>
+      'Current screen height is too short for this scale';
 
   @override
   String get simplifyEffects => 'Reduce effects';
