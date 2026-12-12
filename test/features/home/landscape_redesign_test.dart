@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:koyze/core/audio/equalizer_bridge.dart';
 import 'package:koyze/core/player_route_progress.dart';
 import 'package:koyze/core/storage/storage_service.dart';
+import 'package:koyze/core/widgets/adaptive_song_list.dart';
 import 'package:koyze/core/widgets/frosted_tab_header.dart';
 import 'package:koyze/core/widgets/landscape_split_pane.dart';
 import 'package:koyze/core/widgets/root_shell_layout.dart';
@@ -228,7 +229,6 @@ void main() {
         ),
       ],
     );
-    addTearDown(container.dispose);
     await container.read(playlistServiceProvider).init();
 
     await tester.pumpWidget(
@@ -258,6 +258,10 @@ void main() {
     );
     expect(find.text('导入'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    // 显式卸载并销毁容器，确保 RecommendationNotifier 启动延迟定时器在断言前清理。
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
   });
 
   testWidgets('横屏设置页采用平衡双列并保留搜索入口', (tester) async {
@@ -308,6 +312,7 @@ void main() {
       greaterThan(250),
     );
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('横屏专辑详情启用左右分栏', (tester) async {
@@ -416,7 +421,6 @@ void main() {
         startedAt: DateTime.now(),
         listenedSec: 120,
       );
-    addTearDown(store.dispose);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -439,5 +443,234 @@ void main() {
       greaterThan(tester.getTopLeft(hourChart).dx + 200),
     );
     expect(tester.takeException(), isNull);
+
+    // 显式释放 store，在 testWidgets 检查挂起定时器前取消 2 秒防抖保存定时器。
+    await tester.pumpWidget(const SizedBox.shrink());
+    store.dispose();
+  });
+
+  test('威朗 Pro 1920×720 8:3 超宽屏几何参数与四列断点正确', () {
+    expect(isUltraWideViewport(const Size(1920, 720)), isTrue);
+    expect(isUltraWideViewport(const Size(1280, 480)), isTrue);
+    expect(isUltraWideViewport(const Size(998, 432)), isTrue);
+    expect(isUltraWideViewport(const Size(844, 390)), isFalse);
+    expect(isUltraWideViewport(const Size(1280, 800)), isFalse);
+
+    expect(AdaptiveSongList.columnCountFor(1520), 4);
+    expect(AdaptiveSongList.columnCountFor(1080), 3);
+    expect(AdaptiveSongList.columnCountFor(900), 2);
+
+    // 8:3 超宽屏悬浮迷你播放条不再被收窄到 900pt
+    expect(
+      miniPlayerSideInset(
+        pageWidth: 1580,
+        usesSideNavigation: true,
+        ultraWide: true,
+      ),
+      closeTo((1580 - 1360) / 2, 0.01),
+    );
+  });
+
+  testWidgets('威朗 Pro 1920×720 (1.5x 带车机栏 998×432) 启用三分区座舱全屏播放器', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(998, 432);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final music = MusicItem(
+      id: 'verano-1',
+      name: 'Verano Cockpit Track',
+      singer: 'Buick Drive',
+      duration: const Duration(seconds: 225),
+      source: 'local',
+    );
+
+    await tester.pumpWidget(playerHarness(music: music));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byKey(const ValueKey('cockpit-player-body')), findsOneWidget);
+    final cover = find.byKey(const ValueKey('full-player-artwork-reveal'));
+    final title = find.text('Verano Cockpit Track').first;
+    final rightStage = find.byKey(const ValueKey('studio-player-right-stage'));
+
+    expect(cover, findsOneWidget);
+    expect(rightStage, findsOneWidget);
+    expect(find.byType(LyricView), findsOneWidget);
+
+    // 左大封面 -> 中播控 -> 右歌词三分区严格从左到右排列，且封面尺寸充裕
+    final coverRect = tester.getRect(cover);
+    final titleRect = tester.getRect(title);
+    final stageRect = tester.getRect(rightStage);
+    expect(coverRect.width, greaterThanOrEqualTo(220));
+    expect(titleRect.left, greaterThan(coverRect.right));
+    expect(stageRect.left, greaterThan(titleRect.left));
+
+    // 可一键切换队列且无溢出
+    await tester.tap(find.byIcon(Icons.queue_music_rounded).first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('studio-stage-queue')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('威朗 Pro 2.0x 高缩放 (749×360 右侧视口) 通过作用域仍启用座舱三分区且零溢出', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(749, 360);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final music = MusicItem(
+      id: 'verano-2x',
+      name: 'High DPI Cockpit Track',
+      singer: 'Artist',
+      duration: const Duration(seconds: 200),
+      source: 'local',
+    );
+
+    await tester.pumpWidget(
+      UltraWideCockpitScope(
+        isUltraWide: true,
+        child: playerHarness(music: music),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byKey(const ValueKey('cockpit-player-body')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('studio-player-right-stage')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('威朗 Pro 8:3 首页 3×2 免滚快捷网格与专辑详情首屏可见播放全部', (tester) async {
+    tester.view.physicalSize = const Size(998, 432);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // 1. 首页 8:3 看板
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('verano-home'),
+        overrides: [playlistsProvider.overrideWithValue(const [])],
+        child: const MaterialApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: UltraWideCockpitScope(
+            isUltraWide: true,
+            child: RootShellLayout(
+              usesSideNavigation: true,
+              obscuredBottom: 88,
+              child: Scaffold(body: HomeScreen()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(HomeHeroCard), findsOneWidget);
+    expect(find.text('卡片'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // 2. 专辑详情在 432dp 矮屏下，左侧播放全部按钮首屏直接可见无需滚动
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('verano-album'),
+        overrides: [
+          albumTracksProvider.overrideWith(
+            (ref, query) async => AlbumTrackList(
+              origin: AlbumTracksOrigin.search,
+              albumName: 'Cruising Night',
+              artistName: 'Verano',
+              songs: List.generate(
+                8,
+                (i) => MusicItem(
+                  id: 'v-$i',
+                  name: 'Drive Track $i',
+                  singer: 'Verano',
+                  source: 'tx',
+                ),
+              ),
+            ),
+          ),
+          currentMusicProvider.overrideWithValue(null),
+        ],
+        child: const MaterialApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AlbumDetailScreen(
+            albumName: 'Cruising Night',
+            artistName: 'Verano',
+            albumId: 'va-1',
+            platform: 'tx',
+            source: 'tx',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final playAllButtons = find.text('播放全部');
+    expect(playAllButtons, findsWidgets);
+    // 左侧详情卡片内的「播放全部」按钮底部必须在 432dp 屏幕高度内
+    final sidebarPlayAll = playAllButtons.last;
+    expect(tester.getBottomLeft(sidebarPlayAll).dy, lessThanOrEqualTo(432));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('威朗 Pro 1920×720 原生 1x (右侧 1600×720) 设置页解锁三列平衡排布', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final storage = StorageService.forTesting(
+      await SharedPreferences.getInstance(),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        equalizerBridgeProvider.overrideWithValue(
+          const UnsupportedEqualizerBridge(),
+        ),
+        equalizerStorageProvider.overrideWithValue(() async => storage),
+        settingsDeviceIdProvider.overrideWith((ref) async => 'device_test'),
+        sleepTimerProvider.overrideWith(() => SleepTimerNotifier(() async {})),
+        playerSpectrumSupportedProvider.overrideWithValue(true),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: UltraWideCockpitScope(
+            isUltraWide: true,
+            child: RootShellLayout(
+              usesSideNavigation: true,
+              child: Scaffold(body: SettingsScreen()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 前三组（AI、音源、音乐库）应落在 3 个不同的水平列中
+    final xs = {
+      tester.getTopLeft(find.text('AI')).dx.round(),
+      tester.getTopLeft(find.text('音源')).dx.round(),
+      tester.getTopLeft(find.text('音乐库')).dx.round(),
+    };
+    expect(xs.length, 3);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

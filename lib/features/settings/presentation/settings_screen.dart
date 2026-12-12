@@ -245,12 +245,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 LayoutBuilder(
                   builder: (context, constraints) {
                     if (constraints.maxWidth >= 720) {
-                      // 宽屏对称双栏：按行权重均衡分配至左右两列，消除底部悬殊留白，
-                      // 并将列间距统一到 16pt（原 16+8+16 = 40pt 过宽）。
-                      final leftCards = <Widget>[];
-                      final rightCards = <Widget>[];
-                      var leftWeight = 0;
-                      var rightWeight = 0;
+                      // 宽屏对称多栏：按行权重均衡分配，8:3 超宽车机屏解锁三列、
+                      // 常规平板/桌面保持双列，消除底部悬殊留白并将列间距统一为 16pt。
+                      final isUltraWide = isUltraWideCockpitOf(context);
+                      final columnCount =
+                          (isUltraWide && constraints.maxWidth >= 1040) ||
+                              constraints.maxWidth >= 1320
+                          ? 3
+                          : 2;
+                      final columns = List.generate(
+                        columnCount,
+                        (_) => <Widget>[],
+                      );
+                      final weights = List.filled(columnCount, 0);
                       for (final section in sections) {
                         final weight =
                             section.entries.length + section.leadIn.length + 1;
@@ -265,13 +272,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ],
                           ),
                         );
-                        if (leftWeight <= rightWeight) {
-                          leftCards.add(card);
-                          leftWeight += weight;
-                        } else {
-                          rightCards.add(card);
-                          rightWeight += weight;
+                        var target = 0;
+                        for (var i = 1; i < columnCount; i++) {
+                          if (weights[i] < weights[target]) target = i;
                         }
+                        columns[target].add(card);
+                        weights[target] += weight;
                       }
                       return ShellContentFrame(
                         maxWidth: 1120,
@@ -290,9 +296,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Expanded(child: Column(children: leftCards)),
-                                  const SizedBox(width: 16),
-                                  Expanded(child: Column(children: rightCards)),
+                                  for (var i = 0; i < columnCount; i++) ...[
+                                    if (i > 0) const SizedBox(width: 16),
+                                    Expanded(
+                                      child: Column(children: columns[i]),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ],

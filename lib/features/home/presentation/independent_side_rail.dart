@@ -152,6 +152,11 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
         ? media.padding.bottom
         : media.viewPadding.bottom;
     final aspect = screenAspectRatio(media.size);
+    final isUltraWideCockpit =
+        side &&
+        media.size.width > media.size.height &&
+        aspect >= 2.35 &&
+        media.size.height >= 300;
     final followsPlayer =
         side && aspect < fullscreenPlayerSideRailAspectRatio;
     if (!followsPlayer) {
@@ -159,6 +164,7 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
         context,
         media: media,
         side: side,
+        isUltraWideCockpit: isUltraWideCockpit,
         fraction: side ? 1 : 0,
         leadingInset: leadingInset,
         topInset: topInset,
@@ -173,6 +179,7 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
           context,
           media: media,
           side: side,
+          isUltraWideCockpit: isUltraWideCockpit,
           fraction: sideRailShownFraction(
             side: true,
             aspectRatio: aspect,
@@ -191,6 +198,7 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
     BuildContext context, {
     required MediaQueryData media,
     required bool side,
+    required bool isUltraWideCockpit,
     required double fraction,
     required double leadingInset,
     required double topInset,
@@ -263,7 +271,10 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
                           // 不到）。
                           padding: EdgeInsets.fromLTRB(
                             leadingInset + _railLeadingInset,
-                            topInset + _railTopGap,
+                            topInset +
+                                (isUltraWideCockpit && media.size.height <= 540
+                                    ? 12.0
+                                    : _railTopGap),
                             _railTrailingInset,
                             bottomInset + _railBottomGap,
                           ),
@@ -320,13 +331,16 @@ class _IndependentSideRailState extends ConsumerState<IndependentSideRail> {
         ),
         Expanded(
           key: const ValueKey('side-content'),
-          child: MediaQuery(
-            data: media.copyWith(
-              size: Size(contentWidth, media.size.height),
-              padding: media.padding.copyWith(left: paddingLeft),
-              viewPadding: media.viewPadding.copyWith(left: viewPaddingLeft),
+          child: UltraWideCockpitScope(
+            isUltraWide: isUltraWideCockpit,
+            child: MediaQuery(
+              data: media.copyWith(
+                size: Size(contentWidth, media.size.height),
+                padding: media.padding.copyWith(left: paddingLeft),
+                viewPadding: media.viewPadding.copyWith(left: viewPaddingLeft),
+              ),
+              child: widget.child,
             ),
-            child: widget.child,
           ),
         ),
       ],

@@ -108,8 +108,9 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
             : null,
         body: LayoutBuilder(
           builder: (context, constraints) {
+            final isUltraWide = isUltraWideCockpitOf(context);
             final contentWidth = isLandscapeShell
-                ? min(constraints.maxWidth, 1180.0)
+                ? min(constraints.maxWidth, isUltraWide ? 1520.0 : 1180.0)
                 : shellContentWidth(constraints.maxWidth);
 
             return Center(
@@ -245,9 +246,12 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     if (useColumns) {
       // 横屏 / 桌面走左栏：MainScaffold 已在壳层消化顶安全区，这里留紧凑顶间距；
       // 独立宽屏路由则按 KoyzePageAppBar 高度让位，避免与返回顶栏重叠。
+      final tightTop =
+          isUltraWideCockpitOf(context) &&
+          MediaQuery.sizeOf(context).height < 520;
       final topPad = widget.standalone
           ? koyzeAppBarExtent(context) + 8
-          : 12.0 + MediaQuery.paddingOf(context).top;
+          : (tightTop ? 8.0 : 12.0) + MediaQuery.paddingOf(context).top;
       return Padding(
         padding: EdgeInsets.only(top: topPad),
         child: _buildBrowseColumns(
@@ -558,9 +562,11 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                 )
               : LayoutBuilder(
                   builder: (context, constraints) {
-                    final columns = constraints.maxWidth >= 780
-                        ? 3
-                        : (constraints.maxWidth >= 460 ? 2 : 1);
+                    final columns = constraints.maxWidth >= 1080
+                        ? 4
+                        : (constraints.maxWidth >= 760
+                              ? 3
+                              : (constraints.maxWidth >= 460 ? 2 : 1));
                     final listPadding = EdgeInsets.only(
                       left: 14,
                       right: 14,

@@ -686,6 +686,18 @@ Rect _miniArtworkRect(Rect miniRect) {
   );
 }
 
+bool _isCockpitLandscape(
+  BuildContext context, {
+  required bool landscape,
+  required double screenW,
+  required double screenH,
+}) {
+  return landscape &&
+      screenH >= 300 &&
+      (isUltraWideCockpitOf(context) ||
+          (screenW >= 860 && screenW / screenH >= 2.0));
+}
+
 Rect _fullArtworkRect(
   BuildContext context, {
   required double screenW,
@@ -698,11 +710,37 @@ Rect _fullArtworkRect(
   const topGap = 12.0;
   const infoHeight = 128.0;
   const controlsHeight = 170.0;
-  // 横屏：平板/桌面宽屏（>=780×460）走 Studio 左播控+右歌词双栏；
+  // 横屏：8:3 超宽车机屏走「左封面 + 中播控 + 右歌词」三分区座舱；
+  // 平板/桌面宽屏（>=780×460）走 Studio 左播控+右歌词双栏；
   // 手机矮横屏走左封面 6 : 右播控 5。
   if (screenW > screenH) {
     final safeLeft = media.padding.left;
     final usableW = (screenW - media.padding.horizontal).clamp(0.0, screenW);
+    if (_isCockpitLandscape(
+      context,
+      landscape: true,
+      screenW: screenW,
+      screenH: screenH,
+    )) {
+      const cockpitBarH = 46.0;
+      final bodyH = (screenH - safeTop - safeBottom - cockpitBarH - 14.0)
+          .clamp(0.0, screenH);
+      final narrowCockpit = usableW < 840;
+      final hPad = narrowCockpit ? 16.0 : 20.0;
+      final innerW = (usableW - hPad * 2).clamp(0.0, usableW);
+      final widthCap = innerW * (narrowCockpit ? 0.22 : 0.27);
+      final heightCap = bodyH * (narrowCockpit ? 0.68 : 0.84);
+      final artSide = (heightCap < widthCap ? heightCap : widthCap).clamp(
+        narrowCockpit ? 132.0 : 156.0,
+        340.0,
+      );
+      return Rect.fromLTWH(
+        safeLeft + hPad,
+        safeTop + cockpitBarH + 2.0 + (bodyH - artSide) / 2,
+        artSide,
+        artSide,
+      );
+    }
     final bodyH = (screenH - safeTop - safeBottom - 54.0).clamp(0.0, screenH);
     if (screenW >= 780 && screenH >= 460) {
       final innerW = (usableW - 56.0 - 28.0).clamp(0.0, usableW);
@@ -1430,9 +1468,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               ? navHeight + 16 + bottomClearance + miniGap
               : navHeight + miniGap;
           final pageWidth = screenW - contentRightInset;
+          final ultraWide = isUltraWideCockpitOf(context);
           final miniInset = miniPlayerSideInset(
             pageWidth: pageWidth,
             usesSideNavigation: usesSideNavigation,
+            ultraWide: ultraWide,
           );
           final miniWidth = (screenW - contentRightInset - miniInset * 2).clamp(
             0.0,
@@ -1572,8 +1612,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           //
           // 签名不含 progress：进度 tick 不再重建整页，但 provider 变化
           // （频谱开关、音质、切歌…）仍会照常刷新正文。
+          final cockpitLandscape = _isCockpitLandscape(
+            context,
+            landscape: landscape,
+            screenW: screenW,
+            screenH: screenH,
+          );
           final studioLandscape =
-              landscape && screenW >= 780 && screenH >= 460;
+              !cockpitLandscape && landscape && screenW >= 780 && screenH >= 460;
+          final dualPaneStage = studioLandscape || cockpitLandscape;
           final bodySignature = (
             currentMusic,
             playerService,
@@ -1583,6 +1630,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             screenH,
             screenW,
             landscape,
+            cockpitLandscape,
             studioLandscape,
             _studioRightTab,
             dismissThreshold,
@@ -1751,7 +1799,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     ),
                   ),
                 ),
-              if (_currentPage == 0 || studioLandscape)
+              if (_currentPage == 0 || dualPaneStage)
                 _RouteArtworkMorphOverlay(
                   // 转场里的飞行封面。测试用它量矩形：这个矩形一旦和正文
                   // 封面不一致，打开/关闭就会「闪一下」或飞出屏幕。
@@ -1936,12 +1984,39 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           context,
                           currentMusic,
                           studioLandscape:
-                              landscape && screenW >= 780 && screenH >= 460,
+                              _isCockpitLandscape(
+                                context,
+                                landscape: landscape,
+                                screenW: screenW,
+                                screenH: screenH,
+                              ) ||
+                              (landscape && screenW >= 780 && screenH >= 460),
+                          compactStudioBar: _isCockpitLandscape(
+                            context,
+                            landscape: landscape,
+                            screenW: screenW,
+                            screenH: screenH,
+                          ),
                         ),
                       ),
                     ),
                     Expanded(
-                      child: (landscape && screenW >= 780 && screenH >= 460)
+                      child: _isCockpitLandscape(
+                        context,
+                        landscape: landscape,
+                        screenW: screenW,
+                        screenH: screenH,
+                      )
+                          ? _buildCockpitUltraWideBody(
+                              context,
+                              currentMusic: currentMusic,
+                              playerService: playerService,
+                              isPlaying: isPlaying,
+                              playMode: playMode,
+                              duration: duration,
+                              chromeFade: chromeFade,
+                            )
+                          : (landscape && screenW >= 780 && screenH >= 460)
                           ? _buildStudioLandscapeBody(
                               context,
                               currentMusic: currentMusic,
@@ -2150,6 +2225,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     BuildContext context,
     MusicItem music, {
     bool studioLandscape = false,
+    bool compactStudioBar = false,
   }) {
     final isDark = AppColors.isDark(context);
     final pillColor = isDark
@@ -2215,7 +2291,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
 
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 8),
+        padding: EdgeInsets.symmetric(
+          horizontal: compactStudioBar ? 20 : 28,
+          vertical: compactStudioBar ? 4 : 8,
+        ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -2360,6 +2439,211 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           ),
         );
       }),
+    );
+  }
+
+  /// 8:3 超宽车载座舱全屏播放器（如威朗 Pro 10.25 寸 1920×720）。
+  ///
+  /// 横向三分区：左大尺寸方形封面 + 中驾驶友好播控台（粗进度条/两侧时间/大触控键）
+  /// + 右玻璃歌词/队列舞台。封面不再叠在播控上方，360–480dp 矮车机屏也能保持
+  /// 大封面、清晰歌词与零溢出。
+  Widget _buildCockpitUltraWideBody(
+    BuildContext context, {
+    required MusicItem currentMusic,
+    required PlayerService playerService,
+    required bool isPlaying,
+    required PlayMode playMode,
+    required Duration duration,
+    required double chromeFade,
+  }) {
+    final isDark = AppColors.isDark(context);
+    final accent = AppColors.accentOf(context);
+    final spectrum = ref.watch(playerSpectrumProvider);
+    final spectrumEnabled =
+        spectrum.enabled && ref.watch(playerSpectrumSupportedProvider);
+
+    return Opacity(
+      key: const ValueKey('cockpit-player-body'),
+      opacity: chromeFade,
+      child: LayoutBuilder(
+        builder: (context, outer) {
+          final narrowCockpit = outer.maxWidth < 840;
+          final hPad = narrowCockpit ? 16.0 : 20.0;
+          final innerW = (outer.maxWidth - hPad * 2).clamp(0.0, outer.maxWidth);
+          final innerH = (outer.maxHeight - 14.0).clamp(0.0, outer.maxHeight);
+          final widthCap = innerW * (narrowCockpit ? 0.22 : 0.27);
+          final heightCap = innerH * (narrowCockpit ? 0.68 : 0.84);
+          final artSide = (heightCap < widthCap ? heightCap : widthCap).clamp(
+            narrowCockpit ? 132.0 : 156.0,
+            340.0,
+          );
+          final gap = innerW >= 1100 ? 24.0 : (narrowCockpit ? 14.0 : 18.0);
+          final showSpectrum = spectrumEnabled && innerH >= 360;
+          final tightHeight = innerH < 360;
+          final compactControls = innerH < 430;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(hPad, 2, hPad, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: playerRouteProgress,
+                    builder: (context, progress, _) {
+                      final routeReveal = progress >= 1 ? 1.0 : 0.0;
+                      return Opacity(
+                        key: const ValueKey('full-player-artwork-reveal'),
+                        opacity: routeReveal,
+                        child: Container(
+                          width: artSide,
+                          height: artSide,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(22),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: isDark ? 0.34 : 0.14,
+                                ),
+                                blurRadius: 22,
+                                offset: const Offset(0, 10),
+                              ),
+                              BoxShadow(
+                                color:
+                                    (ref
+                                                .watch(coverPaletteProvider)
+                                                .valueOrNull
+                                                ?.secondary ??
+                                            accent)
+                                        .withValues(
+                                          alpha: isDark ? 0.24 : 0.14,
+                                        ),
+                                blurRadius: 34,
+                                spreadRadius: -4,
+                                offset: const Offset(0, 14),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            key: _artworkKey,
+                            borderRadius: BorderRadius.circular(22),
+                            child: _FullPlayerArtworkSwitcher(
+                              artwork: currentMusic.artwork,
+                              songId: currentMusic.id,
+                              fallback: _defaultArtwork,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                SizedBox(width: gap),
+                Expanded(
+                  flex: narrowCockpit ? 6 : 5,
+                  child: Center(
+                    child: SingleChildScrollView(
+                      physics: const ClampingScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 440),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildSongInfo(
+                              currentMusic,
+                              compact: true,
+                              horizontalVolume: true,
+                              topPadding: 0,
+                            ),
+                            if (showSpectrum) ...[
+                              const SizedBox(height: 4),
+                              PlayerSpectrumStrip(
+                                style: spectrum.style,
+                                height: _compactSpectrumHeight,
+                                horizontalInset: 10,
+                              ),
+                            ],
+                            SizedBox(height: tightHeight ? 2 : 6),
+                            _PlayerProgress(
+                              duration: duration,
+                              seeking: _seeking,
+                              seekPreview: _seekPreview,
+                              onDragStart: _beginSeek,
+                              onDragUpdate: _updateSeek,
+                              onSeekEnd: (total) => _finishSeek(
+                                Duration(
+                                  milliseconds:
+                                      (_seekPreview.value *
+                                              total.inMilliseconds)
+                                          .round(),
+                                ),
+                              ),
+                              onSeekCancel: _cancelSeek,
+                              pinTimesToEnds: true,
+                              horizontalInset: 8,
+                            ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: _buildControls(
+                                playerService,
+                                isPlaying,
+                                playMode,
+                                compact: compactControls,
+                                tightCompact: tightHeight,
+                              ),
+                            ),
+                            _buildSourceQualityBar(currentMusic),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(width: gap),
+                Expanded(
+                  flex: narrowCockpit ? 5 : 6,
+                  child: DecoratedBox(
+                    key: const ValueKey('studio-player-right-stage'),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.05)
+                          : Colors.white.withValues(alpha: 0.36),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.10)
+                            : Colors.black.withValues(alpha: 0.06),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: AnimatedSwitcher(
+                        duration: motionDuration(context, MotionDuration.normal),
+                        switchInCurve: MotionCurve.easeOut,
+                        switchOutCurve: Curves.easeIn,
+                        child: _studioRightTab == 0
+                            ? const Padding(
+                                key: ValueKey('studio-stage-lyrics'),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 6,
+                                ),
+                                child: LyricView(isFullScreen: true),
+                              )
+                            : _StudioInlineQueue(
+                                key: const ValueKey('studio-stage-queue'),
+                                playerService: playerService,
+                                currentMusic: currentMusic,
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 

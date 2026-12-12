@@ -875,7 +875,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       breakpoint: 880,
       leadingFraction: 0.62,
       minLeadingWidth: 520,
-      maxLeadingWidth: 740,
+      maxLeadingWidth: 940,
       gap: 4,
       showDivider: true,
       scrollableLeading: false,

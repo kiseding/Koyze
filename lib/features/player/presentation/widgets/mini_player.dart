@@ -11,6 +11,7 @@ import '../../../../core/theme/glass_config.dart';
 import '../../../../core/widgets/artwork_image.dart';
 import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/pressable.dart';
+import '../../../../core/widgets/root_shell_layout.dart';
 import '../../../../core/widgets/song_artwork.dart';
 import '../../../../router/app_router.dart';
 import '../../../../core/widgets/play_pulse_button.dart';
@@ -87,10 +88,15 @@ class _MiniTimeBadge extends ConsumerWidget {
 }
 
 class _MiniProgressHairline extends ConsumerWidget {
-  const _MiniProgressHairline({required this.hasSong, required this.fallback});
+  const _MiniProgressHairline({
+    required this.hasSong,
+    required this.fallback,
+    this.height = 2,
+  });
 
   final bool hasSong;
   final Duration fallback;
+  final double height;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -104,7 +110,7 @@ class _MiniProgressHairline extends ConsumerWidget {
     final accent = AppColors.accentOf(context);
     return RepaintBoundary(
       child: SizedBox(
-        height: 2,
+        height: height,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -464,6 +470,10 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                   child: _MiniProgressHairline(
                     hasSong: currentMusic != null,
                     fallback: currentMusic?.duration ?? Duration.zero,
+                    height:
+                        widget.floating && isUltraWideCockpitOf(context)
+                        ? 3.0
+                        : 2.0,
                   ),
                 ),
               ),

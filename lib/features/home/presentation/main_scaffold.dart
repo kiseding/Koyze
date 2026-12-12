@@ -121,9 +121,11 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
         ? miniBottom + miniHeight + 8.0
         : miniBar.contentObstruction;
     final pageWidth = media.size.width - sideRailWidth - contentRightInset;
+    final ultraWide = isUltraWideCockpitOf(context);
     final miniInset = miniPlayerSideInset(
       pageWidth: pageWidth,
       usesSideNavigation: usesSideNavigation,
+      ultraWide: ultraWide,
     );
 
     void onBranchTap(int index) {

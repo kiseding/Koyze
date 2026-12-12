@@ -284,9 +284,16 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                             ),
                           );
                         }
-                        final leftW = (constraints.maxWidth * 0.42)
-                            .clamp(248.0, 356.0)
-                            .toDouble();
+                        final isUltraWide = isUltraWideCockpitOf(context);
+                        final leftW =
+                            (constraints.maxWidth *
+                                    (isUltraWide ? 0.34 : 0.42))
+                                .clamp(248.0, isUltraWide ? 380.0 : 356.0)
+                                .toDouble();
+                        final rightAvail = constraints.maxWidth - leftW - 48;
+                        final rightCols = rightAvail >= 720
+                            ? 3
+                            : (rightAvail >= 440 ? 2 : 1);
                         final rightItems = <_PlaylistBodyItem>[
                           _BodyHeader(
                             title: S.of(context).customPlaylists,
@@ -294,7 +301,20 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                           ),
                           if (filteredPlaylists.isNotEmpty) ...[
                             const _BodyGap(10),
-                            if (constraints.maxWidth - leftW - 48 >= 460)
+                            if (rightCols == 3)
+                              for (
+                                var i = 0;
+                                i < filteredPlaylists.length;
+                                i += 3
+                              )
+                                _BodyPlaylistRow(
+                                  filteredPlaylists.sublist(
+                                    i,
+                                    (i + 3).clamp(0, filteredPlaylists.length),
+                                  ),
+                                  3,
+                                )
+                            else if (rightCols == 2)
                               for (
                                 var i = 0;
                                 i < filteredPlaylists.length;
@@ -312,7 +332,9 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
                           ],
                         ];
                         return Padding(
-                          padding: EdgeInsets.only(top: searchBlockHeight),
+                          padding: const EdgeInsets.only(
+                            top: searchBlockHeight,
+                          ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -641,6 +663,19 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
         context,
         ref,
         playlist,
+      ),
+      _BodyPlaylistRow(:final items, :final columns) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < columns; i++) ...[
+            if (i > 0) const SizedBox(width: 12),
+            Expanded(
+              child: i < items.length
+                  ? _buildPlaylistItem(context, ref, items[i])
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ],
       ),
       _BodyPlaylistPair(:final first, :final second) => Row(
         children: [
@@ -2163,6 +2198,13 @@ class _BodyPlaylistItem extends _PlaylistBodyItem {
   const _BodyPlaylistItem(this.playlist);
 
   final Playlist playlist;
+}
+
+class _BodyPlaylistRow extends _PlaylistBodyItem {
+  const _BodyPlaylistRow(this.items, this.columns);
+
+  final List<Playlist> items;
+  final int columns;
 }
 
 class _BodyPlaylistPair extends _PlaylistBodyItem {

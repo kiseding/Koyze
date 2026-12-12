@@ -47,8 +47,9 @@ class HomeScreen extends ConsumerWidget {
             final isLandscapeShell = RootShellLayout.usesSideNavigationOf(
               context,
             );
+            final isUltraWide = isUltraWideCockpitOf(context);
             final contentWidth = isLandscapeShell
-                ? min(width, 1140.0)
+                ? min(width, isUltraWide ? 1520.0 : 1140.0)
                 : shellContentWidth(width);
             // 横屏手机与平板/桌面宽屏统一启用左右双栏看板：左主卡 + 右搜索与快捷方式，
             // 竖屏窄窗（含 420×3000 内容高度契约测试）保持原有纵向排布。
@@ -77,6 +78,7 @@ class HomeScreen extends ConsumerWidget {
                     headerExtent: headerExtent,
                     obscuredBottom: obscured,
                     quickIds: quickIds,
+                    isUltraWide: isUltraWide,
                   )
                 else
                   _buildPortraitBody(
@@ -167,9 +169,15 @@ class HomeScreen extends ConsumerWidget {
     required double headerExtent,
     required double obscuredBottom,
     required List<String> quickIds,
+    bool isUltraWide = false,
   }) {
-    final top = headerExtent == 0 ? 16.0 : headerExtent + 8;
-    final horizontalPad = contentWidth >= 900 ? 24.0 : 16.0;
+    final screenH = MediaQuery.sizeOf(context).height;
+    final tightCockpit = isUltraWide && screenH < 540;
+    final top = headerExtent == 0
+        ? (tightCockpit ? 10.0 : 16.0)
+        : headerExtent + 8;
+    final bottomPad = (tightCockpit ? 10.0 : 16.0) + obscuredBottom;
+    final horizontalPad = contentWidth >= 900 ? 22.0 : 16.0;
     return Align(
       alignment: Alignment.topCenter,
       child: Padding(
@@ -177,20 +185,20 @@ class HomeScreen extends ConsumerWidget {
           horizontalPad,
           top,
           horizontalPad,
-          16 + obscuredBottom,
+          bottomPad,
         ),
         child: LayoutBuilder(
           builder: (context, outer) {
             final spacious = outer.maxHeight >= 460;
-            // 手机矮横屏紧贴视口高度；平板/桌面高横屏给到 520pt 舒展高度，
+            // 手机/车机矮横屏紧贴视口高度；平板/桌面高横屏给到 520pt 舒展高度，
             // 让左侧主卡与右侧快捷看板上下缘对齐且不留大片底部空洞。
             final rowHeight = min(
               outer.maxHeight,
               spacious
                   ? 520.0
-                  : (MediaQuery.sizeOf(context).height * 0.80).clamp(
+                  : (screenH * (isUltraWide ? 0.86 : 0.80)).clamp(
                       240.0,
-                      420.0,
+                      430.0,
                     ),
             );
             return SizedBox(
@@ -199,16 +207,16 @@ class HomeScreen extends ConsumerWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Expanded(
-                    flex: 5,
-                    child: ListEntrance(
+                  Expanded(
+                    flex: isUltraWide ? 4 : 5,
+                    child: const ListEntrance(
                       index: 0,
                       child: HomeHeroCard(height: null),
                     ),
                   ),
                   SizedBox(width: spacious ? 22 : 16),
                   Expanded(
-                    flex: 6,
+                    flex: isUltraWide ? 7 : 6,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -228,7 +236,9 @@ class HomeScreen extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        SizedBox(height: spacious ? 18 : 12),
+                        SizedBox(
+                          height: spacious ? 18 : (tightCockpit ? 10 : 12),
+                        ),
                         ListEntrance(
                           index: 1,
                           child: _buildQuickSectionTitle(
@@ -243,7 +253,11 @@ class HomeScreen extends ConsumerWidget {
                               final dense = !spacious;
                               final spacing = dense ? 10.0 : 12.0;
                               const bottomFade = 14.0;
-                              final columns = box.maxWidth >= 500 ? 3 : 2;
+                              final columns = isUltraWide
+                                  ? (box.maxWidth >= 760 && quickIds.length >= 7
+                                        ? 4
+                                        : (box.maxWidth >= 420 ? 3 : 2))
+                                  : (box.maxWidth >= 500 ? 3 : 2);
                               final rows = (quickIds.length / columns).ceil();
                               final minTileHeight = dense ? 48.0 : 60.0;
                               final minGridHeight =
@@ -255,7 +269,12 @@ class HomeScreen extends ConsumerWidget {
                                               fadePad -
                                               (rows - 1) * spacing) /
                                           rows)
-                                      .clamp(minTileHeight, dense ? 74.0 : 96.0);
+                                      .clamp(
+                                        minTileHeight,
+                                        dense
+                                            ? (isUltraWide ? 96.0 : 74.0)
+                                            : 104.0,
+                                      );
                               final grid = _buildQuickGrid(
                                 context,
                                 ref,

@@ -48,7 +48,7 @@ class _LyricViewState extends ConsumerState<LyricView> {
 
   bool get _shortFullScreen {
     if (!widget.isFullScreen || !mounted) return false;
-    return MediaQuery.sizeOf(context).height < 460;
+    return MediaQuery.sizeOf(context).height < 520;
   }
 
   double get _baseItemExtent =>
@@ -499,15 +499,19 @@ class _LyricViewState extends ConsumerState<LyricView> {
     String? actionLabel,
     VoidCallback? onAction,
   }) {
+    final pad = _shortFullScreen ? 16.0 : 40.0;
+    final badgeSize = _shortFullScreen ? 56.0 : 80.0;
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(40),
+      child: SingleChildScrollView(
+        physics: const ClampingScrollPhysics(),
+        padding: EdgeInsets.all(pad),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 80,
-              height: 80,
+              width: badgeSize,
+              height: badgeSize,
               decoration: BoxDecoration(
                 color: AppColors.fill(context),
                 shape: BoxShape.circle,

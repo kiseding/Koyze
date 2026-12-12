@@ -37,12 +37,60 @@ double shellContentWidth(double availableWidth) {
   return availableWidth;
 }
 
+/// 识别超宽带鱼屏 / 车载宽屏（如威朗 Pro 10.25 寸 1920×720，8:3 = 2.67:1）。
+///
+/// 即使左侧独立导航栏占去约 22% 宽度，右侧主视口在各车机 DPI（1.0 / 1.25 /
+/// 1.5 / 1.75）下仍保持 `>= 2.0:1` 的超宽纵横比；手机横屏（如 844×390）与
+/// 常规 4:3 / 16:10 桌面窗口不命中此分支。
+bool isUltraWideViewport(Size size) {
+  if (size.height <= 0) return false;
+  final ratio = size.width / size.height;
+  return size.width >= 860 && size.height >= 300 && ratio >= 2.0;
+}
+
+/// 由 [IndependentSideRail] 根据**完整物理窗口**长宽比（>= 2.35）向下注入，
+/// 让高 DPI 车机（如 1920×720 @ 2.0x = 960×360，右侧仅 749×360）内的所有页面
+/// 也能准确感知 8:3 超宽座舱形态。
+class UltraWideCockpitScope extends InheritedWidget {
+  const UltraWideCockpitScope({
+    super.key,
+    required this.isUltraWide,
+    required super.child,
+  });
+
+  final bool isUltraWide;
+
+  static bool of(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<UltraWideCockpitScope>()
+            ?.isUltraWide ??
+        false;
+  }
+
+  @override
+  bool updateShouldNotify(UltraWideCockpitScope oldWidget) =>
+      isUltraWide != oldWidget.isUltraWide;
+}
+
+/// 当前页面是否处于 8:3 超宽座舱视口。
+bool isUltraWideCockpitOf(BuildContext context) {
+  return UltraWideCockpitScope.of(context) ||
+      isUltraWideViewport(MediaQuery.sizeOf(context));
+}
+
 /// Horizontal inset that lines the mini player up with [shellContentWidth].
 /// Narrow windows keep the existing floating margin.
 double miniPlayerSideInset({
   required double pageWidth,
   required bool usesSideNavigation,
+  bool ultraWide = false,
 }) {
+  if (ultraWide && usesSideNavigation) {
+    final target = min(pageWidth - 28.0, 1360.0);
+    if (target > 0) {
+      return max(14.0, (pageWidth - target) / 2);
+    }
+  }
   final centered = (pageWidth - shellContentWidth(pageWidth)) / 2;
   if (centered > 0.5) return centered;
   return usesSideNavigation ? 16 : 3;
@@ -51,8 +99,8 @@ double miniPlayerSideInset({
 /// Centers [child] in the shared content width.
 ///
 /// 默认沿用 [shellContentWidth]（与悬浮迷你播放条对齐）；双栏分屏详情页、
-/// 搜索页与数据看板可显式传 [maxWidth]（例如 `1200`），充分利用平板与桌面
-/// 横屏宽度而不被收窄到 802–900pt。
+/// 搜索页与数据看板可显式传 [maxWidth]（例如 `1180`），充分利用平板与桌面
+/// 横屏宽度而不被收窄到 802–900pt。在 8:3 超宽车机屏上自动舒展至最高 `1520pt`。
 class ShellContentFrame extends StatelessWidget {
   const ShellContentFrame({
     super.key,
@@ -67,14 +115,20 @@ class ShellContentFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ultraWide = isUltraWideCockpitOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final limit = maxWidth;
-        final width = limit == null
+        final effectiveLimit = limit == null
+            ? null
+            : (ultraWide ? max(limit, 1520.0) : limit);
+        final width = effectiveLimit == null
             ? shellContentWidth(constraints.maxWidth)
-            : (constraints.maxWidth >= 960
-                  ? min(constraints.maxWidth * 0.94, limit)
-                  : min(constraints.maxWidth, limit));
+            : (ultraWide
+                  ? min(constraints.maxWidth * 0.97, effectiveLimit)
+                  : (constraints.maxWidth >= 960
+                        ? min(constraints.maxWidth * 0.94, effectiveLimit)
+                        : min(constraints.maxWidth, effectiveLimit)));
         final height = constraints.maxHeight.isFinite
             ? constraints.maxHeight
             : null;

@@ -338,9 +338,11 @@ class NasSongSliver extends ConsumerWidget {
       padding: padding,
       sliver: SliverLayoutBuilder(
         builder: (context, constraints) {
-          final columns = constraints.crossAxisExtent >= 960
-              ? 3
-              : (constraints.crossAxisExtent >= 560 ? 2 : 1);
+          final columns = constraints.crossAxisExtent >= 1320
+              ? 4
+              : (constraints.crossAxisExtent >= 960
+                    ? 3
+                    : (constraints.crossAxisExtent >= 560 ? 2 : 1));
           final multiCol = columns > 1;
           Widget buildSong(BuildContext context, int index) {
             final song = songs[index];

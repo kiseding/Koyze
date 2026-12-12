@@ -305,9 +305,11 @@ class _SubsonicLibraryScreenState extends ConsumerState<SubsonicLibraryScreen> {
           ),
           sliver: SliverLayoutBuilder(
             builder: (context, constraints) {
-              final columns = constraints.crossAxisExtent >= 960
-                  ? 3
-                  : (constraints.crossAxisExtent >= 560 ? 2 : 1);
+              final columns = constraints.crossAxisExtent >= 1320
+                  ? 4
+                  : (constraints.crossAxisExtent >= 960
+                        ? 3
+                        : (constraints.crossAxisExtent >= 560 ? 2 : 1));
               final multiCol = columns > 1;
               Widget buildCollectionTile(BuildContext context, int index) {
                 final collection = collections[index];

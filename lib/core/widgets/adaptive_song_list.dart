@@ -48,9 +48,11 @@ class AdaptiveSongList extends StatelessWidget {
   final int? maxColumns;
 
   /// 根据可用宽度计算列数：560pt 起双列（兼容刘海横屏手机），960pt 起三列
-  /// （保留 900pt 宽为双列以兼容测试与舒适行宽）。
+  /// （保留 900pt 宽为双列以兼容测试与舒适行宽），1320pt 起四列（适配 8:3 超宽车机屏）。
   static int columnCountFor(double width, {int? maxColumns}) {
-    final raw = width >= 960 ? 3 : (width >= 560 ? 2 : 1);
+    final raw = width >= 1320
+        ? 4
+        : (width >= 960 ? 3 : (width >= 560 ? 2 : 1));
     if (maxColumns == null || maxColumns < 1) return raw;
     return raw > maxColumns ? maxColumns : raw;
   }
