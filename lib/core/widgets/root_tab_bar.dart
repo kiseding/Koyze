@@ -295,31 +295,6 @@ class _RootTabBarState extends State<RootTabBar>
     final minPillOpacity = isDark
         ? _kDarkPillMinOpacity
         : _kLightPillMinOpacity;
-    final pillShadow = isDark
-        ? [
-            const BoxShadow(
-              color: Color(0x28000000),
-              blurRadius: 12,
-              offset: Offset(0, 4),
-            ),
-            BoxShadow(
-              color: accent.withValues(alpha: 0.14),
-              blurRadius: 14,
-              offset: const Offset(0, 2),
-            ),
-          ]
-        : [
-            const BoxShadow(
-              color: Color(0x16000000),
-              blurRadius: 12,
-              offset: Offset(0, 4),
-            ),
-            BoxShadow(
-              color: accent.withValues(alpha: 0.08),
-              blurRadius: 12,
-              offset: const Offset(0, 2),
-            ),
-          ];
 
     return SizedBox(
       height: widget.height,
@@ -332,16 +307,8 @@ class _RootTabBarState extends State<RootTabBar>
         ]),
         builder: (context, _) {
           final surfaceAlpha = GlassEffectConfig.surfaceAlpha;
-          final liquid = GlassEffectConfig.liquidGlass;
-          final sheenStrength = (1 - surfaceAlpha * 0.72) * (liquid ? 1.0 : 0.72);
           final pillFill = pillBase.withValues(
             alpha: minPillOpacity + (1 - minPillOpacity) * surfaceAlpha,
-          );
-          final edgeBase = isDark
-              ? const Color(0x36FFFFFF)
-              : const Color(0x16000000);
-          final pillEdge = edgeBase.withValues(
-            alpha: edgeBase.a * (0.72 + 0.28 * surfaceAlpha),
           );
           return Row(
             mainAxisSize: MainAxisSize.min,
@@ -354,13 +321,9 @@ class _RootTabBarState extends State<RootTabBar>
                   label: _labels[i],
                   textWidth: _textWidths[i],
                   selected: _to == i,
-                  isDark: isDark,
                   accent: accent,
                   idle: idle,
                   pillFill: pillFill,
-                  pillEdge: pillEdge,
-                  pillShadow: pillShadow,
-                  sheenStrength: sheenStrength,
                   style: style,
                   onTap: scope == null
                       ? null
@@ -383,13 +346,9 @@ class _RootTabBarState extends State<RootTabBar>
     required String label,
     required double textWidth,
     required bool selected,
-    required bool isDark,
     required Color accent,
     required Color idle,
     required Color pillFill,
-    required Color pillEdge,
-    required List<BoxShadow>? pillShadow,
-    required double sheenStrength,
     required TextStyle style,
     required VoidCallback? onTap,
   }) {
@@ -399,21 +358,12 @@ class _RootTabBarState extends State<RootTabBar>
         _kCollapsedWidth + (expandedWidth - _kCollapsedWidth) * spread;
     final fill = spread.clamp(0.0, 1.0);
     final opacity = _textOpacityFor(index).clamp(0.0, 1.0);
-    // 实心/描边跟着展开度走，而不是等 selected 翻面：否则图标要到位之后才
+    // 实心跟着展开度走，而不是等 selected 翻面：否则图标要到位之后才
     // 单独播一次「淡入 + 从 0.72 弹到 1」，切完还要再跳一下。
     final filled = spread >= 0.5;
     final radius = BorderRadius.circular(widget.height / 2);
-    // 将药丸底色、边框与阴影放在 ClipRRect 外层并按 fill 直接缩放 alpha：
-    // 1. 阴影不再被 ClipRRect 裁掉；
-    // 2. 彻底省掉滑切期间每帧 Opacity(BoxShadow) 触发的 saveLayer。
+    // 扁平胶囊：底色按 fill 缩放 alpha，不叠渐变高光、发光阴影与描边。
     final animatedFill = pillFill.withValues(alpha: pillFill.a * fill);
-    final animatedEdge = pillEdge.withValues(alpha: pillEdge.a * fill);
-    final animatedShadows = fill > 0.02 && pillShadow != null
-        ? [
-            for (final s in pillShadow)
-              s.copyWith(color: s.color.withValues(alpha: s.color.a * fill)),
-          ]
-        : null;
 
     return Pressable(
       key: ValueKey<String>('root-tab-$index'),
@@ -429,26 +379,11 @@ class _RootTabBarState extends State<RootTabBar>
           decoration: BoxDecoration(
             color: animatedFill,
             borderRadius: radius,
-            border: fill > 0.02
-                ? Border.all(color: animatedEdge, width: 0.8)
-                : null,
-            boxShadow: animatedShadows,
           ),
           child: ClipRRect(
             borderRadius: radius,
             child: Stack(
               children: [
-                if (fill > 0.02 && sheenStrength > 0.01)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: CustomPaint(
-                        painter: _TabPillGlassSheenPainter(
-                          isDark: isDark,
-                          intensity: fill * sheenStrength,
-                        ),
-                      ),
-                    ),
-                  ),
                 // 图标钉在 25 的中心：收起态是热区中心，展开后仍在左侧视觉
                 // 中心，切换时不会横向跳。
                 Positioned(
@@ -512,58 +447,5 @@ class _RootTabBarState extends State<RootTabBar>
         ),
       ),
     );
-  }
-}
-
-/// 选中胶囊顶缘的轻量液态玻璃光学反光（零 BackdropFilter、零暗角）。
-class _TabPillGlassSheenPainter extends CustomPainter {
-  const _TabPillGlassSheenPainter({
-    required this.isDark,
-    required this.intensity,
-  });
-
-  final bool isDark;
-  final double intensity;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty || intensity <= 0) return;
-    final rrect = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      Radius.circular(size.height / 2),
-    );
-    final topFillAlpha = (isDark ? 0.14 : 0.62) * intensity;
-    final sheenPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const [0.0, 0.46],
-        colors: [
-          Colors.white.withValues(alpha: topFillAlpha),
-          Colors.white.withValues(alpha: 0.0),
-        ],
-      ).createShader(Offset.zero & size);
-    canvas.drawRRect(rrect, sheenPaint);
-
-    final rimAlpha = (isDark ? 0.28 : 0.78) * intensity;
-    final rimPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.9
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const [0.0, 0.55],
-        colors: [
-          Colors.white.withValues(alpha: rimAlpha),
-          Colors.white.withValues(alpha: 0.0),
-        ],
-      ).createShader(Offset.zero & size);
-    canvas.drawRRect(rrect.deflate(0.45), rimPaint);
-  }
-
-  @override
-  bool shouldRepaint(_TabPillGlassSheenPainter oldDelegate) {
-    return oldDelegate.isDark != isDark ||
-        (oldDelegate.intensity - intensity).abs() > 0.005;
   }
 }

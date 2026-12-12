@@ -134,7 +134,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('歌名顶边与封面顶部严格平齐，大字体缩放亦不溢出', (tester) async {
+  testWidgets('歌名与封面在同一高度内垂直居中，大字体缩放亦不溢出', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -152,12 +152,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final coverTop = tester.getRect(find.byType(SongArtwork)).top;
-    final titleTop = tester.getRect(find.text('晴天')).top;
+    final coverRect = tester.getRect(find.byType(SongArtwork));
+    final titleRect = tester.getRect(find.text('晴天'));
+    final subtitleRect = tester.getRect(find.text('周杰伦 · 叶惠美'));
+    final coverCenter = coverRect.center.dy;
+    // 文字块（歌名 + 副标题）整体的中心应与封面中心对齐，而不是歌名贴住封面顶边。
+    final textBlockCenter = (titleRect.top + subtitleRect.bottom) / 2;
     expect(
-      titleTop,
-      closeTo(coverTop, 0.5),
-      reason: '歌名顶边应与封面顶部平齐，不应因居中下沉',
+      textBlockCenter,
+      closeTo(coverCenter, 4),
+      reason: '两行文字块应与封面在同一高度内垂直居中，不应贴顶或下沉',
     );
 
     // 系统放大字体 1.5x 时容器自然撑高，不发生溢出。

@@ -291,9 +291,6 @@ class FrostedHeaderButton extends StatelessWidget {
       ]),
       builder: (context, _) {
         final surfaceAlpha = GlassEffectConfig.surfaceAlpha;
-        final liquid = GlassEffectConfig.liquidGlass;
-        final sheenStrength =
-            (1 - surfaceAlpha * 0.72) * (liquid ? 1.0 : 0.72);
 
         final Color baseFill;
         if (emphasized) {
@@ -314,26 +311,6 @@ class FrostedHeaderButton extends StatelessWidget {
             alpha: minAlpha + (1 - minAlpha) * surfaceAlpha,
           );
         }
-
-        final borderColor = emphasized
-            ? accent.withValues(alpha: isDark ? 0.42 : 0.32)
-            : (isDark
-                  ? Colors.white.withValues(alpha: 0.20 + 0.08 * surfaceAlpha)
-                  : const Color(0xFF3C3C43).withValues(alpha: 0.10));
-
-        final shadows = [
-          BoxShadow(
-            color: isDark ? const Color(0x22000000) : const Color(0x12000000),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-          if (emphasized)
-            BoxShadow(
-              color: accent.withValues(alpha: isDark ? 0.18 : 0.12),
-              blurRadius: 12,
-              offset: const Offset(0, 2),
-            ),
-        ];
 
         final Color fgColor;
         if (emphasized) {
@@ -410,86 +387,12 @@ class FrostedHeaderButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: baseFill,
                 borderRadius: radius,
-                border: Border.all(color: borderColor, width: 0.8),
-                boxShadow: shadows,
               ),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    if (sheenStrength > 0.01)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: CustomPaint(
-                            painter: _HeaderPillSheenPainter(
-                              isDark: isDark,
-                              intensity: sheenStrength,
-                            ),
-                          ),
-                        ),
-                      ),
-                    content,
-                  ],
-                ),
-              ),
+              child: content,
             ),
           ),
         );
       },
     );
-  }
-}
-
-/// 右侧操作胶囊的轻量顶部玻璃反光，与 [RootTabBar] 选中胶囊保持同一光学语言。
-class _HeaderPillSheenPainter extends CustomPainter {
-  const _HeaderPillSheenPainter({
-    required this.isDark,
-    required this.intensity,
-  });
-
-  final bool isDark;
-  final double intensity;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty || intensity <= 0) return;
-    final rrect = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      Radius.circular(size.height / 2),
-    );
-    final topFillAlpha = (isDark ? 0.11 : 0.54) * intensity;
-    final fillPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const [0.0, 0.45],
-        colors: [
-          Colors.white.withValues(alpha: topFillAlpha),
-          Colors.white.withValues(alpha: 0.0),
-        ],
-      ).createShader(Offset.zero & size);
-    canvas.drawRRect(rrect, fillPaint);
-
-    final rimAlpha = (isDark ? 0.24 : 0.72) * intensity;
-    final rimPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.85
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const [0.0, 0.55],
-        colors: [
-          Colors.white.withValues(alpha: rimAlpha),
-          Colors.white.withValues(alpha: 0.0),
-        ],
-      ).createShader(Offset.zero & size);
-    canvas.drawRRect(rrect.deflate(0.45), rimPaint);
-  }
-
-  @override
-  bool shouldRepaint(_HeaderPillSheenPainter oldDelegate) {
-    return oldDelegate.isDark != isDark ||
-        (oldDelegate.intensity - intensity).abs() > 0.005;
   }
 }

@@ -50,11 +50,10 @@ const TextHeightBehavior koyzeFlushTextHeightBehavior = TextHeightBehavior(
   applyHeightToLastDescent: false,
 );
 
-/// 让歌曲名与封面顶部平齐的排版容器。
+/// 让歌曲名与歌手在封面高度内垂直居中的排版容器。
 ///
-/// `ListTile` 默认把 `title + subtitle` 整体垂直居中；当封面高 46pt 而两行文字
-/// 高约 34pt 时，歌名会被往下推约 6pt。将容器最小高度对齐到 [coverExtent] 并
-/// 从顶部起排后，歌名顶边与封面顶边逐像素平齐；系统放大字体时仍可自然撑高。
+/// 容器最小高度对齐到 [coverExtent]，文字块在其中垂直居中，视觉重心与封面
+/// 一致。系统放大字体时容器自然撑高，不会溢出。
 class KoyzeCoverAlignedText extends StatelessWidget {
   const KoyzeCoverAlignedText({
     super.key,
@@ -75,7 +74,7 @@ class KoyzeCoverAlignedText extends StatelessWidget {
       constraints: BoxConstraints(minHeight: coverExtent),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           title,

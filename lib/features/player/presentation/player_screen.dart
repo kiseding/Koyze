@@ -3535,8 +3535,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     bool spacious = false,
     double density = 1,
   }) {
-    final modeActive = playMode != PlayMode.sequential;
-    final modeColor = modeActive
+    final modeColor = playMode != PlayMode.sequential
         ? AppColors.accentTextOf(context)
         : AppColors.mutedText(context);
     return Padding(
@@ -3582,19 +3581,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       key: ValueKey(playMode),
                       color: modeColor,
                       size: spacious ? 24 : 22,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  AnimatedOpacity(
-                    opacity: modeActive ? 1.0 : 0.0,
-                    duration: motionDuration(context, MotionDuration.micro),
-                    child: Container(
-                      width: 4,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: modeColor,
-                      ),
                     ),
                   ),
                 ],
